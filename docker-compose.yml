@@ -1,0 +1,27 @@
+services:
+  backend:
+    build:
+      context: ./backend-core
+      dockerfile: Dockerfile
+    container_name: remedylog-api
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    depends_on:
+      - db
+
+  db:
+    image: postgres:15
+    container_name: remedylog-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: remedylog
+    ports:
+      - "5432:5432"
+    volumes:
+      - remedylog_db_data:/var/lib/postgresql/data
+
+volumes:
+  remedylog_db_data:
