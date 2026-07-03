@@ -4,9 +4,9 @@ RemedyLog is an intelligent helpdesk and IT Service Management (ITSM) system des
 
 ## Tech Stack
 
-- **Backend Core:** Go (go-chi/chi, SQLC)
-- **AI/ML Service:** Python (FastAPI, scikit-learn, Embeddings)
-- **Database:** PostgreSQL (with pgvector extension)
+- **Backend Core:** Go
+- **AI/ML Service:** Python
+- **Database:** PostgreSQL
 - **Orchestration & DevOps:** Kubernetes, Docker, GitHub Actions
 - **Observability:** OpenTelemetry, Prometheus, Grafana, Jaeger
 
