@@ -1,16 +1,20 @@
 package main
 
 import (
+	"database/sql"
 	"log"
-	"os"
 	"net/http"
+	"os"
 	"sync/atomic"
 
 	"github.com/joho/godotenv"
+	_ "github.com/lib/pq"
+	"github.com/przem4l/remedylog/internal/database"
 )
 
 type ApiConfig struct {
 	FileserverHits atomic.Int32
+	DB             *database.Queries
 }
 
 func main() {
@@ -18,10 +22,28 @@ func main() {
 	port := os.Getenv("PORT")
 	mux := http.NewServeMux()
 
+	dbURL := os.Getenv("DB_URL")
+	if dbURL == "" {
+		log.Fatal("DB_URL environment variable is not set")
+	}
+	db, err := sql.Open("postgres", dbURL)
+	if err != nil {
+		log.Fatal("Cannot connect to database: ", err)
+	}
+	defer db.Close()
+
+	dbQueries := database.New(db)
+
+	cfg := ApiConfig{
+		FileserverHits: atomic.Int32{},
+		DB:             dbQueries,
+	}
+	_ = cfg
+
 	mux.HandleFunc("GET /api/healthz", handlerReadiness)
 
 	server := &http.Server{
-		Addr: ":" + port,
+		Addr:    ":" + port,
 		Handler: mux,
 	}
 
@@ -32,5 +54,5 @@ func main() {
 func handlerReadiness(w http.ResponseWriter, r *http.Request) {
 	w.Header().Add("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	w.Write([]byte("OK"))	
+	w.Write([]byte("OK"))
 }
