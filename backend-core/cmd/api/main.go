@@ -12,7 +12,7 @@ import (
 	"github.com/przem4l/remedylog/internal/database"
 )
 
-type ApiConfig struct {
+type apiConfig struct {
 	FileserverHits atomic.Int32
 	DB             *database.Queries
 }
@@ -34,7 +34,7 @@ func main() {
 
 	dbQueries := database.New(db)
 
-	cfg := ApiConfig{
+	cfg := apiConfig{
 		FileserverHits: atomic.Int32{},
 		DB:             dbQueries,
 	}
