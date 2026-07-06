@@ -24,3 +24,33 @@ func databaseUserToUser(dbUser database.User) User {
 		ApiKey:    dbUser.ApiKey,
 	}
 }
+
+type Ticket struct {
+	ID uuid.UUID `json:"id"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Title string `json:"title"`
+	Description string    `json:"description"`
+	Status      string    `json:"status"`
+	UserID      uuid.UUID `json:"user_id"`
+}
+
+func databaseTicketToTicket(dbTicket database.Ticket) Ticket {
+	return Ticket{
+		ID: dbTicket.ID,
+		CreatedAt: dbTicket.CreatedAt,
+		UpdatedAt: dbTicket.UpdatedAt,
+		Title:       dbTicket.Title,
+		Description: dbTicket.Description,
+		Status:      dbTicket.Status,
+		UserID:      dbTicket.UserID,
+	}
+}
+
+func databaseTicketsToTickets(dbTickets []database.Ticket) []Ticket {
+	tickets := []Ticket{}
+	for _, dbTicket := range dbTickets {
+		tickets = append(tickets, databaseTicketToTicket(dbTicket))
+	}
+	return tickets
+}
