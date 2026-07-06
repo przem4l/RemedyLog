@@ -26,10 +26,10 @@ func databaseUserToUser(dbUser database.User) User {
 }
 
 type Ticket struct {
-	ID uuid.UUID `json:"id"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-	Title string `json:"title"`
+	ID          uuid.UUID `json:"id"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	Title       string    `json:"title"`
 	Description string    `json:"description"`
 	Status      string    `json:"status"`
 	UserID      uuid.UUID `json:"user_id"`
@@ -37,9 +37,9 @@ type Ticket struct {
 
 func databaseTicketToTicket(dbTicket database.Ticket) Ticket {
 	return Ticket{
-		ID: dbTicket.ID,
-		CreatedAt: dbTicket.CreatedAt,
-		UpdatedAt: dbTicket.UpdatedAt,
+		ID:          dbTicket.ID,
+		CreatedAt:   dbTicket.CreatedAt,
+		UpdatedAt:   dbTicket.UpdatedAt,
 		Title:       dbTicket.Title,
 		Description: dbTicket.Description,
 		Status:      dbTicket.Status,
