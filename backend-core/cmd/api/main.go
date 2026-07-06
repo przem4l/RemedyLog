@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"sync/atomic"
+	"time"
 
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
@@ -18,7 +19,9 @@ type apiConfig struct {
 }
 
 func main() {
-	godotenv.Load("../.env")
+	if err := godotenv.Load("../.env"); err != nil {
+		log.Println("Warning: .env file not found, relying on environment variables")
+	}
 	port := os.Getenv("PORT")
 	mux := http.NewServeMux()
 
@@ -38,15 +41,15 @@ func main() {
 		FileserverHits: atomic.Int32{},
 		DB:             dbQueries,
 	}
-	_ = cfg
 
 	mux.HandleFunc("GET /api/healthz", handlerReadiness)
 	mux.HandleFunc("POST /api/users", cfg.handlerUsersCreate)
 	mux.HandleFunc("GET /api/users", cfg.middlewareAuth(cfg.handlerUsersGet))
 
 	server := &http.Server{
-		Addr:    ":" + port,
-		Handler: mux,
+		Addr:              ":" + port,
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	log.Println("Starting server on :8080")
@@ -56,5 +59,5 @@ func main() {
 func handlerReadiness(w http.ResponseWriter, r *http.Request) {
 	w.Header().Add("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	w.Write([]byte("OK"))
+	_, _ = w.Write([]byte("OK"))
 }
