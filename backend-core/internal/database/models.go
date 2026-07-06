@@ -10,6 +10,16 @@ import (
 	"github.com/google/uuid"
 )
 
+type Ticket struct {
+	ID          uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	Title       string
+	Description string
+	Status      string
+	UserID      uuid.UUID
+}
+
 type User struct {
 	ID             uuid.UUID
 	CreatedAt      time.Time
