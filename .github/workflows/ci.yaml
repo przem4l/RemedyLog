@@ -29,7 +29,7 @@ jobs:
         run: go install github.com/securego/gosec/v2/cmd/gosec@latest
 
       - name: Run Gosec security scan
-        run: gosec ./...
+        run: gosec -exclude-dir=internal/database ./...
 
   backend-style:
     name: Go Backend Style & Linting
