@@ -42,6 +42,7 @@ func main() {
 
 	mux.HandleFunc("GET /api/healthz", handlerReadiness)
 	mux.HandleFunc("POST /api/users", cfg.handlerUsersCreate)
+	mux.HandleFunc("GET /api/users", cfg.middlewareAuth(cfg.handlerUsersGet))
 
 	server := &http.Server{
 		Addr:    ":" + port,
