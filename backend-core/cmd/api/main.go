@@ -16,7 +16,7 @@ import (
 
 type apiConfig struct {
 	FileserverHits atomic.Int32
-	DB             *database.Queries
+	DB             database.Querier
 	MLClient       *mlclient.Client
 }
 
