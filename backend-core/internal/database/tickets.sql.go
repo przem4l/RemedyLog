@@ -7,26 +7,35 @@ package database
 
 import (
 	"context"
+	"database/sql"
 
 	"github.com/google/uuid"
 )
 
 const createTicket = `-- name: CreateTicket :one
-INSERT INTO tickets (id, created_at, updated_at, title, description, status, user_id)
+INSERT INTO tickets (id, created_at, updated_at, title, description, status, user_id, category, subcategory)
 VALUES (
-    gen_random_uuid(), NOW(), NOW(), $1, $2, 'Open', $3
+    gen_random_uuid(), NOW(), NOW(), $1, $2, 'Open', $3, $4, $5
 )
-RETURNING id, created_at, updated_at, title, description, status, user_id
+RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory
 `
 
 type CreateTicketParams struct {
 	Title       string
 	Description string
 	UserID      uuid.UUID
+	Category    string
+	Subcategory sql.NullString
 }
 
 func (q *Queries) CreateTicket(ctx context.Context, arg CreateTicketParams) (Ticket, error) {
-	row := q.db.QueryRowContext(ctx, createTicket, arg.Title, arg.Description, arg.UserID)
+	row := q.db.QueryRowContext(ctx, createTicket,
+		arg.Title,
+		arg.Description,
+		arg.UserID,
+		arg.Category,
+		arg.Subcategory,
+	)
 	var i Ticket
 	err := row.Scan(
 		&i.ID,
@@ -36,12 +45,14 @@ func (q *Queries) CreateTicket(ctx context.Context, arg CreateTicketParams) (Tic
 		&i.Description,
 		&i.Status,
 		&i.UserID,
+		&i.Category,
+		&i.Subcategory,
 	)
 	return i, err
 }
 
 const getAllTickets = `-- name: GetAllTickets :many
-SELECT id, created_at, updated_at, title, description, status, user_id FROM tickets
+SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory FROM tickets
 ORDER BY created_at DESC
 `
 
@@ -62,6 +73,8 @@ func (q *Queries) GetAllTickets(ctx context.Context) ([]Ticket, error) {
 			&i.Description,
 			&i.Status,
 			&i.UserID,
+			&i.Category,
+			&i.Subcategory,
 		); err != nil {
 			return nil, err
 		}
@@ -77,7 +90,7 @@ func (q *Queries) GetAllTickets(ctx context.Context) ([]Ticket, error) {
 }
 
 const getTicketsForUser = `-- name: GetTicketsForUser :many
-SELECT id, created_at, updated_at, title, description, status, user_id FROM tickets
+SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory FROM tickets
 WHERE user_id = $1
 ORDER BY created_at DESC
 `
@@ -99,6 +112,8 @@ func (q *Queries) GetTicketsForUser(ctx context.Context, userID uuid.UUID) ([]Ti
 			&i.Description,
 			&i.Status,
 			&i.UserID,
+			&i.Category,
+			&i.Subcategory,
 		); err != nil {
 			return nil, err
 		}

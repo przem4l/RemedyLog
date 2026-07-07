@@ -5,6 +5,7 @@
 package database
 
 import (
+	"database/sql"
 	"time"
 
 	"github.com/google/uuid"
@@ -18,6 +19,8 @@ type Ticket struct {
 	Description string
 	Status      string
 	UserID      uuid.UUID
+	Category    string
+	Subcategory sql.NullString
 }
 
 type User struct {
