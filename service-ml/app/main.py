@@ -9,6 +9,9 @@ app = FastAPI(
 )
 
 
+from typing import Optional
+
+
 class TicketRequest(BaseModel):
     title: str
     description: str
@@ -16,6 +19,7 @@ class TicketRequest(BaseModel):
 
 class TicketResponse(BaseModel):
     category: str
+    subcategory: Optional[str] = None
 
 
 @app.get("/healthz")
@@ -23,9 +27,13 @@ def healthz():
     return {"status": "ok"}
 
 
-@app.post("/api/ml/categorize", response_model=TicketResponse)
+@app.post(
+    "/api/ml/categorize",
+    response_model=TicketResponse,
+    response_model_exclude_none=True,
+)
 def categorize_ticket(ticket: TicketRequest):
     full_text = f"{ticket.title}. {ticket.description}"
     prediction = classifier.predict(full_text)
 
-    return {"category": prediction}
+    return prediction
