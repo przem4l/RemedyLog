@@ -13,11 +13,13 @@ import (
 )
 
 const createTicket = `-- name: CreateTicket :one
-INSERT INTO tickets (id, created_at, updated_at, title, description, status, user_id, category, subcategory)
-VALUES (
-    gen_random_uuid(), NOW(), NOW(), $1, $2, 'Open', $3, $4, $5
+INSERT INTO tickets (
+    id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline
 )
-RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory
+VALUES (
+    gen_random_uuid(), NOW(), NOW(), $1, $2, 'Open', $3, $4, $5, $6, $7
+)
+RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to
 `
 
 type CreateTicketParams struct {
@@ -26,6 +28,8 @@ type CreateTicketParams struct {
 	UserID      uuid.UUID
 	Category    string
 	Subcategory sql.NullString
+	Priority    string
+	SlaDeadline sql.NullTime
 }
 
 func (q *Queries) CreateTicket(ctx context.Context, arg CreateTicketParams) (Ticket, error) {
@@ -35,6 +39,8 @@ func (q *Queries) CreateTicket(ctx context.Context, arg CreateTicketParams) (Tic
 		arg.UserID,
 		arg.Category,
 		arg.Subcategory,
+		arg.Priority,
+		arg.SlaDeadline,
 	)
 	var i Ticket
 	err := row.Scan(
@@ -47,12 +53,15 @@ func (q *Queries) CreateTicket(ctx context.Context, arg CreateTicketParams) (Tic
 		&i.UserID,
 		&i.Category,
 		&i.Subcategory,
+		&i.Priority,
+		&i.SlaDeadline,
+		&i.AssignedTo,
 	)
 	return i, err
 }
 
 const getAllTickets = `-- name: GetAllTickets :many
-SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory FROM tickets
+SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to FROM tickets
 ORDER BY created_at DESC
 `
 
@@ -75,6 +84,9 @@ func (q *Queries) GetAllTickets(ctx context.Context) ([]Ticket, error) {
 			&i.UserID,
 			&i.Category,
 			&i.Subcategory,
+			&i.Priority,
+			&i.SlaDeadline,
+			&i.AssignedTo,
 		); err != nil {
 			return nil, err
 		}
@@ -90,7 +102,7 @@ func (q *Queries) GetAllTickets(ctx context.Context) ([]Ticket, error) {
 }
 
 const getTicketsForUser = `-- name: GetTicketsForUser :many
-SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory FROM tickets
+SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to FROM tickets
 WHERE user_id = $1
 ORDER BY created_at DESC
 `
@@ -114,6 +126,9 @@ func (q *Queries) GetTicketsForUser(ctx context.Context, userID uuid.UUID) ([]Ti
 			&i.UserID,
 			&i.Category,
 			&i.Subcategory,
+			&i.Priority,
+			&i.SlaDeadline,
+			&i.AssignedTo,
 		); err != nil {
 			return nil, err
 		}

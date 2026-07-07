@@ -26,21 +26,28 @@ func databaseUserToUser(dbUser database.User) User {
 }
 
 type Ticket struct {
-	ID          uuid.UUID `json:"id"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
-	Title       string    `json:"title"`
-	Description string    `json:"description"`
-	Status      string    `json:"status"`
-	UserID      uuid.UUID `json:"user_id"`
-	Category    string    `json:"category"`
-	Subcategory *string   `json:"subcategory"`
+	ID          uuid.UUID  `json:"id"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	Title       string     `json:"title"`
+	Description string     `json:"description"`
+	Status      string     `json:"status"`
+	UserID      uuid.UUID  `json:"user_id"`
+	Category    string     `json:"category"`
+	Subcategory *string    `json:"subcategory"`
+	Priority    string     `json:"priority"`
+	SlaDeadline *time.Time `json:"sla_deadline,omitempty"`
 }
 
 func databaseTicketToTicket(dbTicket database.Ticket) Ticket {
 	var subcategory *string
 	if dbTicket.Subcategory.Valid {
 		subcategory = &dbTicket.Subcategory.String
+	}
+
+	var sla *time.Time
+	if dbTicket.SlaDeadline.Valid {
+		sla = &dbTicket.SlaDeadline.Time
 	}
 
 	return Ticket{
@@ -53,6 +60,8 @@ func databaseTicketToTicket(dbTicket database.Ticket) Ticket {
 		UserID:      dbTicket.UserID,
 		Category:    dbTicket.Category,
 		Subcategory: subcategory,
+		Priority:    dbTicket.Priority,
+		SlaDeadline: sla,
 	}
 }
 

@@ -14,7 +14,7 @@ INSERT INTO users (id, created_at, updated_at, email, hashed_password)
 VALUES (
     gen_random_uuid(), NOW(), NOW(), $1, $2
 )
-RETURNING id, created_at, updated_at, email, hashed_password, api_key
+RETURNING id, created_at, updated_at, email, hashed_password, api_key, role
 `
 
 type CreateUserParams struct {
@@ -32,12 +32,13 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.Email,
 		&i.HashedPassword,
 		&i.ApiKey,
+		&i.Role,
 	)
 	return i, err
 }
 
 const getUserByApiKey = `-- name: GetUserByApiKey :one
-SELECT id, created_at, updated_at, email, hashed_password, api_key FROM users WHERE api_key = $1
+SELECT id, created_at, updated_at, email, hashed_password, api_key, role FROM users WHERE api_key = $1
 `
 
 func (q *Queries) GetUserByApiKey(ctx context.Context, apiKey string) (User, error) {
@@ -50,6 +51,7 @@ func (q *Queries) GetUserByApiKey(ctx context.Context, apiKey string) (User, err
 		&i.Email,
 		&i.HashedPassword,
 		&i.ApiKey,
+		&i.Role,
 	)
 	return i, err
 }

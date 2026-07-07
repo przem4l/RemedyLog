@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"time"
 
 	"github.com/przem4l/remedylog/internal/database"
 )
@@ -12,6 +13,22 @@ import (
 type parametersCreateTicket struct {
 	Title       string `json:"title"`
 	Description string `json:"description"`
+}
+
+func calculateSLA(priority string) sql.NullTime {
+	var hours time.Duration
+	switch priority {
+	case "Critical":
+		hours = 1
+	case "High":
+		hours = 4
+	case "Medium":
+		hours = 24
+	default:
+		hours = 48
+	}
+	deadline := time.Now().Add(hours * time.Hour)
+	return sql.NullTime{Time: deadline, Valid: true}
 }
 
 func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Request, user database.User) {
@@ -41,12 +58,16 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		dbSubcategory = sql.NullString{Valid: false}
 	}
 
+	defaultPriority := "Low"
+
 	ticket, err := cfg.DB.CreateTicket(r.Context(), database.CreateTicketParams{
 		Title:       params.Title,
 		Description: params.Description,
 		UserID:      user.ID,
 		Category:    mlRes.Category,
 		Subcategory: dbSubcategory,
+		Priority:    defaultPriority,
+		SlaDeadline: calculateSLA(defaultPriority),
 	})
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Couldn't create ticket", err)

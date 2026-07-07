@@ -21,6 +21,9 @@ type Ticket struct {
 	UserID      uuid.UUID
 	Category    string
 	Subcategory sql.NullString
+	Priority    string
+	SlaDeadline sql.NullTime
+	AssignedTo  uuid.NullUUID
 }
 
 type User struct {
@@ -30,4 +33,5 @@ type User struct {
 	Email          string
 	HashedPassword string
 	ApiKey         string
+	Role           string
 }
