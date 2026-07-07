@@ -1,0 +1,67 @@
+package mlclient
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"time"
+)
+
+type Client struct {
+	httpClient *http.Client
+	baseURL    string
+}
+
+func NewClient(baseURL string) *Client {
+	return &Client{
+		httpClient: &http.Client{
+			Timeout: 5 * time.Second,
+		},
+		baseURL: baseURL,
+	}
+}
+
+type categorizeRequest struct {
+	Title       string `json:"title"`
+	Description string `json:"description"`
+}
+
+type CategorizeResponse struct {
+	Category    string  `json:"category"`
+	Subcategory *string `json:"subcategory"`
+}
+
+func (c *Client) CategorizeTicket(title, description string) (CategorizeResponse, error) {
+	reqBody := categorizeRequest{
+		Title:       title,
+		Description: description,
+	}
+	jsonBody, err := json.Marshal(reqBody)
+	if err != nil {
+		return CategorizeResponse{}, err
+	}
+	req, err := http.NewRequest("POST", c.baseURL+"/api/ml/categorize", bytes.NewBuffer(jsonBody))
+	if err != nil {
+		return CategorizeResponse{}, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	res, err := c.httpClient.Do(req)
+	if err != nil {
+		return CategorizeResponse{}, err
+	}
+	defer res.Body.Close()
+
+	if res.StatusCode != 200 {
+		return CategorizeResponse{}, fmt.Errorf("ML service returned status: %d", res.StatusCode)
+	}
+
+	var mlRes CategorizeResponse
+	decoder := json.NewDecoder(res.Body)
+	if err := decoder.Decode(&mlRes); err != nil {
+		return CategorizeResponse{}, err
+	}
+
+	return mlRes, nil
+}

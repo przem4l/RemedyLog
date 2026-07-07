@@ -1,7 +1,9 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
+	"log"
 	"net/http"
 
 	"github.com/przem4l/remedylog/internal/database"
@@ -25,10 +27,26 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	mlRes, err := cfg.MLClient.CategorizeTicket(params.Title, params.Description)
+	if err != nil {
+		log.Printf("Warning: ML categorization failed: %v", err)
+		mlRes.Category = "Other"
+		mlRes.Subcategory = nil
+	}
+
+	var dbSubcategory sql.NullString
+	if mlRes.Subcategory != nil {
+		dbSubcategory = sql.NullString{String: *mlRes.Subcategory, Valid: true}
+	} else {
+		dbSubcategory = sql.NullString{Valid: false}
+	}
+
 	ticket, err := cfg.DB.CreateTicket(r.Context(), database.CreateTicketParams{
 		Title:       params.Title,
 		Description: params.Description,
 		UserID:      user.ID,
+		Category:    mlRes.Category,
+		Subcategory: dbSubcategory,
 	})
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Couldn't create ticket", err)
