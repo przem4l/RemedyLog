@@ -33,9 +33,16 @@ type Ticket struct {
 	Description string    `json:"description"`
 	Status      string    `json:"status"`
 	UserID      uuid.UUID `json:"user_id"`
+	Category    string    `json:"category"`
+	Subcategory *string   `json:"subcategory"`
 }
 
 func databaseTicketToTicket(dbTicket database.Ticket) Ticket {
+	var subcategory *string
+	if dbTicket.Subcategory.Valid {
+		subcategory = &dbTicket.Subcategory.String
+	}
+
 	return Ticket{
 		ID:          dbTicket.ID,
 		CreatedAt:   dbTicket.CreatedAt,
@@ -44,6 +51,8 @@ func databaseTicketToTicket(dbTicket database.Ticket) Ticket {
 		Description: dbTicket.Description,
 		Status:      dbTicket.Status,
 		UserID:      dbTicket.UserID,
+		Category:    dbTicket.Category,
+		Subcategory: subcategory,
 	}
 }
 
