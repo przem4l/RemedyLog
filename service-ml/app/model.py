@@ -1,3 +1,5 @@
+import csv
+import os
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import make_pipeline
@@ -5,50 +7,53 @@ from sklearn.pipeline import make_pipeline
 
 class TicketClassifier:
     def __init__(self):
-        self.model = make_pipeline(TfidfVectorizer(), MultinomialNB())
-        self._train_dummy_data()
+        self.model = make_pipeline(
+            TfidfVectorizer(stop_words="english"), MultinomialNB()
+        )
+        self._load_and_train()
 
-    def _train_dummy_data(self):
-        training_texts = [
-            "Printer is out of paper on the 2nd floor",
-            "My mouse is broken and double clicks",
-            "The monitor won't turn on, the screen is black",
-            "Keyboard is missing the spacebar key",
-            "The laptop battery drains in 10 minutes",
-            "Cannot connect to the office wifi",
-            "The VPN connection drops every 5 minutes",
-            "Internet is completely down in the conference room",
-            "Cannot reach the internal network shares",
-            "Router is flashing red and I have no connection",
-            "Forgot my active directory password",
-            "Microsoft Word keeps crashing when I save",
-            "Windows is showing a blue screen of death",
-            "My email client is not receiving new messages",
-            "Cannot install the new software update",
-        ]
+    def _load_and_train(self):
+        training_texts = []
+        training_labels = []
 
-        training_labels = [
-            "Hardware",
-            "Hardware",
-            "Hardware",
-            "Hardware",
-            "Hardware",
-            "Network",
-            "Network",
-            "Network",
-            "Network",
-            "Network",
-            "Software",
-            "Software",
-            "Software",
-            "Software",
-            "Software",
-        ]
+        current_dir = os.path.dirname(__file__)
+        csv_path = os.path.join(current_dir, "data.csv")
+
+        with open(csv_path, mode="r", encoding="utf-8") as file:
+            reader = csv.DictReader(file)
+            for row in reader:
+                training_texts.append(row["text"])
+                training_labels.append(f"{row['category']}:{row['subcategory']}")
 
         self.model.fit(training_texts, training_labels)
 
-    def predict(self, text: str) -> str:
-        return self.model.predict([text])[0]
+    def predict(self, text: str) -> dict:
+        probs = self.model.predict_proba([text])[0]
+        classes = self.model.classes_
+        category_probs = {}
+        best_exact_class = None
+        best_exact_prob = 0.0
+
+        for cls_name, prob in zip(classes, probs):
+            cat, subcat = cls_name.split(":")
+
+            category_probs[cat] = category_probs.get(cat, 0.0) + prob
+
+            if prob > best_exact_prob:
+                best_exact_prob = prob
+                best_exact_class = cls_name
+
+        best_cat = max(category_probs, key=category_probs.get)
+        best_cat_prob = category_probs[best_cat]
+
+        if best_cat_prob < 0.40:
+            return {"category": "Other"}
+
+        if best_exact_prob < 0.15:
+            return {"category": best_cat}
+
+        cat, subcat = best_exact_class.split(":")
+        return {"category": cat, "subcategory": subcat}
 
 
 classifier = TicketClassifier()
