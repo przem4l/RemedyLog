@@ -21,6 +21,7 @@ func (m *mockDB) CreateUser(ctx context.Context, arg database.CreateUserParams) 
 		Email:          arg.Email,
 		HashedPassword: arg.HashedPassword,
 		ApiKey:         "test-api-key",
+		Role:           "client",
 	}, nil
 }
 

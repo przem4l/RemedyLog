@@ -29,6 +29,8 @@ func (m *mockDB) CreateTicket(ctx context.Context, arg database.CreateTicketPara
 		UserID:      arg.UserID,
 		Category:    arg.Category,
 		Subcategory: arg.Subcategory,
+		Priority:    arg.Priority,
+		SlaDeadline: arg.SlaDeadline,
 	}, nil
 }
 
