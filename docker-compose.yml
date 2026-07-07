@@ -11,6 +11,14 @@ services:
     depends_on:
       - db
 
+  ml:
+    build:
+      context: ./service-ml
+      dockerfile: Dockerfile
+    container_name: remedylog-ml
+    ports:
+      - "8000:8000"
+
   db:
     image: postgres:15
     container_name: remedylog-db
