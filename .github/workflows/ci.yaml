@@ -80,7 +80,7 @@ jobs:
           pip install pytest
 
       - name: Run Pytest suite
-        run: pytest
+        run: python -m pytest
 
   ml-style:
     name: Python ML Style & Linting
