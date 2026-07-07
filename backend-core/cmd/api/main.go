@@ -11,11 +11,13 @@ import (
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
 	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/mlclient"
 )
 
 type apiConfig struct {
 	FileserverHits atomic.Int32
 	DB             *database.Queries
+	MLClient       *mlclient.Client
 }
 
 func main() {
@@ -29,6 +31,12 @@ func main() {
 	if dbURL == "" {
 		log.Fatal("DB_URL environment variable is not set")
 	}
+
+	mlURL := os.Getenv("ML_URL")
+	if mlURL == "" {
+		log.Fatal("ML_URL environment variable is not set")
+	}
+
 	db, err := sql.Open("postgres", dbURL)
 	if err != nil {
 		log.Fatal("Cannot connect to database: ", err)
@@ -37,9 +45,12 @@ func main() {
 
 	dbQueries := database.New(db)
 
+	mlClient := mlclient.NewClient(mlURL)
+
 	cfg := apiConfig{
 		FileserverHits: atomic.Int32{},
 		DB:             dbQueries,
+		MLClient:       mlClient,
 	}
 
 	mux.HandleFunc("GET /api/healthz", handlerReadiness)
