@@ -54,3 +54,28 @@ func TestHandlerUsersCreate(t *testing.T) {
 		t.Errorf("Expected email test@example.com, got %s", resUser.Email)
 	}
 }
+
+func TestHandlerUsersGet(t *testing.T) {
+	cfg := &apiConfig{}
+
+	req := httptest.NewRequest("GET", "/api/users", nil)
+	rec := httptest.NewRecorder()
+
+	testUser := database.User{
+		ID:    uuid.New(),
+		Email: "test@example.com",
+	}
+
+	cfg.handlerUsersGet(rec, req, testUser)
+
+	if rec.Code != http.StatusOK {
+		t.Errorf("Expected status 200 OK, got %d", rec.Code)
+	}
+
+	var resUser User
+	json.NewDecoder(rec.Body).Decode(&resUser)
+
+	if resUser.Email != "test@example.com" {
+		t.Errorf("Expected email test@example.com, got %s", resUser.Email)
+	}
+}
