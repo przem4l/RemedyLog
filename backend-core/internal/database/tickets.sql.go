@@ -94,6 +94,39 @@ func (q *Queries) CreateTicket(ctx context.Context, arg CreateTicketParams) (Tic
 	return i, err
 }
 
+const forceAssignTicket = `-- name: ForceAssignTicket :one
+UPDATE tickets 
+SET assigned_to = $1, is_suspended = FALSE, updated_at = NOW() 
+WHERE id = $2 
+RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended
+`
+
+type ForceAssignTicketParams struct {
+	AssignedTo uuid.NullUUID
+	ID         uuid.UUID
+}
+
+func (q *Queries) ForceAssignTicket(ctx context.Context, arg ForceAssignTicketParams) (Ticket, error) {
+	row := q.db.QueryRowContext(ctx, forceAssignTicket, arg.AssignedTo, arg.ID)
+	var i Ticket
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Title,
+		&i.Description,
+		&i.Status,
+		&i.UserID,
+		&i.Category,
+		&i.Subcategory,
+		&i.Priority,
+		&i.SlaDeadline,
+		&i.AssignedTo,
+		&i.IsSuspended,
+	)
+	return i, err
+}
+
 const getActiveTicketCount = `-- name: GetActiveTicketCount :one
 SELECT COUNT(*) 
 FROM tickets 
@@ -219,6 +252,67 @@ type SuspendTicketParams struct {
 
 func (q *Queries) SuspendTicket(ctx context.Context, arg SuspendTicketParams) (Ticket, error) {
 	row := q.db.QueryRowContext(ctx, suspendTicket, arg.ID, arg.AssignedTo)
+	var i Ticket
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Title,
+		&i.Description,
+		&i.Status,
+		&i.UserID,
+		&i.Category,
+		&i.Subcategory,
+		&i.Priority,
+		&i.SlaDeadline,
+		&i.AssignedTo,
+		&i.IsSuspended,
+	)
+	return i, err
+}
+
+const unassignTicketAdmin = `-- name: UnassignTicketAdmin :one
+UPDATE tickets 
+SET assigned_to = NULL, is_suspended = FALSE, updated_at = NOW() 
+WHERE id = $1
+RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended
+`
+
+func (q *Queries) UnassignTicketAdmin(ctx context.Context, id uuid.UUID) (Ticket, error) {
+	row := q.db.QueryRowContext(ctx, unassignTicketAdmin, id)
+	var i Ticket
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Title,
+		&i.Description,
+		&i.Status,
+		&i.UserID,
+		&i.Category,
+		&i.Subcategory,
+		&i.Priority,
+		&i.SlaDeadline,
+		&i.AssignedTo,
+		&i.IsSuspended,
+	)
+	return i, err
+}
+
+const unassignTicketOwner = `-- name: UnassignTicketOwner :one
+UPDATE tickets 
+SET assigned_to = NULL, is_suspended = FALSE, updated_at = NOW() 
+WHERE id = $1 AND assigned_to = $2
+RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended
+`
+
+type UnassignTicketOwnerParams struct {
+	ID         uuid.UUID
+	AssignedTo uuid.NullUUID
+}
+
+func (q *Queries) UnassignTicketOwner(ctx context.Context, arg UnassignTicketOwnerParams) (Ticket, error) {
+	row := q.db.QueryRowContext(ctx, unassignTicketOwner, arg.ID, arg.AssignedTo)
 	var i Ticket
 	err := row.Scan(
 		&i.ID,

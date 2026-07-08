@@ -37,3 +37,21 @@ UPDATE tickets
 SET is_suspended = TRUE, updated_at = NOW() 
 WHERE id = $1 AND assigned_to = $2
 RETURNING *;
+
+-- name: UnassignTicketOwner :one
+UPDATE tickets 
+SET assigned_to = NULL, is_suspended = FALSE, updated_at = NOW() 
+WHERE id = $1 AND assigned_to = $2
+RETURNING *;
+
+-- name: UnassignTicketAdmin :one
+UPDATE tickets 
+SET assigned_to = NULL, is_suspended = FALSE, updated_at = NOW() 
+WHERE id = $1
+RETURNING *;
+
+-- name: ForceAssignTicket :one
+UPDATE tickets 
+SET assigned_to = $1, is_suspended = FALSE, updated_at = NOW() 
+WHERE id = $2 
+RETURNING *;

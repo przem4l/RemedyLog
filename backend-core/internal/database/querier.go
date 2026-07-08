@@ -14,12 +14,18 @@ type Querier interface {
 	AssignTicket(ctx context.Context, arg AssignTicketParams) (Ticket, error)
 	CreateTicket(ctx context.Context, arg CreateTicketParams) (Ticket, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
+	ForceAssignTicket(ctx context.Context, arg ForceAssignTicketParams) (Ticket, error)
 	GetActiveTicketCount(ctx context.Context, assignedTo uuid.NullUUID) (int64, error)
 	GetAllTickets(ctx context.Context) ([]Ticket, error)
 	GetRoleLimit(ctx context.Context, roleName string) (int32, error)
+	GetSLAHours(ctx context.Context, priorityLevel string) (int32, error)
 	GetTicketsForUser(ctx context.Context, userID uuid.UUID) ([]Ticket, error)
 	GetUserByApiKey(ctx context.Context, apiKey string) (User, error)
+	GetUserById(ctx context.Context, id uuid.UUID) (User, error)
 	SuspendTicket(ctx context.Context, arg SuspendTicketParams) (Ticket, error)
+	UnassignTicketAdmin(ctx context.Context, id uuid.UUID) (Ticket, error)
+	UnassignTicketOwner(ctx context.Context, arg UnassignTicketOwnerParams) (Ticket, error)
+	UpdateSLAHours(ctx context.Context, arg UpdateSLAHoursParams) (SlaSetting, error)
 }
 
 var _ Querier = (*Queries)(nil)
