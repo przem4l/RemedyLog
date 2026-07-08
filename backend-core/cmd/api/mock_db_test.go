@@ -105,3 +105,25 @@ func (m *mockDB) ForceAssignTicket(ctx context.Context, arg database.ForceAssign
 func (m *mockDB) GetUserById(ctx context.Context, id uuid.UUID) (database.User, error) {
 	return database.User{ID: id, Role: "junior"}, nil
 }
+
+func (m *mockDB) CreateAuditLog(ctx context.Context, arg database.CreateAuditLogParams) (database.AuditLog, error) {
+	return database.AuditLog{
+		ID:        uuid.New(),
+		TicketID:  arg.TicketID,
+		UserID:    arg.UserID,
+		Action:    arg.Action,
+		CreatedAt: time.Now(),
+	}, nil
+}
+
+func (m *mockDB) GetAuditLogsForTicket(ctx context.Context, ticketID uuid.UUID) ([]database.AuditLog, error) {
+	return []database.AuditLog{
+		{
+			ID:        uuid.New(),
+			TicketID:  ticketID,
+			UserID:    uuid.New(),
+			Action:    "TICKET_CREATED",
+			CreatedAt: time.Now(),
+		},
+	}, nil
+}

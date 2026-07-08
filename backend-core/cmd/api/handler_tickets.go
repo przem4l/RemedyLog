@@ -45,7 +45,6 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 
 	defaultPriority := "Low"
 
-	// Pobieramy dynamiczny limit godzin SLA z bazy danych dla danego priorytetu
 	hours, err := cfg.DB.GetSLAHours(r.Context(), defaultPriority)
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Couldn't fetch SLA settings", err)
@@ -66,6 +65,16 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		respondWithError(w, http.StatusInternalServerError, "Couldn't create ticket", err)
 		return
 	}
+
+	_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+		TicketID: ticket.ID,
+		UserID:   user.ID,
+		Action:   "TICKET_CREATED",
+	})
+	if errAudit != nil {
+		log.Printf("Warning: Failed to create audit log: %v", errAudit)
+	}
+
 	respondWithJSON(w, http.StatusCreated, databaseTicketToTicket(ticket))
 }
 
@@ -113,6 +122,15 @@ func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+		TicketID: ticket.ID,
+		UserID:   user.ID,
+		Action:   "TICKET_ASSIGNED",
+	})
+	if errAudit != nil {
+		log.Printf("Warning: Failed to create audit log: %v", errAudit)
+	}
+
 	respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
 }
 
@@ -131,6 +149,15 @@ func (cfg *apiConfig) handlerTicketsSuspend(w http.ResponseWriter, r *http.Reque
 	if err != nil {
 		respondWithError(w, http.StatusForbidden, "Cannot suspend this ticket. You might not be the assignee", err)
 		return
+	}
+
+	_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+		TicketID: ticket.ID,
+		UserID:   user.ID,
+		Action:   "TICKET_SUSPENDED",
+	})
+	if errAudit != nil {
+		log.Printf("Warning: Failed to create audit log: %v", errAudit)
 	}
 
 	respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
@@ -159,6 +186,15 @@ func (cfg *apiConfig) handlerTicketsUnassign(w http.ResponseWriter, r *http.Requ
 	if dbErr != nil {
 		respondWithError(w, http.StatusForbidden, "Cannot unassign. You might not be the assignee.", dbErr)
 		return
+	}
+
+	_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+		TicketID: ticket.ID,
+		UserID:   user.ID,
+		Action:   "TICKET_UNASSIGNED",
+	})
+	if errAudit != nil {
+		log.Printf("Warning: Failed to create audit log: %v", errAudit)
 	}
 
 	respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
@@ -211,6 +247,15 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Couldn't assign ticket", err)
 		return
+	}
+
+	_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+		TicketID: ticket.ID,
+		UserID:   user.ID,
+		Action:   "TICKET_FORCE_ASSIGNED",
+	})
+	if errAudit != nil {
+		log.Printf("Warning: Failed to create audit log: %v", errAudit)
 	}
 
 	respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
