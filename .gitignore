@@ -15,7 +15,7 @@ uploads/
 *.out
 
 /backend-core/backend-core
-/backend-core/api
+/backend-core/cmd/api/api
 
 __pycache__/
 *.py[cod]
