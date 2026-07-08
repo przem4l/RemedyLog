@@ -37,6 +37,8 @@ type Ticket struct {
 	Subcategory *string    `json:"subcategory"`
 	Priority    string     `json:"priority"`
 	SlaDeadline *time.Time `json:"sla_deadline,omitempty"`
+	AssignedTo  *uuid.UUID `json:"assigned_to,omitempty"`
+	IsSuspended bool       `json:"is_suspended"`
 }
 
 func databaseTicketToTicket(dbTicket database.Ticket) Ticket {
@@ -48,6 +50,11 @@ func databaseTicketToTicket(dbTicket database.Ticket) Ticket {
 	var sla *time.Time
 	if dbTicket.SlaDeadline.Valid {
 		sla = &dbTicket.SlaDeadline.Time
+	}
+
+	var assignedTo *uuid.UUID
+	if dbTicket.AssignedTo.Valid {
+		assignedTo = &dbTicket.AssignedTo.UUID
 	}
 
 	return Ticket{
@@ -62,6 +69,8 @@ func databaseTicketToTicket(dbTicket database.Ticket) Ticket {
 		Subcategory: subcategory,
 		Priority:    dbTicket.Priority,
 		SlaDeadline: sla,
+		AssignedTo:  assignedTo,
+		IsSuspended: dbTicket.IsSuspended,
 	}
 }
 
