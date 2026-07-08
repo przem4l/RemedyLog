@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -126,4 +127,46 @@ func (m *mockDB) GetAuditLogsForTicket(ctx context.Context, ticketID uuid.UUID) 
 			CreatedAt: time.Now(),
 		},
 	}, nil
+}
+
+func (m *mockDB) GetGlobalSetting(ctx context.Context, key string) (string, error) {
+	if key == "MAX_UPLOAD_SIZE_BYTES" {
+		return "5242880", nil
+	}
+	return "", errors.New("setting not found")
+}
+
+func (m *mockDB) UpdateGlobalSetting(ctx context.Context, arg database.UpdateGlobalSettingParams) (database.GlobalSetting, error) {
+	return database.GlobalSetting{Key: arg.Key, Value: arg.Value, UpdatedAt: time.Now()}, nil
+}
+
+func (m *mockDB) CreateComment(ctx context.Context, arg database.CreateCommentParams) (database.TicketComment, error) {
+	return database.TicketComment{
+		ID:        uuid.New(),
+		TicketID:  arg.TicketID,
+		UserID:    arg.UserID,
+		Content:   arg.Content,
+		CreatedAt: time.Now(),
+	}, nil
+}
+
+func (m *mockDB) GetCommentsForTicket(ctx context.Context, ticketID uuid.UUID) ([]database.TicketComment, error) {
+	return []database.TicketComment{}, nil
+}
+
+func (m *mockDB) CreateAttachment(ctx context.Context, arg database.CreateAttachmentParams) (database.TicketAttachment, error) {
+	return database.TicketAttachment{
+		ID:        uuid.New(),
+		TicketID:  arg.TicketID,
+		UserID:    arg.UserID,
+		FileName:  arg.FileName,
+		FileUrl:   arg.FileUrl,
+		MimeType:  arg.MimeType,
+		SizeBytes: arg.SizeBytes,
+		CreatedAt: time.Now(),
+	}, nil
+}
+
+func (m *mockDB) GetAttachmentsForTicket(ctx context.Context, ticketID uuid.UUID) ([]database.TicketAttachment, error) {
+	return []database.TicketAttachment{}, nil
 }

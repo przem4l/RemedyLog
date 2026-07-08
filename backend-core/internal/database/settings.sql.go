@@ -9,6 +9,18 @@ import (
 	"context"
 )
 
+const getGlobalSetting = `-- name: GetGlobalSetting :one
+SELECT value FROM global_settings
+WHERE key = $1
+`
+
+func (q *Queries) GetGlobalSetting(ctx context.Context, key string) (string, error) {
+	row := q.db.QueryRowContext(ctx, getGlobalSetting, key)
+	var value string
+	err := row.Scan(&value)
+	return value, err
+}
+
 const getSLAHours = `-- name: GetSLAHours :one
 SELECT deadline_hours 
 FROM sla_settings 
@@ -20,6 +32,25 @@ func (q *Queries) GetSLAHours(ctx context.Context, priorityLevel string) (int32,
 	var deadline_hours int32
 	err := row.Scan(&deadline_hours)
 	return deadline_hours, err
+}
+
+const updateGlobalSetting = `-- name: UpdateGlobalSetting :one
+UPDATE global_settings
+SET value = $2, updated_at = NOW()
+WHERE key = $1
+RETURNING key, value, updated_at
+`
+
+type UpdateGlobalSettingParams struct {
+	Key   string
+	Value string
+}
+
+func (q *Queries) UpdateGlobalSetting(ctx context.Context, arg UpdateGlobalSettingParams) (GlobalSetting, error) {
+	row := q.db.QueryRowContext(ctx, updateGlobalSetting, arg.Key, arg.Value)
+	var i GlobalSetting
+	err := row.Scan(&i.Key, &i.Value, &i.UpdatedAt)
+	return i, err
 }
 
 const updateSLAHours = `-- name: UpdateSLAHours :one

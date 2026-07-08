@@ -64,6 +64,14 @@ func main() {
 	mux.HandleFunc("PUT /api/tickets/{id}/unassign", cfg.middlewareRequireRole("junior", cfg.handlerTicketsUnassign))
 	mux.HandleFunc("PUT /api/tickets/{id}/force_assign", cfg.middlewareRequireRole("senior", cfg.handlerTicketsForceAssign))
 	mux.HandleFunc("GET /api/tickets/{id}/logs", cfg.middlewareAuth(cfg.handlerAuditLogsGet))
+	mux.HandleFunc("PUT /api/settings/{key}", cfg.middlewareRequireRole("senior", cfg.handlerUpdateGlobalSetting))
+	mux.HandleFunc("POST /api/tickets/{id}/comments", cfg.middlewareAuth(cfg.handlerCommentsCreate))
+	mux.HandleFunc("GET /api/tickets/{id}/comments", cfg.middlewareAuth(cfg.handlerCommentsGet))
+	mux.HandleFunc("POST /api/tickets/{id}/attachments", cfg.middlewareAuth(cfg.handlerAttachmentsCreate))
+	mux.HandleFunc("GET /api/tickets/{id}/attachments", cfg.middlewareAuth(cfg.handlerAttachmentsGet))
+
+	fileServer := http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads")))
+	mux.Handle("GET /uploads/", fileServer)
 
 	server := &http.Server{
 		Addr:              ":" + port,
