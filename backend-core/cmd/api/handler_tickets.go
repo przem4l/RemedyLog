@@ -89,10 +89,8 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 }
 
 func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Request, user database.User) {
-	ticketIDStr := r.PathValue("id")
-	ticketID, err := uuid.Parse(ticketIDStr)
-	if err != nil {
-		respondWithError(w, http.StatusBadRequest, "Invalid ticket ID", err)
+	ticketID, ok := parseUUIDParam(w, r, "id", "Invalid ticket ID")
+	if !ok {
 		return
 	}
 
@@ -135,10 +133,8 @@ func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Reques
 }
 
 func (cfg *apiConfig) handlerTicketsSuspend(w http.ResponseWriter, r *http.Request, user database.User) {
-	ticketIDStr := r.PathValue("id")
-	ticketID, err := uuid.Parse(ticketIDStr)
-	if err != nil {
-		respondWithError(w, http.StatusBadRequest, "Invalid ticket ID", err)
+	ticketID, ok := parseUUIDParam(w, r, "id", "Invalid ticket ID")
+	if !ok {
 		return
 	}
 
@@ -164,10 +160,8 @@ func (cfg *apiConfig) handlerTicketsSuspend(w http.ResponseWriter, r *http.Reque
 }
 
 func (cfg *apiConfig) handlerTicketsUnassign(w http.ResponseWriter, r *http.Request, user database.User) {
-	ticketIDStr := r.PathValue("id")
-	ticketID, err := uuid.Parse(ticketIDStr)
-	if err != nil {
-		respondWithError(w, http.StatusBadRequest, "Invalid ticket ID", err)
+	ticketID, ok := parseUUIDParam(w, r, "id", "Invalid ticket ID")
+	if !ok {
 		return
 	}
 
@@ -205,10 +199,8 @@ type parametersForceAssign struct {
 }
 
 func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.Request, user database.User) {
-	ticketIDStr := r.PathValue("id")
-	ticketID, err := uuid.Parse(ticketIDStr)
-	if err != nil {
-		respondWithError(w, http.StatusBadRequest, "Invalid ticket ID", err)
+	ticketID, ok := parseUUIDParam(w, r, "id", "Invalid ticket ID")
+	if !ok {
 		return
 	}
 

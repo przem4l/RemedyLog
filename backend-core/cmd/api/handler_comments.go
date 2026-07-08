@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
 )
 
@@ -13,10 +12,8 @@ type parametersCreateComment struct {
 }
 
 func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Request, user database.User) {
-	ticketIDStr := r.PathValue("id")
-	ticketID, err := uuid.Parse(ticketIDStr)
-	if err != nil {
-		respondWithError(w, http.StatusBadRequest, "Invalid ticket ID", err)
+	ticketID, ok := parseUUIDParam(w, r, "id", "Invalid ticket ID")
+	if !ok {
 		return
 	}
 
@@ -52,11 +49,8 @@ func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Reque
 }
 
 func (cfg *apiConfig) handlerCommentsGet(w http.ResponseWriter, r *http.Request, user database.User) {
-	ticketIDStr := r.PathValue("id")
-	ticketID, err := uuid.Parse(ticketIDStr)
-
-	if err != nil {
-		respondWithError(w, http.StatusBadRequest, "Invalid ticket ID", err)
+	ticketID, ok := parseUUIDParam(w, r, "id", "Invalid ticket ID")
+	if !ok {
 		return
 	}
 

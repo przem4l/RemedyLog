@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+
+	"github.com/google/uuid"
 )
 
 func respondWithError(w http.ResponseWriter, code int, msg string, err error) {
@@ -31,4 +33,16 @@ func respondWithJSON(w http.ResponseWriter, code int, payload interface{}) {
 	}
 	w.WriteHeader(code)
 	_, _ = w.Write(dat)
+}
+
+func parseUUIDParam(w http.ResponseWriter, r *http.Request, paramName string, errMsg string) (uuid.UUID, bool) {
+	idStr := r.PathValue(paramName)
+	id, err := uuid.Parse(idStr)
+
+	if err != nil {
+		respondWithError(w, http.StatusBadRequest, errMsg, err)
+		return uuid.Nil, false
+	}
+
+	return id, true
 }
