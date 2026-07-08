@@ -13,10 +13,8 @@ import (
 )
 
 func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Request, user database.User) {
-	ticketIDStr := r.PathValue("id")
-	ticketID, err := uuid.Parse(ticketIDStr)
-	if err != nil {
-		respondWithError(w, http.StatusBadRequest, "Invalid ticket ID", err)
+	ticketID, ok := parseUUIDParam(w, r, "id", "Invalid ticket ID")
+	if !ok {
 		return
 	}
 
@@ -125,10 +123,8 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 }
 
 func (cfg *apiConfig) handlerAttachmentsGet(w http.ResponseWriter, r *http.Request, user database.User) {
-	ticketIDStr := r.PathValue("id")
-	ticketID, err := uuid.Parse(ticketIDStr)
-	if err != nil {
-		respondWithError(w, http.StatusBadRequest, "Invalid ticket ID", err)
+	ticketID, ok := parseUUIDParam(w, r, "id", "Invalid ticket ID")
+	if !ok {
 		return
 	}
 
