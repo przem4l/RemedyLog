@@ -11,6 +11,14 @@ import (
 	"github.com/google/uuid"
 )
 
+type AuditLog struct {
+	ID        uuid.UUID
+	TicketID  uuid.UUID
+	UserID    uuid.UUID
+	Action    string
+	CreatedAt time.Time
+}
+
 type RoleSetting struct {
 	RoleName             string
 	MaxConcurrentTickets int32
