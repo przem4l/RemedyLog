@@ -15,3 +15,25 @@ ORDER BY created_at DESC;
 -- name: GetAllTickets :many
 SELECT * FROM tickets
 ORDER BY created_at DESC;
+
+-- name: GetRoleLimit :one
+SELECT max_concurrent_tickets 
+FROM role_settings 
+WHERE role_name = $1;
+
+-- name: GetActiveTicketCount :one
+SELECT COUNT(*) 
+FROM tickets 
+WHERE assigned_to = $1 AND status != 'Solved';
+
+-- name: AssignTicket :one
+UPDATE tickets 
+SET assigned_to = $1, updated_at = NOW() 
+WHERE id = $2 
+RETURNING *;
+
+-- name: SuspendTicket :one
+UPDATE tickets 
+SET is_suspended = TRUE, updated_at = NOW() 
+WHERE id = $1 AND assigned_to = $2
+RETURNING *;

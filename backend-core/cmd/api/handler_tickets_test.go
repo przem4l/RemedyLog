@@ -34,6 +34,23 @@ func (m *mockDB) CreateTicket(ctx context.Context, arg database.CreateTicketPara
 	}, nil
 }
 
+func (m *mockDB) GetRoleLimit(ctx context.Context, roleName string) (int32, error) {
+	if roleName == "junior" {
+		return 3, nil
+	}
+	return 10, nil
+}
+func (m *mockDB) GetActiveTicketCount(ctx context.Context, assignedTo uuid.NullUUID) (int64, error) {
+	return 1, nil
+}
+func (m *mockDB) AssignTicket(ctx context.Context, arg database.AssignTicketParams) (database.Ticket, error) {
+	return database.Ticket{
+		ID:         arg.ID,
+		AssignedTo: arg.AssignedTo,
+		Status:     "Open",
+	}, nil
+}
+
 func TestHandlerTicketsCreate(t *testing.T) {
 	testDB := &mockDB{}
 
@@ -120,5 +137,85 @@ func TestHandlerTicketsGet(t *testing.T) {
 	}
 	if resTickets[0].Title != "Mocked Ticket" {
 		t.Errorf("Expected title 'Mocked Ticket', got '%s'", resTickets[0].Title)
+	}
+}
+
+func TestHandlerTicketsAssign(t *testing.T) {
+	testDB := &mockDB{}
+	cfg := &apiConfig{
+		DB: testDB,
+	}
+
+	ticketID := uuid.New()
+
+	url := "/api/tickets/" + ticketID.String() + "/assign"
+	req := httptest.NewRequest("PUT", url, nil)
+
+	req.SetPathValue("id", ticketID.String())
+
+	rec := httptest.NewRecorder()
+
+	testUser := database.User{
+		ID:   uuid.New(),
+		Role: "junior",
+	}
+
+	cfg.handlerTicketsAssign(rec, req, testUser)
+
+	if rec.Code != http.StatusOK {
+		t.Errorf("Expected status 200 OK, got %d. Body: %s", rec.Code, rec.Body.String())
+	}
+
+	var resTicket Ticket
+	if err := json.NewDecoder(rec.Body).Decode(&resTicket); err != nil {
+		t.Fatalf("Could not decode response: %v", err)
+	}
+
+	if resTicket.AssignedTo == nil || *resTicket.AssignedTo != testUser.ID {
+		t.Errorf("Expected ticket to be assigned to %v, got %v", testUser.ID, resTicket.AssignedTo)
+	}
+}
+
+func (m *mockDB) SuspendTicket(ctx context.Context, arg database.SuspendTicketParams) (database.Ticket, error) {
+	return database.Ticket{
+		ID:          arg.ID,
+		AssignedTo:  arg.AssignedTo,
+		IsSuspended: true,
+		Status:      "Open",
+	}, nil
+}
+
+func TestHandlerTicketsSuspend(t *testing.T) {
+	testDB := &mockDB{}
+	cfg := &apiConfig{
+		DB: testDB,
+	}
+
+	ticketID := uuid.New()
+
+	url := "/api/tickets/" + ticketID.String() + "/suspend"
+	req := httptest.NewRequest("PUT", url, nil)
+	req.SetPathValue("id", ticketID.String())
+
+	rec := httptest.NewRecorder()
+
+	testUser := database.User{
+		ID:   uuid.New(),
+		Role: "junior",
+	}
+
+	cfg.handlerTicketsSuspend(rec, req, testUser)
+
+	if rec.Code != http.StatusOK {
+		t.Errorf("Expected status 200 OK, got %d. Body: %s", rec.Code, rec.Body.String())
+	}
+
+	var resTicket Ticket
+	if err := json.NewDecoder(rec.Body).Decode(&resTicket); err != nil {
+		t.Fatalf("Could not decode response: %v", err)
+	}
+
+	if !resTicket.IsSuspended {
+		t.Errorf("Expected ticket to be suspended (is_suspended = true), but got false")
 	}
 }

@@ -11,6 +11,12 @@ import (
 	"github.com/google/uuid"
 )
 
+type RoleSetting struct {
+	RoleName             string
+	MaxConcurrentTickets int32
+	UpdatedAt            time.Time
+}
+
 type Ticket struct {
 	ID          uuid.UUID
 	CreatedAt   time.Time
@@ -24,6 +30,7 @@ type Ticket struct {
 	Priority    string
 	SlaDeadline sql.NullTime
 	AssignedTo  uuid.NullUUID
+	IsSuspended bool
 }
 
 type User struct {

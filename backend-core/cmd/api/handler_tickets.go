@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
 )
 
@@ -84,4 +85,61 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 	}
 
 	respondWithJSON(w, http.StatusOK, databaseTicketsToTickets(tickets))
+}
+
+func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Request, user database.User) {
+	ticketIDStr := r.PathValue("id")
+	ticketID, err := uuid.Parse(ticketIDStr)
+	if err != nil {
+		respondWithError(w, http.StatusBadRequest, "Invalid ticket ID", err)
+		return
+	}
+
+	limit, err := cfg.DB.GetRoleLimit(r.Context(), user.Role)
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Couldn't fetch role limits", err)
+		return
+	}
+
+	count, err := cfg.DB.GetActiveTicketCount(r.Context(), uuid.NullUUID{UUID: user.ID, Valid: true})
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Couldn't count active tickets", err)
+		return
+	}
+
+	if int32(count) >= limit {
+		respondWithError(w, http.StatusForbidden, "You have reached your active ticket limit", nil)
+		return
+	}
+
+	ticket, err := cfg.DB.AssignTicket(r.Context(), database.AssignTicketParams{
+		AssignedTo: uuid.NullUUID{UUID: user.ID, Valid: true},
+		ID:         ticketID,
+	})
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Couldn't assign ticket", err)
+		return
+	}
+
+	respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
+}
+
+func (cfg *apiConfig) handlerTicketsSuspend(w http.ResponseWriter, r *http.Request, user database.User) {
+	ticketIDStr := r.PathValue("id")
+	ticketID, err := uuid.Parse(ticketIDStr)
+	if err != nil {
+		respondWithError(w, http.StatusBadRequest, "Invalid ticket ID", err)
+		return
+	}
+
+	ticket, err := cfg.DB.SuspendTicket(r.Context(), database.SuspendTicketParams{
+		ID:         ticketID,
+		AssignedTo: uuid.NullUUID{UUID: user.ID, Valid: true},
+	})
+	if err != nil {
+		respondWithError(w, http.StatusForbidden, "Cannot suspend this ticket. You might not be the assignee", err)
+		return
+	}
+
+	respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
 }
