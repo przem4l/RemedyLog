@@ -16,22 +16,6 @@ type parametersCreateTicket struct {
 	Description string `json:"description"`
 }
 
-func calculateSLA(priority string) sql.NullTime {
-	var hours time.Duration
-	switch priority {
-	case "Critical":
-		hours = 1
-	case "High":
-		hours = 4
-	case "Medium":
-		hours = 24
-	default:
-		hours = 48
-	}
-	deadline := time.Now().Add(hours * time.Hour)
-	return sql.NullTime{Time: deadline, Valid: true}
-}
-
 func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Request, user database.User) {
 	decoder := json.NewDecoder(r.Body)
 	params := parametersCreateTicket{}
@@ -61,6 +45,14 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 
 	defaultPriority := "Low"
 
+	// Pobieramy dynamiczny limit godzin SLA z bazy danych dla danego priorytetu
+	hours, err := cfg.DB.GetSLAHours(r.Context(), defaultPriority)
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Couldn't fetch SLA settings", err)
+		return
+	}
+	deadline := time.Now().Add(time.Duration(hours) * time.Hour)
+
 	ticket, err := cfg.DB.CreateTicket(r.Context(), database.CreateTicketParams{
 		Title:       params.Title,
 		Description: params.Description,
@@ -68,7 +60,7 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		Category:    mlRes.Category,
 		Subcategory: dbSubcategory,
 		Priority:    defaultPriority,
-		SlaDeadline: calculateSLA(defaultPriority),
+		SlaDeadline: sql.NullTime{Time: deadline, Valid: true},
 	})
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Couldn't create ticket", err)
@@ -107,7 +99,7 @@ func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	if int32(count) >= limit {
+	if count >= int64(limit) {
 		respondWithError(w, http.StatusForbidden, "You have reached your active ticket limit", nil)
 		return
 	}
@@ -138,6 +130,86 @@ func (cfg *apiConfig) handlerTicketsSuspend(w http.ResponseWriter, r *http.Reque
 	})
 	if err != nil {
 		respondWithError(w, http.StatusForbidden, "Cannot suspend this ticket. You might not be the assignee", err)
+		return
+	}
+
+	respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
+}
+
+func (cfg *apiConfig) handlerTicketsUnassign(w http.ResponseWriter, r *http.Request, user database.User) {
+	ticketIDStr := r.PathValue("id")
+	ticketID, err := uuid.Parse(ticketIDStr)
+	if err != nil {
+		respondWithError(w, http.StatusBadRequest, "Invalid ticket ID", err)
+		return
+	}
+
+	var ticket database.Ticket
+	var dbErr error
+
+	if getRoleLevel(user.Role) >= getRoleLevel("senior") {
+		ticket, dbErr = cfg.DB.UnassignTicketAdmin(r.Context(), ticketID)
+	} else {
+		ticket, dbErr = cfg.DB.UnassignTicketOwner(r.Context(), database.UnassignTicketOwnerParams{
+			ID:         ticketID,
+			AssignedTo: uuid.NullUUID{UUID: user.ID, Valid: true},
+		})
+	}
+
+	if dbErr != nil {
+		respondWithError(w, http.StatusForbidden, "Cannot unassign. You might not be the assignee.", dbErr)
+		return
+	}
+
+	respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
+}
+
+type parametersForceAssign struct {
+	AssignedTo uuid.UUID `json:"assigned_to"`
+}
+
+func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.Request, user database.User) {
+	ticketIDStr := r.PathValue("id")
+	ticketID, err := uuid.Parse(ticketIDStr)
+	if err != nil {
+		respondWithError(w, http.StatusBadRequest, "Invalid ticket ID", err)
+		return
+	}
+
+	decoder := json.NewDecoder(r.Body)
+	params := parametersForceAssign{}
+	if err := decoder.Decode(&params); err != nil {
+		respondWithError(w, http.StatusBadRequest, "Invalid JSON payload", err)
+		return
+	}
+
+	targetUser, err := cfg.DB.GetUserById(r.Context(), params.AssignedTo)
+	if err != nil {
+		respondWithError(w, http.StatusNotFound, "Target user not found", err)
+		return
+	}
+
+	limit, err := cfg.DB.GetRoleLimit(r.Context(), targetUser.Role)
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Couldn't fetch role limits", err)
+		return
+	}
+	count, err := cfg.DB.GetActiveTicketCount(r.Context(), uuid.NullUUID{UUID: targetUser.ID, Valid: true})
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Couldn't count active tickets", err)
+		return
+	}
+	if count >= int64(limit) {
+		respondWithError(w, http.StatusForbidden, "Target user has already reached their active ticket limit!", nil)
+		return
+	}
+
+	ticket, err := cfg.DB.ForceAssignTicket(r.Context(), database.ForceAssignTicketParams{
+		AssignedTo: uuid.NullUUID{UUID: params.AssignedTo, Valid: true},
+		ID:         ticketID,
+	})
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Couldn't assign ticket", err)
 		return
 	}
 

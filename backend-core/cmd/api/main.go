@@ -60,6 +60,9 @@ func main() {
 	mux.HandleFunc("GET /api/tickets", cfg.middlewareAuth(cfg.handlerTicketsGet))
 	mux.HandleFunc("PUT /api/tickets/{id}/assign", cfg.middlewareRequireRole("junior", cfg.handlerTicketsAssign))
 	mux.HandleFunc("PUT /api/tickets/{id}/suspend", cfg.middlewareRequireRole("junior", cfg.handlerTicketsSuspend))
+	mux.HandleFunc("PUT /api/sla/{priority}", cfg.middlewareRequireRole("senior", cfg.handlerUpdateSLA))
+	mux.HandleFunc("PUT /api/tickets/{id}/unassign", cfg.middlewareRequireRole("junior", cfg.handlerTicketsUnassign))
+	mux.HandleFunc("PUT /api/tickets/{id}/force_assign", cfg.middlewareRequireRole("senior", cfg.handlerTicketsForceAssign))
 
 	server := &http.Server{
 		Addr:              ":" + port,

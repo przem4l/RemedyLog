@@ -2,28 +2,14 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
 )
-
-func (m *mockDB) CreateUser(ctx context.Context, arg database.CreateUserParams) (database.User, error) {
-	return database.User{
-		ID:             uuid.New(),
-		CreatedAt:      time.Now(),
-		UpdatedAt:      time.Now(),
-		Email:          arg.Email,
-		HashedPassword: arg.HashedPassword,
-		ApiKey:         "test-api-key",
-		Role:           "client",
-	}, nil
-}
 
 func TestHandlerUsersCreate(t *testing.T) {
 	testDB := &mockDB{}

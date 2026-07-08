@@ -17,6 +17,12 @@ type RoleSetting struct {
 	UpdatedAt            time.Time
 }
 
+type SlaSetting struct {
+	PriorityLevel string
+	DeadlineHours int32
+	UpdatedAt     time.Time
+}
+
 type Ticket struct {
 	ID          uuid.UUID
 	CreatedAt   time.Time

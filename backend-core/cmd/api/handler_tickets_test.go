@@ -2,54 +2,15 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
 	"github.com/przem4l/remedylog/internal/mlclient"
 )
-
-type mockDB struct {
-	database.Querier
-}
-
-func (m *mockDB) CreateTicket(ctx context.Context, arg database.CreateTicketParams) (database.Ticket, error) {
-	return database.Ticket{
-		ID:          uuid.New(),
-		CreatedAt:   time.Now(),
-		UpdatedAt:   time.Now(),
-		Title:       arg.Title,
-		Description: arg.Description,
-		Status:      "Open",
-		UserID:      arg.UserID,
-		Category:    arg.Category,
-		Subcategory: arg.Subcategory,
-		Priority:    arg.Priority,
-		SlaDeadline: arg.SlaDeadline,
-	}, nil
-}
-
-func (m *mockDB) GetRoleLimit(ctx context.Context, roleName string) (int32, error) {
-	if roleName == "junior" {
-		return 3, nil
-	}
-	return 10, nil
-}
-func (m *mockDB) GetActiveTicketCount(ctx context.Context, assignedTo uuid.NullUUID) (int64, error) {
-	return 1, nil
-}
-func (m *mockDB) AssignTicket(ctx context.Context, arg database.AssignTicketParams) (database.Ticket, error) {
-	return database.Ticket{
-		ID:         arg.ID,
-		AssignedTo: arg.AssignedTo,
-		Status:     "Open",
-	}, nil
-}
 
 func TestHandlerTicketsCreate(t *testing.T) {
 	testDB := &mockDB{}
@@ -95,17 +56,6 @@ func TestHandlerTicketsCreate(t *testing.T) {
 	if resTicket.Category != "Hardware" {
 		t.Errorf("Expected category Hardware, got %s", resTicket.Category)
 	}
-}
-
-func (m *mockDB) GetTicketsForUser(ctx context.Context, userID uuid.UUID) ([]database.Ticket, error) {
-	return []database.Ticket{
-		{
-			ID:          uuid.New(),
-			Title:       "Mocked Ticket",
-			Description: "Mocked Description",
-			UserID:      userID,
-		},
-	}, nil
 }
 
 func TestHandlerTicketsGet(t *testing.T) {
@@ -176,15 +126,6 @@ func TestHandlerTicketsAssign(t *testing.T) {
 	}
 }
 
-func (m *mockDB) SuspendTicket(ctx context.Context, arg database.SuspendTicketParams) (database.Ticket, error) {
-	return database.Ticket{
-		ID:          arg.ID,
-		AssignedTo:  arg.AssignedTo,
-		IsSuspended: true,
-		Status:      "Open",
-	}, nil
-}
-
 func TestHandlerTicketsSuspend(t *testing.T) {
 	testDB := &mockDB{}
 	cfg := &apiConfig{
@@ -217,5 +158,81 @@ func TestHandlerTicketsSuspend(t *testing.T) {
 
 	if !resTicket.IsSuspended {
 		t.Errorf("Expected ticket to be suspended (is_suspended = true), but got false")
+	}
+}
+
+func TestHandlerUpdateSLA(t *testing.T) {
+	testDB := &mockDB{}
+	cfg := &apiConfig{
+		DB: testDB,
+	}
+
+	reqBody := parametersUpdateSLA{
+		DeadlineHours: 99,
+	}
+	bodyBytes, _ := json.Marshal(reqBody)
+
+	req := httptest.NewRequest("PUT", "/api/sla/Critical", bytes.NewReader(bodyBytes))
+	req.SetPathValue("priority", "Critical")
+
+	rec := httptest.NewRecorder()
+
+	testUser := database.User{
+		ID:   uuid.New(),
+		Role: "senior",
+	}
+
+	cfg.handlerUpdateSLA(rec, req, testUser)
+
+	if rec.Code != http.StatusOK {
+		t.Errorf("Expected status 200 OK, got %d. Body: %s", rec.Code, rec.Body.String())
+	}
+
+	var resSetting database.SlaSetting
+	if err := json.NewDecoder(rec.Body).Decode(&resSetting); err != nil {
+		t.Fatalf("Could not decode response: %v", err)
+	}
+
+	if resSetting.DeadlineHours != 99 {
+		t.Errorf("Expected deadline hours to be 99, got %d", resSetting.DeadlineHours)
+	}
+}
+
+func TestHandlerTicketsUnassign(t *testing.T) {
+	testDB := &mockDB{}
+	cfg := &apiConfig{DB: testDB}
+
+	ticketID := uuid.New()
+	req := httptest.NewRequest("PUT", "/api/tickets/"+ticketID.String()+"/unassign", nil)
+	req.SetPathValue("id", ticketID.String())
+	rec := httptest.NewRecorder()
+
+	testUser := database.User{ID: uuid.New(), Role: "junior"}
+	cfg.handlerTicketsUnassign(rec, req, testUser)
+
+	if rec.Code != http.StatusOK {
+		t.Errorf("Expected status 200 OK, got %d. Body: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestHandlerTicketsForceAssign(t *testing.T) {
+	testDB := &mockDB{}
+	cfg := &apiConfig{DB: testDB}
+
+	ticketID := uuid.New()
+	targetID := uuid.New()
+
+	reqBody := parametersForceAssign{AssignedTo: targetID}
+	bodyBytes, _ := json.Marshal(reqBody)
+
+	req := httptest.NewRequest("PUT", "/api/tickets/"+ticketID.String()+"/force_assign", bytes.NewReader(bodyBytes))
+	req.SetPathValue("id", ticketID.String())
+	rec := httptest.NewRecorder()
+
+	testUser := database.User{ID: uuid.New(), Role: "senior"}
+	cfg.handlerTicketsForceAssign(rec, req, testUser)
+
+	if rec.Code != http.StatusOK {
+		t.Errorf("Expected status 200 OK, got %d. Body: %s", rec.Code, rec.Body.String())
 	}
 }
