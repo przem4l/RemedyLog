@@ -19,6 +19,12 @@ type AuditLog struct {
 	CreatedAt time.Time
 }
 
+type GlobalSetting struct {
+	Key       string
+	Value     string
+	UpdatedAt time.Time
+}
+
 type RoleSetting struct {
 	RoleName             string
 	MaxConcurrentTickets int32
@@ -45,6 +51,25 @@ type Ticket struct {
 	SlaDeadline sql.NullTime
 	AssignedTo  uuid.NullUUID
 	IsSuspended bool
+}
+
+type TicketAttachment struct {
+	ID        uuid.UUID
+	TicketID  uuid.UUID
+	UserID    uuid.UUID
+	FileName  string
+	FileUrl   string
+	MimeType  string
+	SizeBytes int64
+	CreatedAt time.Time
+}
+
+type TicketComment struct {
+	ID        uuid.UUID
+	TicketID  uuid.UUID
+	UserID    uuid.UUID
+	Content   string
+	CreatedAt time.Time
 }
 
 type User struct {

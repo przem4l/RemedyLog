@@ -12,13 +12,18 @@ import (
 
 type Querier interface {
 	AssignTicket(ctx context.Context, arg AssignTicketParams) (Ticket, error)
+	CreateAttachment(ctx context.Context, arg CreateAttachmentParams) (TicketAttachment, error)
 	CreateAuditLog(ctx context.Context, arg CreateAuditLogParams) (AuditLog, error)
+	CreateComment(ctx context.Context, arg CreateCommentParams) (TicketComment, error)
 	CreateTicket(ctx context.Context, arg CreateTicketParams) (Ticket, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	ForceAssignTicket(ctx context.Context, arg ForceAssignTicketParams) (Ticket, error)
 	GetActiveTicketCount(ctx context.Context, assignedTo uuid.NullUUID) (int64, error)
 	GetAllTickets(ctx context.Context) ([]Ticket, error)
+	GetAttachmentsForTicket(ctx context.Context, ticketID uuid.UUID) ([]TicketAttachment, error)
 	GetAuditLogsForTicket(ctx context.Context, ticketID uuid.UUID) ([]AuditLog, error)
+	GetCommentsForTicket(ctx context.Context, ticketID uuid.UUID) ([]TicketComment, error)
+	GetGlobalSetting(ctx context.Context, key string) (string, error)
 	GetRoleLimit(ctx context.Context, roleName string) (int32, error)
 	GetSLAHours(ctx context.Context, priorityLevel string) (int32, error)
 	GetTicketsForUser(ctx context.Context, userID uuid.UUID) ([]Ticket, error)
@@ -27,6 +32,7 @@ type Querier interface {
 	SuspendTicket(ctx context.Context, arg SuspendTicketParams) (Ticket, error)
 	UnassignTicketAdmin(ctx context.Context, id uuid.UUID) (Ticket, error)
 	UnassignTicketOwner(ctx context.Context, arg UnassignTicketOwnerParams) (Ticket, error)
+	UpdateGlobalSetting(ctx context.Context, arg UpdateGlobalSettingParams) (GlobalSetting, error)
 	UpdateSLAHours(ctx context.Context, arg UpdateSLAHoursParams) (SlaSetting, error)
 }
 
