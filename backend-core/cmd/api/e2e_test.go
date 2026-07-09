@@ -1,0 +1,175 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/mlclient"
+	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/modules/postgres"
+	"github.com/testcontainers/testcontainers-go/wait"
+	"go.uber.org/mock/gomock"
+)
+
+func TestE2EFlow(t *testing.T) {
+	ctx := context.Background()
+
+	postgresContainer, err := postgres.Run(ctx,
+		"postgres:15-alpine",
+		postgres.WithDatabase("testdb"),
+		postgres.WithUsername("user"),
+		postgres.WithPassword("password"),
+		testcontainers.WithWaitStrategy(
+			wait.ForLog("database system is ready to accept connections").
+				WithOccurrence(2).
+				WithStartupTimeout(10*time.Second),
+		),
+	)
+	if err != nil {
+		t.Fatalf("Failed to start container: %v", err)
+	}
+	defer func() {
+		if err := postgresContainer.Terminate(ctx); err != nil {
+			t.Fatalf("Failed to terminate container: %v", err)
+		}
+	}()
+
+	connStr, err := postgresContainer.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		t.Fatalf("Failed to get connection string: %v", err)
+	}
+
+	db, err := sql.Open("postgres", connStr)
+	if err != nil {
+		t.Fatalf("Failed to connect to db: %v", err)
+	}
+	defer db.Close()
+
+	if err := db.Ping(); err != nil {
+		t.Fatalf("Failed to ping db: %v", err)
+	}
+
+	err = filepath.WalkDir("../../sql/schema", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() && strings.HasSuffix(d.Name(), ".sql") {
+			content, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			parts := strings.Split(string(content), "-- +goose Down")
+			if len(parts) > 0 {
+				_, err = db.Exec(parts[0])
+				if err != nil {
+					return fmt.Errorf("error executing %s: %v", path, err)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Failed to run migrations: %v", err)
+	}
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	mockML := mlclient.NewMockMLClient(ctrl)
+	subcat := "System Crash"
+	mockML.EXPECT().CategorizeTicket(gomock.Any(), gomock.Any()).Return(mlclient.CategorizeResponse{
+		Category:    "Software",
+		Subcategory: &subcat,
+	}, nil).AnyTimes()
+
+	cfg := &apiConfig{
+		DB:       database.New(db),
+		MLClient: mockML,
+	}
+
+	router := cfg.SetupRouter()
+	srv := httptest.NewServer(router)
+	defer srv.Close()
+
+	client := &http.Client{Timeout: 5 * time.Second}
+
+	userReqBody := map[string]string{
+		"email":    "e2e@test.com",
+		"password": "secretpassword123",
+	}
+	userJSON, _ := json.Marshal(userReqBody)
+	req1, _ := http.NewRequest("POST", srv.URL+"/api/users", bytes.NewBuffer(userJSON))
+	req1.Header.Set("Content-Type", "application/json")
+
+	res1, err := client.Do(req1)
+	if err != nil {
+		t.Fatalf("Error making POST /api/users request: %v", err)
+	}
+	defer res1.Body.Close()
+
+	if res1.StatusCode != http.StatusCreated {
+		t.Fatalf("Expected status 201 for User creation, got %d", res1.StatusCode)
+	}
+
+	var userRes struct {
+		ID     string `json:"id"`
+		Email  string `json:"email"`
+		ApiKey string `json:"api_key"`
+	}
+	if err := json.NewDecoder(res1.Body).Decode(&userRes); err != nil {
+		t.Fatalf("Failed to decode user response: %v", err)
+	}
+
+	if userRes.ApiKey == "" {
+		t.Fatalf("Expected valid ApiKey, got empty string")
+	}
+
+	ticketReqBody := map[string]string{
+		"title":       "E2E Integration Failure",
+		"description": "The system is down completely.",
+		"priority":    "High",
+	}
+	ticketJSON, _ := json.Marshal(ticketReqBody)
+	req2, _ := http.NewRequest("POST", srv.URL+"/api/tickets", bytes.NewBuffer(ticketJSON))
+	req2.Header.Set("Content-Type", "application/json")
+	req2.Header.Set("Authorization", "ApiKey "+userRes.ApiKey)
+
+	res2, err := client.Do(req2)
+	if err != nil {
+		t.Fatalf("Error making POST /api/tickets request: %v", err)
+	}
+	defer res2.Body.Close()
+
+	if res2.StatusCode != http.StatusCreated {
+		t.Fatalf("Expected status 201 for Ticket creation, got %d", res2.StatusCode)
+	}
+
+	var ticketRes struct {
+		ID       string `json:"id"`
+		Title    string `json:"title"`
+		Category string `json:"category"`
+	}
+	if err := json.NewDecoder(res2.Body).Decode(&ticketRes); err != nil {
+		t.Fatalf("Failed to decode ticket response: %v", err)
+	}
+
+	if ticketRes.Title != "E2E Integration Failure" {
+		t.Errorf("Expected ticket title 'E2E Integration Failure', got '%s'", ticketRes.Title)
+	}
+	if ticketRes.Category != "Software" {
+		t.Errorf("Expected ticket category 'Software' (from ML Mock), got '%s'", ticketRes.Category)
+	}
+
+	t.Log("E2E API Test passed perfectly!")
+}

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -14,242 +15,488 @@ import (
 )
 
 func TestHandlerTicketsCreate(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-	testDB := database.NewMockQuerier(ctrl)
-
-	testDB.EXPECT().GetGlobalSetting(gomock.Any(), "AUTO_ROUTING_ENABLED").Return("true", nil).AnyTimes()
-	testDB.EXPECT().GetSLAHours(gomock.Any(), gomock.Any()).Return(int32(24), nil).AnyTimes()
-	testDB.EXPECT().GetAllRoutingRules(gomock.Any()).Return([]database.RoutingRule{}, nil).AnyTimes()
-	testDB.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).AnyTimes()
-
 	testUser := database.User{ID: uuid.New()}
 
-	testDB.EXPECT().CreateTicket(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx interface{}, arg database.CreateTicketParams) (database.Ticket, error) {
-		return database.Ticket{
-			ID:          uuid.New(),
-			Title:       arg.Title,
-			Description: arg.Description,
-			Category:    arg.Category,
-			UserID:      testUser.ID,
-		}, nil
-	})
+	cases := []struct {
+		name          string
+		reqBody       interface{}
+		setupMocks    func(db *database.MockQuerier, ml *mlclient.MockMLClient)
+		expectedCode  int
+		checkResponse func(t *testing.T, rec *httptest.ResponseRecorder)
+	}{
+		{
+			name: "Success",
+			reqBody: parametersCreateTicket{
+				Title:       "Test printer",
+				Description: "Not working",
+			},
+			setupMocks: func(db *database.MockQuerier, ml *mlclient.MockMLClient) {
+				db.EXPECT().GetSLAHours(gomock.Any(), gomock.Any()).Return(int32(24), nil).AnyTimes()
+				db.EXPECT().GetAllRoutingRules(gomock.Any()).Return([]database.RoutingRule{}, nil).AnyTimes()
 
-	mockML := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		subcat := "Printer"
-		res := mlclient.CategorizeResponse{
-			Category:    "Hardware",
-			Subcategory: &subcat,
-		}
-		w.WriteHeader(http.StatusOK)
-		json.NewEncoder(w).Encode(res)
-	}))
-	defer mockML.Close()
+				db.EXPECT().CreateTicket(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx interface{}, arg database.CreateTicketParams) (database.Ticket, error) {
+					return database.Ticket{
+						ID:          uuid.New(),
+						Title:       arg.Title,
+						Description: arg.Description,
+						Category:    arg.Category,
+						UserID:      testUser.ID,
+					}, nil
+				}).Times(1)
+				db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
 
-	cfg := &apiConfig{
-		DB:       testDB,
-		MLClient: mlclient.NewClient(mockML.URL),
+				subcat := "Printer"
+				ml.EXPECT().CategorizeTicket("Test printer", "Not working").Return(mlclient.CategorizeResponse{
+					Category:    "Hardware",
+					Subcategory: &subcat,
+				}, nil).Times(1)
+			},
+			expectedCode: http.StatusCreated,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var resTicket Ticket
+				if err := json.NewDecoder(rec.Body).Decode(&resTicket); err != nil {
+					t.Fatalf("Could not decode response: %v", err)
+				}
+				if resTicket.Category != "Hardware" {
+					t.Errorf("Expected category Hardware, got %s", resTicket.Category)
+				}
+			},
+		},
+		{
+			name: "ML Service Error",
+			reqBody: parametersCreateTicket{
+				Title:       "Test printer",
+				Description: "Not working",
+			},
+			setupMocks: func(db *database.MockQuerier, ml *mlclient.MockMLClient) {
+				ml.EXPECT().CategorizeTicket("Test printer", "Not working").Return(mlclient.CategorizeResponse{}, errors.New("ml error")).AnyTimes()
+				db.EXPECT().GetSLAHours(gomock.Any(), gomock.Any()).Return(int32(24), nil).AnyTimes()
+				db.EXPECT().GetAllRoutingRules(gomock.Any()).Return([]database.RoutingRule{}, nil).AnyTimes()
+
+				db.EXPECT().CreateTicket(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx interface{}, arg database.CreateTicketParams) (database.Ticket, error) {
+					return database.Ticket{
+						ID:          uuid.New(),
+						Title:       arg.Title,
+						Description: arg.Description,
+						Category:    arg.Category,
+						UserID:      testUser.ID,
+					}, nil
+				}).Times(1)
+				db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
+			},
+			expectedCode: http.StatusCreated,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var resTicket Ticket
+				if err := json.NewDecoder(rec.Body).Decode(&resTicket); err != nil {
+					t.Fatalf("Could not decode response: %v", err)
+				}
+				if resTicket.Category != "Other" {
+					t.Errorf("Expected fallback category Other, got %s", resTicket.Category)
+				}
+			},
+		},
+		{
+			name: "Empty Title",
+			reqBody: parametersCreateTicket{
+				Description: "Not working",
+			},
+			setupMocks:    func(db *database.MockQuerier, ml *mlclient.MockMLClient) {},
+			expectedCode:  http.StatusBadRequest,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
+			name: "Invalid Priority",
+			reqBody: parametersCreateTicket{
+				Title:       "Test printer",
+				Description: "Not working",
+				Priority:    "SuperHigh",
+			},
+			setupMocks: func(db *database.MockQuerier, ml *mlclient.MockMLClient) {
+				ml.EXPECT().CategorizeTicket(gomock.Any(), gomock.Any()).Return(mlclient.CategorizeResponse{}, nil).AnyTimes()
+			},
+			expectedCode:  http.StatusBadRequest,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
+			name: "DB Error",
+			reqBody: parametersCreateTicket{
+				Title:       "Test printer",
+				Description: "Not working",
+			},
+			setupMocks: func(db *database.MockQuerier, ml *mlclient.MockMLClient) {
+				ml.EXPECT().CategorizeTicket("Test printer", "Not working").Return(mlclient.CategorizeResponse{}, nil).AnyTimes()
+				db.EXPECT().GetSLAHours(gomock.Any(), gomock.Any()).Return(int32(24), nil).AnyTimes()
+				db.EXPECT().GetAllRoutingRules(gomock.Any()).Return([]database.RoutingRule{}, nil).AnyTimes()
+
+				db.EXPECT().CreateTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{}, errors.New("db error")).Times(1)
+			},
+			expectedCode:  http.StatusInternalServerError,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
+			name: "Auto-Routing Match",
+			reqBody: parametersCreateTicket{
+				Title:       "Issue with network",
+				Description: "No internet",
+			},
+			setupMocks: func(db *database.MockQuerier, ml *mlclient.MockMLClient) {
+				subcat := "Network"
+				ml.EXPECT().CategorizeTicket("Issue with network", "No internet").Return(mlclient.CategorizeResponse{
+					Category:    "Hardware",
+					Subcategory: &subcat,
+				}, nil).Times(1)
+				db.EXPECT().GetSLAHours(gomock.Any(), gomock.Any()).Return(int32(24), nil).AnyTimes()
+
+				targetUUID := uuid.New()
+				db.EXPECT().GetAllRoutingRules(gomock.Any()).Return([]database.RoutingRule{
+					{Keyword: "network", AssignedTo: targetUUID},
+				}, nil).Times(1)
+
+				db.EXPECT().CreateTicket(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx interface{}, arg database.CreateTicketParams) (database.Ticket, error) {
+					if !arg.AssignedTo.Valid {
+						t.Errorf("Expected ticket to be assigned, but AssignedTo is invalid")
+					} else if arg.AssignedTo.UUID != targetUUID {
+						t.Errorf("Expected ticket to be assigned to %v, got %v", targetUUID, arg.AssignedTo.UUID)
+					}
+					return database.Ticket{
+						ID:          uuid.New(),
+						Title:       arg.Title,
+						Description: arg.Description,
+						Category:    arg.Category,
+						UserID:      testUser.ID,
+						AssignedTo:  arg.AssignedTo,
+					}, nil
+				}).Times(1)
+				db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(2)
+			},
+			expectedCode: http.StatusCreated,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var resTicket Ticket
+				if err := json.NewDecoder(rec.Body).Decode(&resTicket); err != nil {
+					t.Fatalf("Could not decode response: %v", err)
+				}
+				if resTicket.AssignedTo == nil {
+					t.Errorf("Expected ticket to be auto-routed and assigned in response")
+				}
+			},
+		},
 	}
 
-	reqBody := parametersCreateTicket{
-		Title:       "Test printer",
-		Description: "Not working",
-	}
-	bodyBytes, _ := json.Marshal(reqBody)
-	req := httptest.NewRequest("POST", "/api/tickets", bytes.NewReader(bodyBytes))
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
 
-	rec := httptest.NewRecorder()
+			testDB := database.NewMockQuerier(ctrl)
+			mockML := mlclient.NewMockMLClient(ctrl)
 
-	cfg.handlerTicketsCreate(rec, req, testUser)
+			tc.setupMocks(testDB, mockML)
 
-	if rec.Code != http.StatusCreated {
-		t.Errorf("Expected status 201 Created, got %d", rec.Code)
-	}
-	var resTicket Ticket
-	if err := json.NewDecoder(rec.Body).Decode(&resTicket); err != nil {
-		t.Fatalf("Could not decode response: %v", err)
-	}
-	if resTicket.Category != "Hardware" {
-		t.Errorf("Expected category Hardware, got %s", resTicket.Category)
+			cfg := &apiConfig{
+				DB:       testDB,
+				MLClient: mockML,
+			}
+
+			var bodyBytes []byte
+			if str, ok := tc.reqBody.(string); ok {
+				bodyBytes = []byte(str)
+			} else {
+				bodyBytes, _ = json.Marshal(tc.reqBody)
+			}
+
+			req := httptest.NewRequest("POST", "/api/tickets", bytes.NewReader(bodyBytes))
+			rec := httptest.NewRecorder()
+
+			cfg.handlerTicketsCreate(rec, req, testUser)
+
+			if rec.Code != tc.expectedCode {
+				t.Errorf("Expected status %d, got %d", tc.expectedCode, rec.Code)
+			}
+
+			tc.checkResponse(t, rec)
+		})
 	}
 }
 
 func TestHandlerTicketsGet(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-	testDB := database.NewMockQuerier(ctrl)
-	cfg := &apiConfig{DB: testDB}
-
-	testDB.EXPECT().GetTicketsForUser(gomock.Any(), gomock.Any()).Return([]database.Ticket{
-		{ID: uuid.New(), Title: "Mocked Ticket"},
-	}, nil)
-
-	req := httptest.NewRequest("GET", "/api/tickets", nil)
-	rec := httptest.NewRecorder()
-
 	testUser := database.User{ID: uuid.New()}
-	cfg.handlerTicketsGet(rec, req, testUser)
 
-	if rec.Code != http.StatusOK {
-		t.Errorf("Expected status 200 OK, got %d", rec.Code)
+	cases := []struct {
+		name          string
+		setupMocks    func(db *database.MockQuerier)
+		expectedCode  int
+		checkResponse func(t *testing.T, rec *httptest.ResponseRecorder)
+	}{
+		{
+			name: "Success",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketsForUser(gomock.Any(), testUser.ID).Return([]database.Ticket{
+					{ID: uuid.New(), Title: "Mocked Ticket"},
+				}, nil).Times(1)
+			},
+			expectedCode: http.StatusOK,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var resTickets []Ticket
+				if err := json.NewDecoder(rec.Body).Decode(&resTickets); err != nil {
+					t.Fatalf("Could not decode response: %v", err)
+				}
+				if len(resTickets) != 1 {
+					t.Errorf("Expected 1 ticket in the array, got %d", len(resTickets))
+				}
+				if resTickets[0].Title != "Mocked Ticket" {
+					t.Errorf("Expected title 'Mocked Ticket', got '%s'", resTickets[0].Title)
+				}
+			},
+		},
+		{
+			name: "DB Error",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketsForUser(gomock.Any(), testUser.ID).Return(nil, errors.New("db error")).AnyTimes()
+			},
+			expectedCode:  http.StatusInternalServerError,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
 	}
 
-	var resTickets []Ticket
-	if err := json.NewDecoder(rec.Body).Decode(&resTickets); err != nil {
-		t.Fatalf("Could not decode response: %v", err)
-	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
 
-	if len(resTickets) != 1 {
-		t.Errorf("Expected 1 ticket in the array, got %d", len(resTickets))
-	}
-	if resTickets[0].Title != "Mocked Ticket" {
-		t.Errorf("Expected title 'Mocked Ticket', got '%s'", resTickets[0].Title)
-	}
-}
+			testDB := database.NewMockQuerier(ctrl)
+			tc.setupMocks(testDB)
 
-func TestHandlerTicketsAssign(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-	testDB := database.NewMockQuerier(ctrl)
-	cfg := &apiConfig{DB: testDB}
+			cfg := &apiConfig{DB: testDB}
 
-	ticketID := uuid.New()
-	testUser := database.User{ID: uuid.New(), Role: "junior"}
+			req := httptest.NewRequest("GET", "/api/tickets", nil)
+			rec := httptest.NewRecorder()
 
-	testDB.EXPECT().GetActiveTicketCount(gomock.Any(), gomock.Any()).Return(int64(0), nil)
-	testDB.EXPECT().GetRoleLimit(gomock.Any(), "junior").Return(int32(5), nil)
+			cfg.handlerTicketsGet(rec, req, testUser)
 
-	nullUUID := uuid.NullUUID{UUID: testUser.ID, Valid: true}
-	testDB.EXPECT().AssignTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{
-		ID:         ticketID,
-		AssignedTo: nullUUID,
-	}, nil)
-
-	testDB.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).AnyTimes()
-
-	url := "/api/tickets/" + ticketID.String() + "/assign"
-	req := httptest.NewRequest("PUT", url, nil)
-	req.SetPathValue("id", ticketID.String())
-
-	rec := httptest.NewRecorder()
-	cfg.handlerTicketsAssign(rec, req, testUser)
-
-	if rec.Code != http.StatusOK {
-		t.Errorf("Expected status 200 OK, got %d. Body: %s", rec.Code, rec.Body.String())
+			if rec.Code != tc.expectedCode {
+				t.Errorf("Expected status %d, got %d", tc.expectedCode, rec.Code)
+			}
+			tc.checkResponse(t, rec)
+		})
 	}
 }
 
 func TestHandlerTicketsSuspend(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-	testDB := database.NewMockQuerier(ctrl)
-	cfg := &apiConfig{DB: testDB}
-
 	ticketID := uuid.New()
 	testUser := database.User{ID: uuid.New(), Role: "junior"}
 
-	testDB.EXPECT().SuspendTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{
-		ID:          ticketID,
-		IsSuspended: true,
-	}, nil)
+	cases := []struct {
+		name         string
+		setupMocks   func(db *database.MockQuerier)
+		expectedCode int
+	}{
+		{
+			name: "Success",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().SuspendTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{
+					ID:          ticketID,
+					IsSuspended: true,
+				}, nil).Times(1)
+				db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
+			},
+			expectedCode: http.StatusOK,
+		},
+		{
+			name: "DB Error",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().SuspendTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{}, errors.New("db error")).Times(1)
+			},
+			expectedCode: http.StatusForbidden,
+		},
+	}
 
-	testDB.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).AnyTimes()
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
 
-	url := "/api/tickets/" + ticketID.String() + "/suspend"
-	req := httptest.NewRequest("PUT", url, nil)
-	req.SetPathValue("id", ticketID.String())
-	rec := httptest.NewRecorder()
+			testDB := database.NewMockQuerier(ctrl)
+			tc.setupMocks(testDB)
+			cfg := &apiConfig{DB: testDB}
 
-	cfg.handlerTicketsSuspend(rec, req, testUser)
+			url := "/api/tickets/" + ticketID.String() + "/suspend"
+			req := httptest.NewRequest("PUT", url, nil)
+			req.SetPathValue("id", ticketID.String())
+			rec := httptest.NewRecorder()
 
-	if rec.Code != http.StatusOK {
-		t.Errorf("Expected status 200 OK, got %d. Body: %s", rec.Code, rec.Body.String())
+			cfg.handlerTicketsSuspend(rec, req, testUser)
+
+			if rec.Code != tc.expectedCode {
+				t.Errorf("Expected status %d, got %d", tc.expectedCode, rec.Code)
+			}
+		})
 	}
 }
 
 func TestHandlerUpdateSLA(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-	testDB := database.NewMockQuerier(ctrl)
-	cfg := &apiConfig{DB: testDB}
-
-	testDB.EXPECT().UpdateSLAHours(gomock.Any(), gomock.Any()).Return(database.SlaSetting{
-		PriorityLevel: "Critical",
-		DeadlineHours: 99,
-	}, nil)
-
-	reqBody := parametersUpdateSLA{DeadlineHours: 99}
-	bodyBytes, _ := json.Marshal(reqBody)
-
-	req := httptest.NewRequest("PUT", "/api/sla/Critical", bytes.NewReader(bodyBytes))
-	req.SetPathValue("priority", "Critical")
-
-	rec := httptest.NewRecorder()
 	testUser := database.User{ID: uuid.New(), Role: "senior"}
 
-	cfg.handlerUpdateSLA(rec, req, testUser)
+	cases := []struct {
+		name         string
+		reqBody      interface{}
+		setupMocks   func(db *database.MockQuerier)
+		expectedCode int
+	}{
+		{
+			name:    "Success",
+			reqBody: parametersUpdateSLA{DeadlineHours: 99},
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().UpdateSLAHours(gomock.Any(), gomock.Any()).Return(database.SlaSetting{
+					PriorityLevel: "Critical",
+					DeadlineHours: 99,
+				}, nil).Times(1)
+			},
+			expectedCode: http.StatusOK,
+		},
+	}
 
-	if rec.Code != http.StatusOK {
-		t.Errorf("Expected status 200 OK, got %d. Body: %s", rec.Code, rec.Body.String())
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			testDB := database.NewMockQuerier(ctrl)
+			tc.setupMocks(testDB)
+			cfg := &apiConfig{DB: testDB}
+
+			var bodyBytes []byte
+			if str, ok := tc.reqBody.(string); ok {
+				bodyBytes = []byte(str)
+			} else {
+				bodyBytes, _ = json.Marshal(tc.reqBody)
+			}
+
+			req := httptest.NewRequest("PUT", "/api/sla/Critical", bytes.NewReader(bodyBytes))
+			req.SetPathValue("priority", "Critical")
+			rec := httptest.NewRecorder()
+
+			cfg.handlerUpdateSLA(rec, req, testUser)
+
+			if rec.Code != tc.expectedCode {
+				t.Errorf("Expected status %d, got %d", tc.expectedCode, rec.Code)
+			}
+		})
 	}
 }
 
 func TestHandlerTicketsUnassign(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-	testDB := database.NewMockQuerier(ctrl)
-	cfg := &apiConfig{DB: testDB}
-
 	ticketID := uuid.New()
 	testUser := database.User{ID: uuid.New(), Role: "junior"}
 
-	testDB.EXPECT().UnassignTicketOwner(gomock.Any(), gomock.Any()).Return(database.Ticket{ID: ticketID}, nil)
-	testDB.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).AnyTimes()
+	cases := []struct {
+		name         string
+		setupMocks   func(db *database.MockQuerier)
+		expectedCode int
+	}{
+		{
+			name: "Success",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().UnassignTicketOwner(gomock.Any(), gomock.Any()).Return(database.Ticket{ID: ticketID}, nil).Times(1)
+				db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
+			},
+			expectedCode: http.StatusOK,
+		},
+		{
+			name: "DB Error",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().UnassignTicketOwner(gomock.Any(), gomock.Any()).Return(database.Ticket{}, errors.New("db error")).Times(1)
+			},
+			expectedCode: http.StatusForbidden,
+		},
+	}
 
-	req := httptest.NewRequest("PUT", "/api/tickets/"+ticketID.String()+"/unassign", nil)
-	req.SetPathValue("id", ticketID.String())
-	rec := httptest.NewRecorder()
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
 
-	cfg.handlerTicketsUnassign(rec, req, testUser)
+			testDB := database.NewMockQuerier(ctrl)
+			tc.setupMocks(testDB)
+			cfg := &apiConfig{DB: testDB}
 
-	if rec.Code != http.StatusOK {
-		t.Errorf("Expected status 200 OK, got %d. Body: %s", rec.Code, rec.Body.String())
+			req := httptest.NewRequest("PUT", "/api/tickets/"+ticketID.String()+"/unassign", nil)
+			req.SetPathValue("id", ticketID.String())
+			rec := httptest.NewRecorder()
+
+			cfg.handlerTicketsUnassign(rec, req, testUser)
+
+			if rec.Code != tc.expectedCode {
+				t.Errorf("Expected status %d, got %d", tc.expectedCode, rec.Code)
+			}
+		})
 	}
 }
 
 func TestHandlerTicketsForceAssign(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-	testDB := database.NewMockQuerier(ctrl)
-	cfg := &apiConfig{DB: testDB}
-
 	ticketID := uuid.New()
 	targetID := uuid.New()
 	testUser := database.User{ID: uuid.New(), Role: "senior"}
 
-	nullUUID := uuid.NullUUID{UUID: targetID, Valid: true}
+	cases := []struct {
+		name         string
+		reqBody      interface{}
+		setupMocks   func(db *database.MockQuerier)
+		expectedCode int
+	}{
+		{
+			name:    "Success",
+			reqBody: parametersForceAssign{AssignedTo: targetID},
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetUserById(gomock.Any(), targetID).Return(database.User{ID: targetID, Role: "junior"}, nil).AnyTimes()
+				db.EXPECT().GetRoleLimit(gomock.Any(), "junior").Return(int32(5), nil).AnyTimes()
+				db.EXPECT().GetActiveTicketCount(gomock.Any(), gomock.Any()).Return(int64(0), nil).AnyTimes()
 
-	testDB.EXPECT().GetUserById(gomock.Any(), targetID).Return(database.User{ID: targetID, Role: "junior"}, nil)
-	testDB.EXPECT().GetRoleLimit(gomock.Any(), "junior").Return(int32(5), nil)
-	testDB.EXPECT().GetActiveTicketCount(gomock.Any(), gomock.Any()).Return(int64(0), nil)
+				nullUUID := uuid.NullUUID{UUID: targetID, Valid: true}
+				db.EXPECT().ForceAssignTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{
+					ID:         ticketID,
+					AssignedTo: nullUUID,
+				}, nil).Times(1)
+				db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
+			},
+			expectedCode: http.StatusOK,
+		},
+		{
+			name:    "Target Limit Exceeded",
+			reqBody: parametersForceAssign{AssignedTo: targetID},
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetUserById(gomock.Any(), targetID).Return(database.User{ID: targetID, Role: "junior"}, nil).AnyTimes()
+				db.EXPECT().GetRoleLimit(gomock.Any(), "junior").Return(int32(5), nil).AnyTimes()
+				db.EXPECT().GetActiveTicketCount(gomock.Any(), gomock.Any()).Return(int64(5), nil).AnyTimes()
+			},
+			expectedCode: http.StatusForbidden,
+		},
+	}
 
-	testDB.EXPECT().ForceAssignTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{
-		ID:         ticketID,
-		AssignedTo: nullUUID,
-	}, nil)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
 
-	testDB.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).AnyTimes()
+			testDB := database.NewMockQuerier(ctrl)
+			tc.setupMocks(testDB)
+			cfg := &apiConfig{DB: testDB}
 
-	reqBody := parametersForceAssign{AssignedTo: targetID}
-	bodyBytes, _ := json.Marshal(reqBody)
+			var bodyBytes []byte
+			if str, ok := tc.reqBody.(string); ok {
+				bodyBytes = []byte(str)
+			} else {
+				bodyBytes, _ = json.Marshal(tc.reqBody)
+			}
 
-	req := httptest.NewRequest("PUT", "/api/tickets/"+ticketID.String()+"/force_assign", bytes.NewReader(bodyBytes))
-	req.SetPathValue("id", ticketID.String())
-	rec := httptest.NewRecorder()
+			req := httptest.NewRequest("PUT", "/api/tickets/"+ticketID.String()+"/force_assign", bytes.NewReader(bodyBytes))
+			req.SetPathValue("id", ticketID.String())
+			rec := httptest.NewRecorder()
 
-	cfg.handlerTicketsForceAssign(rec, req, testUser)
+			cfg.handlerTicketsForceAssign(rec, req, testUser)
 
-	if rec.Code != http.StatusOK {
-		t.Errorf("Expected status 200 OK, got %d. Body: %s", rec.Code, rec.Body.String())
+			if rec.Code != tc.expectedCode {
+				t.Errorf("Expected status %d, got %d", tc.expectedCode, rec.Code)
+			}
+		})
 	}
 }

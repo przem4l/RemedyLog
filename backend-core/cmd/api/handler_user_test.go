@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -13,63 +14,120 @@ import (
 )
 
 func TestHandlerUsersCreate(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-	testDB := database.NewMockQuerier(ctrl)
-	cfg := &apiConfig{DB: testDB}
-
-	testDB.EXPECT().CreateUser(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx interface{}, arg database.CreateUserParams) (database.User, error) {
-		return database.User{
-			ID:    uuid.New(),
-			Email: arg.Email,
-		}, nil
-	})
-
-	reqBody := map[string]string{
-		"email":    "test@example.com",
-		"password": "password",
+	cases := []struct {
+		name          string
+		reqBody       interface{}
+		setupMocks    func(db *database.MockQuerier)
+		expectedCode  int
+		checkResponse func(t *testing.T, rec *httptest.ResponseRecorder)
+	}{
+		{
+			name: "Success",
+			reqBody: map[string]string{
+				"email":    "test@example.com",
+				"password": "password",
+			},
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().CreateUser(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx interface{}, arg database.CreateUserParams) (database.User, error) {
+					return database.User{
+						ID:    uuid.New(),
+						Email: arg.Email,
+					}, nil
+				}).Times(1)
+			},
+			expectedCode: http.StatusCreated,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var resUser User
+				if err := json.NewDecoder(rec.Body).Decode(&resUser); err != nil {
+					t.Fatalf("Could not decode response: %v", err)
+				}
+				if resUser.Email != "test@example.com" {
+					t.Errorf("Expected email test@example.com, got %s", resUser.Email)
+				}
+			},
+		},
+		{
+			name: "DB Error",
+			reqBody: map[string]string{
+				"email":    "test@example.com",
+				"password": "password",
+			},
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().CreateUser(gomock.Any(), gomock.Any()).Return(database.User{}, errors.New("db error")).Times(1)
+			},
+			expectedCode:  http.StatusInternalServerError,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
 	}
-	bodyBytes, _ := json.Marshal(reqBody)
-	req := httptest.NewRequest("POST", "/api/users", bytes.NewReader(bodyBytes))
-	rec := httptest.NewRecorder()
 
-	cfg.handlerUsersCreate(rec, req)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
 
-	if rec.Code != http.StatusCreated {
-		t.Errorf("Expected status 201 Created, got %d", rec.Code)
-	}
+			testDB := database.NewMockQuerier(ctrl)
+			tc.setupMocks(testDB)
+			cfg := &apiConfig{DB: testDB}
 
-	var resUser User
-	if err := json.NewDecoder(rec.Body).Decode(&resUser); err != nil {
-		t.Fatalf("Could not decode response: %v", err)
-	}
+			var bodyBytes []byte
+			if str, ok := tc.reqBody.(string); ok {
+				bodyBytes = []byte(str)
+			} else {
+				bodyBytes, _ = json.Marshal(tc.reqBody)
+			}
 
-	if resUser.Email != "test@example.com" {
-		t.Errorf("Expected email test@example.com, got %s", resUser.Email)
+			req := httptest.NewRequest("POST", "/api/users", bytes.NewReader(bodyBytes))
+			rec := httptest.NewRecorder()
+
+			cfg.handlerUsersCreate(rec, req)
+
+			if rec.Code != tc.expectedCode {
+				t.Errorf("Expected status %d, got %d", tc.expectedCode, rec.Code)
+			}
+			tc.checkResponse(t, rec)
+		})
 	}
 }
 
 func TestHandlerUsersGet(t *testing.T) {
-	cfg := &apiConfig{}
-
-	req := httptest.NewRequest("GET", "/api/users", nil)
-	rec := httptest.NewRecorder()
-
 	testUser := database.User{
 		ID:    uuid.New(),
 		Email: "test@example.com",
 	}
 
-	cfg.handlerUsersGet(rec, req, testUser)
-
-	if rec.Code != http.StatusOK {
-		t.Errorf("Expected status 200 OK, got %d", rec.Code)
+	cases := []struct {
+		name          string
+		expectedCode  int
+		checkResponse func(t *testing.T, rec *httptest.ResponseRecorder)
+	}{
+		{
+			name:         "Success",
+			expectedCode: http.StatusOK,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var resUser User
+				if err := json.NewDecoder(rec.Body).Decode(&resUser); err != nil {
+					t.Fatalf("Could not decode response: %v", err)
+				}
+				if resUser.Email != "test@example.com" {
+					t.Errorf("Expected email test@example.com, got %s", resUser.Email)
+				}
+			},
+		},
 	}
 
-	var resUser User
-	json.NewDecoder(rec.Body).Decode(&resUser)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &apiConfig{}
 
-	if resUser.Email != "test@example.com" {
-		t.Errorf("Expected email test@example.com, got %s", resUser.Email)
+			req := httptest.NewRequest("GET", "/api/users", nil)
+			rec := httptest.NewRecorder()
+
+			cfg.handlerUsersGet(rec, req, testUser)
+
+			if rec.Code != tc.expectedCode {
+				t.Errorf("Expected status %d, got %d", tc.expectedCode, rec.Code)
+			}
+			tc.checkResponse(t, rec)
+		})
 	}
 }

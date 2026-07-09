@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -13,58 +14,98 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func TestHandlerRoutingRulesCreate_Forbidden(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-	testDB := database.NewMockQuerier(ctrl)
-	cfg := &apiConfig{DB: testDB}
-
-	body := []byte(`{"keyword": "printer", "assigned_to": "` + uuid.New().String() + `"}`)
-	req := httptest.NewRequest("POST", "/api/routing-rules", bytes.NewBuffer(body))
-	rec := httptest.NewRecorder()
-
-	testUser := database.User{ID: uuid.New(), Role: "junior"}
-	cfg.handlerRoutingRulesCreate(rec, req, testUser)
-
-	if rec.Code != http.StatusForbidden {
-		t.Errorf("Expected status 403 Forbidden, got %d", rec.Code)
-	}
-}
-
-func TestHandlerRoutingRulesCreate_Success(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-	testDB := database.NewMockQuerier(ctrl)
-	cfg := &apiConfig{DB: testDB}
-
+func TestHandlerRoutingRulesCreate(t *testing.T) {
 	techID := uuid.New()
+	testUserSenior := database.User{ID: uuid.New(), Role: "senior"}
+	testUserJunior := database.User{ID: uuid.New(), Role: "junior"}
 
-	testDB.EXPECT().CreateRoutingRule(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx interface{}, arg database.CreateRoutingRuleParams) (database.RoutingRule, error) {
-		return database.RoutingRule{
-			ID:         arg.ID,
-			Keyword:    arg.Keyword,
-			AssignedTo: arg.AssignedTo,
-			CreatedAt:  time.Now(),
-		}, nil
-	})
-
-	body := []byte(`{"keyword": "network", "assigned_to": "` + techID.String() + `"}`)
-	req := httptest.NewRequest("POST", "/api/routing-rules", bytes.NewBuffer(body))
-	rec := httptest.NewRecorder()
-
-	testUser := database.User{ID: uuid.New(), Role: "senior"}
-	cfg.handlerRoutingRulesCreate(rec, req, testUser)
-
-	if rec.Code != http.StatusCreated {
-		t.Errorf("Expected status 201 Created, got %d", rec.Code)
+	cases := []struct {
+		name          string
+		user          database.User
+		reqBody       interface{}
+		setupMocks    func(db *database.MockQuerier)
+		expectedCode  int
+		checkResponse func(t *testing.T, rec *httptest.ResponseRecorder)
+	}{
+		{
+			name: "Success (Senior)",
+			user: testUserSenior,
+			reqBody: map[string]string{
+				"keyword":     "network",
+				"assigned_to": techID.String(),
+			},
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().CreateRoutingRule(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx interface{}, arg database.CreateRoutingRuleParams) (database.RoutingRule, error) {
+					return database.RoutingRule{
+						ID:         arg.ID,
+						Keyword:    arg.Keyword,
+						AssignedTo: arg.AssignedTo,
+						CreatedAt:  time.Now(),
+					}, nil
+				}).Times(1)
+			},
+			expectedCode: http.StatusCreated,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var rule database.RoutingRule
+				if err := json.NewDecoder(rec.Body).Decode(&rule); err != nil {
+					t.Fatalf("Failed to decode response: %v", err)
+				}
+				if rule.Keyword != "network" {
+					t.Errorf("Expected keyword 'network', got '%s'", rule.Keyword)
+				}
+			},
+		},
+		{
+			name: "Forbidden (Junior)",
+			user: testUserJunior,
+			reqBody: map[string]string{
+				"keyword":     "printer",
+				"assigned_to": techID.String(),
+			},
+			setupMocks:    func(db *database.MockQuerier) {},
+			expectedCode:  http.StatusForbidden,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
+			name: "DB Error",
+			user: testUserSenior,
+			reqBody: map[string]string{
+				"keyword":     "network",
+				"assigned_to": techID.String(),
+			},
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().CreateRoutingRule(gomock.Any(), gomock.Any()).Return(database.RoutingRule{}, errors.New("db error")).Times(1)
+			},
+			expectedCode:  http.StatusInternalServerError,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
 	}
 
-	var rule database.RoutingRule
-	if err := json.NewDecoder(rec.Body).Decode(&rule); err != nil {
-		t.Fatalf("Failed to decode response: %v", err)
-	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
 
-	if rule.Keyword != "network" {
-		t.Errorf("Expected keyword 'network', got '%s'", rule.Keyword)
+			testDB := database.NewMockQuerier(ctrl)
+			tc.setupMocks(testDB)
+			cfg := &apiConfig{DB: testDB}
+
+			var bodyBytes []byte
+			if str, ok := tc.reqBody.(string); ok {
+				bodyBytes = []byte(str)
+			} else {
+				bodyBytes, _ = json.Marshal(tc.reqBody)
+			}
+
+			req := httptest.NewRequest("POST", "/api/routing-rules", bytes.NewReader(bodyBytes))
+			rec := httptest.NewRecorder()
+
+			cfg.handlerRoutingRulesCreate(rec, req, tc.user)
+
+			if rec.Code != tc.expectedCode {
+				t.Errorf("Expected status %d, got %d. Body: %s", tc.expectedCode, rec.Code, rec.Body.String())
+			}
+			tc.checkResponse(t, rec)
+		})
 	}
 }
