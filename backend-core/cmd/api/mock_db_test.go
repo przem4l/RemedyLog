@@ -38,6 +38,7 @@ func (m *mockDB) CreateTicket(ctx context.Context, arg database.CreateTicketPara
 		Subcategory: arg.Subcategory,
 		Priority:    arg.Priority,
 		SlaDeadline: arg.SlaDeadline,
+		AssignedTo:  arg.AssignedTo,
 	}, nil
 }
 
@@ -169,4 +170,33 @@ func (m *mockDB) CreateAttachment(ctx context.Context, arg database.CreateAttach
 
 func (m *mockDB) GetAttachmentsForTicket(ctx context.Context, ticketID uuid.UUID) ([]database.TicketAttachment, error) {
 	return []database.TicketAttachment{}, nil
+}
+
+func (m *mockDB) GetTeamStats(ctx context.Context) (database.GetTeamStatsRow, error) {
+	return database.GetTeamStatsRow{
+		TotalTickets:      100,
+		OpenTickets:       20,
+		ResolvedTickets:   70,
+		InProgressTickets: 10,
+	}, nil
+}
+
+func (m *mockDB) GetTechnicianPerformance(ctx context.Context, assignedTo uuid.NullUUID) (database.GetTechnicianPerformanceRow, error) {
+	return database.GetTechnicianPerformanceRow{
+		ResolvedTickets: 45,
+		ActiveTickets:   3,
+	}, nil
+}
+
+func (m *mockDB) CreateRoutingRule(ctx context.Context, arg database.CreateRoutingRuleParams) (database.RoutingRule, error) {
+	return database.RoutingRule{
+		ID:         arg.ID,
+		Keyword:    arg.Keyword,
+		AssignedTo: arg.AssignedTo,
+		CreatedAt:  time.Now(),
+	}, nil
+}
+
+func (m *mockDB) GetAllRoutingRules(ctx context.Context) ([]database.RoutingRule, error) {
+	return []database.RoutingRule{}, nil
 }

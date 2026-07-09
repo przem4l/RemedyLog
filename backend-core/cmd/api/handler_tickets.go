@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -52,6 +53,26 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 	}
 	deadline := time.Now().Add(time.Duration(hours) * time.Hour)
 
+	rules, err := cfg.DB.GetAllRoutingRules(r.Context())
+	if err != nil {
+		log.Printf("Warning: failed to fetch routing rules: %v", err)
+	}
+
+	descriptionLower := strings.ToLower(params.Description)
+	var assignedTo uuid.NullUUID
+	var isAutoRouted bool
+
+	for _, rule := range rules {
+		if strings.Contains(descriptionLower, strings.ToLower(rule.Keyword)) {
+			assignedTo = uuid.NullUUID{
+				UUID:  rule.AssignedTo,
+				Valid: true,
+			}
+			isAutoRouted = true
+			break
+		}
+	}
+
 	ticket, err := cfg.DB.CreateTicket(r.Context(), database.CreateTicketParams{
 		Title:       params.Title,
 		Description: params.Description,
@@ -60,6 +81,7 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		Subcategory: dbSubcategory,
 		Priority:    defaultPriority,
 		SlaDeadline: sql.NullTime{Time: deadline, Valid: true},
+		AssignedTo:  assignedTo,
 	})
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Couldn't create ticket", err)
@@ -73,6 +95,17 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 	})
 	if errAudit != nil {
 		log.Printf("Warning: Failed to create audit log: %v", errAudit)
+	}
+
+	if isAutoRouted {
+		_, errAudit2 := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+			TicketID: ticket.ID,
+			UserID:   user.ID,
+			Action:   "AUTO_ROUTED",
+		})
+		if errAudit2 != nil {
+			log.Printf("Warning: Failed to create auto-routing audit log: %v", errAudit2)
+		}
 	}
 
 	respondWithJSON(w, http.StatusCreated, databaseTicketToTicket(ticket))

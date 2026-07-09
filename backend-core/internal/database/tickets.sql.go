@@ -47,10 +47,10 @@ func (q *Queries) AssignTicket(ctx context.Context, arg AssignTicketParams) (Tic
 
 const createTicket = `-- name: CreateTicket :one
 INSERT INTO tickets (
-    id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline
+    id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to
 )
 VALUES (
-    gen_random_uuid(), NOW(), NOW(), $1, $2, 'Open', $3, $4, $5, $6, $7
+    gen_random_uuid(), NOW(), NOW(), $1, $2, 'Open', $3, $4, $5, $6, $7, $8
 )
 RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended
 `
@@ -63,6 +63,7 @@ type CreateTicketParams struct {
 	Subcategory sql.NullString
 	Priority    string
 	SlaDeadline sql.NullTime
+	AssignedTo  uuid.NullUUID
 }
 
 func (q *Queries) CreateTicket(ctx context.Context, arg CreateTicketParams) (Ticket, error) {
@@ -74,6 +75,7 @@ func (q *Queries) CreateTicket(ctx context.Context, arg CreateTicketParams) (Tic
 		arg.Subcategory,
 		arg.Priority,
 		arg.SlaDeadline,
+		arg.AssignedTo,
 	)
 	var i Ticket
 	err := row.Scan(
