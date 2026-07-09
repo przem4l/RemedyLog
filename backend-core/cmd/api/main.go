@@ -17,7 +17,7 @@ import (
 type apiConfig struct {
 	FileserverHits atomic.Int32
 	DB             database.Querier
-	MLClient       *mlclient.Client
+	MLClient       mlclient.MLClient
 }
 
 func main() {
@@ -25,7 +25,6 @@ func main() {
 		log.Println("Warning: .env file not found, relying on environment variables")
 	}
 	port := os.Getenv("PORT")
-	mux := http.NewServeMux()
 
 	dbURL := os.Getenv("DB_URL")
 	if dbURL == "" {
@@ -52,6 +51,27 @@ func main() {
 		DB:             dbQueries,
 		MLClient:       mlClient,
 	}
+
+	mux := cfg.SetupRouter()
+
+	server := &http.Server{
+		Addr:              ":" + port,
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	log.Println("Starting server on :8080")
+	log.Fatal(server.ListenAndServe())
+}
+
+func handlerReadiness(w http.ResponseWriter, r *http.Request) {
+	w.Header().Add("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte("OK"))
+}
+
+func (cfg *apiConfig) SetupRouter() *http.ServeMux {
+	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /api/healthz", handlerReadiness)
 
@@ -81,18 +101,5 @@ func main() {
 	fileServer := http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads")))
 	mux.Handle("GET /uploads/", fileServer)
 
-	server := &http.Server{
-		Addr:              ":" + port,
-		Handler:           mux,
-		ReadHeaderTimeout: 10 * time.Second,
-	}
-
-	log.Println("Starting server on :8080")
-	log.Fatal(server.ListenAndServe())
-}
-
-func handlerReadiness(w http.ResponseWriter, r *http.Request) {
-	w.Header().Add("Content-Type", "text/plain; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte("OK"))
+	return mux
 }

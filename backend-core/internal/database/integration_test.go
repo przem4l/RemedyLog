@@ -55,7 +55,6 @@ func TestIntegrationDB(t *testing.T) {
 		t.Fatalf("Failed to ping db: %v", err)
 	}
 
-	// Load schema
 	err = filepath.WalkDir("../../sql/schema", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -81,31 +80,16 @@ func TestIntegrationDB(t *testing.T) {
 
 	queries := New(db)
 
-	// Integration Test
-	user, err := queries.CreateUser(ctx, CreateUserParams{
-		Email:          "integration@test.com",
-		HashedPassword: "hash",
-	})
-	if err != nil {
-		t.Fatalf("Failed to create user: %v", err)
+	user := CreateRandomUser(t, queries)
+
+	if user.Email == "" {
+		t.Errorf("Expected valid email, got empty string")
 	}
 
-	if user.Email != "integration@test.com" {
-		t.Errorf("Expected email integration@test.com, got %s", user.Email)
-	}
+	ticket := CreateRandomTicket(t, queries, user.ID)
 
-	ticket, err := queries.CreateTicket(ctx, CreateTicketParams{
-		Title:       "Integration Test Ticket",
-		Description: "Should be saved in Postgres",
-		UserID:      user.ID,
-		Category:    "Software",
-	})
-	if err != nil {
-		t.Fatalf("Failed to create ticket: %v", err)
-	}
-
-	if ticket.Title != "Integration Test Ticket" {
-		t.Errorf("Expected ticket title Integration Test Ticket, got %s", ticket.Title)
+	if ticket.Title == "" {
+		t.Errorf("Expected valid title, got empty string")
 	}
 
 	t.Log("Integration test passed successfully!")

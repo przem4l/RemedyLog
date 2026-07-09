@@ -8,6 +8,12 @@ import (
 	"time"
 )
 
+//go:generate mockgen -source=client.go -destination=mock_mlclient.go -package=mlclient
+
+type MLClient interface {
+	CategorizeTicket(title, description string) (CategorizeResponse, error)
+}
+
 type Client struct {
 	httpClient *http.Client
 	baseURL    string
