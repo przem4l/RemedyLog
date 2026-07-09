@@ -6,13 +6,17 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
+	"go.uber.org/mock/gomock"
 )
 
 func TestHandlerRoutingRulesCreate_Forbidden(t *testing.T) {
-	testDB := &mockDB{}
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	testDB := database.NewMockQuerier(ctrl)
 	cfg := &apiConfig{DB: testDB}
 
 	body := []byte(`{"keyword": "printer", "assigned_to": "` + uuid.New().String() + `"}`)
@@ -28,10 +32,22 @@ func TestHandlerRoutingRulesCreate_Forbidden(t *testing.T) {
 }
 
 func TestHandlerRoutingRulesCreate_Success(t *testing.T) {
-	testDB := &mockDB{}
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	testDB := database.NewMockQuerier(ctrl)
 	cfg := &apiConfig{DB: testDB}
 
 	techID := uuid.New()
+
+	testDB.EXPECT().CreateRoutingRule(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx interface{}, arg database.CreateRoutingRuleParams) (database.RoutingRule, error) {
+		return database.RoutingRule{
+			ID:         arg.ID,
+			Keyword:    arg.Keyword,
+			AssignedTo: arg.AssignedTo,
+			CreatedAt:  time.Now(),
+		}, nil
+	})
+
 	body := []byte(`{"keyword": "network", "assigned_to": "` + techID.String() + `"}`)
 	req := httptest.NewRequest("POST", "/api/routing-rules", bytes.NewBuffer(body))
 	rec := httptest.NewRecorder()

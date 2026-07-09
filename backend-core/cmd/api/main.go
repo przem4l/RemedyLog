@@ -54,21 +54,25 @@ func main() {
 	}
 
 	mux.HandleFunc("GET /api/healthz", handlerReadiness)
+
 	mux.HandleFunc("POST /api/users", cfg.handlerUsersCreate)
 	mux.HandleFunc("GET /api/users", cfg.middlewareAuth(cfg.handlerUsersGet))
+
 	mux.HandleFunc("POST /api/tickets", cfg.middlewareAuth(cfg.handlerTicketsCreate))
 	mux.HandleFunc("GET /api/tickets", cfg.middlewareAuth(cfg.handlerTicketsGet))
 	mux.HandleFunc("PUT /api/tickets/{id}/assign", cfg.middlewareRequireRole("junior", cfg.handlerTicketsAssign))
-	mux.HandleFunc("PUT /api/tickets/{id}/suspend", cfg.middlewareRequireRole("junior", cfg.handlerTicketsSuspend))
-	mux.HandleFunc("PUT /api/sla/{priority}", cfg.middlewareRequireRole("senior", cfg.handlerUpdateSLA))
 	mux.HandleFunc("PUT /api/tickets/{id}/unassign", cfg.middlewareRequireRole("junior", cfg.handlerTicketsUnassign))
+	mux.HandleFunc("PUT /api/tickets/{id}/suspend", cfg.middlewareRequireRole("junior", cfg.handlerTicketsSuspend))
 	mux.HandleFunc("PUT /api/tickets/{id}/force_assign", cfg.middlewareRequireRole("senior", cfg.handlerTicketsForceAssign))
 	mux.HandleFunc("GET /api/tickets/{id}/logs", cfg.middlewareAuth(cfg.handlerAuditLogsGet))
-	mux.HandleFunc("PUT /api/settings/{key}", cfg.middlewareRequireRole("senior", cfg.handlerUpdateGlobalSetting))
 	mux.HandleFunc("POST /api/tickets/{id}/comments", cfg.middlewareAuth(cfg.handlerCommentsCreate))
 	mux.HandleFunc("GET /api/tickets/{id}/comments", cfg.middlewareAuth(cfg.handlerCommentsGet))
 	mux.HandleFunc("POST /api/tickets/{id}/attachments", cfg.middlewareAuth(cfg.handlerAttachmentsCreate))
 	mux.HandleFunc("GET /api/tickets/{id}/attachments", cfg.middlewareAuth(cfg.handlerAttachmentsGet))
+
+	mux.HandleFunc("PUT /api/settings/{key}", cfg.middlewareRequireRole("senior", cfg.handlerUpdateGlobalSetting))
+	mux.HandleFunc("PUT /api/sla/{priority}", cfg.middlewareRequireRole("senior", cfg.handlerUpdateSLA))
+
 	mux.HandleFunc("GET /api/analytics/overview", cfg.middlewareAuth(cfg.handlerAnalyticsOverview))
 	mux.HandleFunc("GET /api/analytics/technician/{id}", cfg.middlewareAuth(cfg.handlerAnalyticsTechnician))
 	mux.HandleFunc("POST /api/routing-rules", cfg.middlewareAuth(cfg.handlerRoutingRulesCreate))

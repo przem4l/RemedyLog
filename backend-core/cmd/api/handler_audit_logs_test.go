@@ -5,16 +5,31 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
+	"go.uber.org/mock/gomock"
 )
 
 func TestHandlerAuditLogsGet(t *testing.T) {
-	testDB := &mockDB{}
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	testDB := database.NewMockQuerier(ctrl)
 	cfg := &apiConfig{DB: testDB}
 
 	ticketID := uuid.New()
+
+	testDB.EXPECT().GetAuditLogsForTicket(gomock.Any(), ticketID).Return([]database.AuditLog{
+		{
+			ID:        uuid.New(),
+			TicketID:  ticketID,
+			Action:    "STATUS_CHANGE",
+			UserID:    uuid.New(),
+			CreatedAt: time.Now(),
+		},
+	}, nil)
+
 	req := httptest.NewRequest("GET", "/api/tickets/"+ticketID.String()+"/logs", nil)
 	req.SetPathValue("id", ticketID.String())
 	rec := httptest.NewRecorder()

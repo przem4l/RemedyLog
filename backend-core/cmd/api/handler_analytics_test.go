@@ -8,10 +8,13 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
+	"go.uber.org/mock/gomock"
 )
 
 func TestHandlerAnalyticsOverview_Forbidden(t *testing.T) {
-	testDB := &mockDB{}
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	testDB := database.NewMockQuerier(ctrl)
 	cfg := &apiConfig{DB: testDB}
 
 	req := httptest.NewRequest("GET", "/api/analytics/overview", nil)
@@ -26,8 +29,15 @@ func TestHandlerAnalyticsOverview_Forbidden(t *testing.T) {
 }
 
 func TestHandlerAnalyticsOverview_Success(t *testing.T) {
-	testDB := &mockDB{}
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	testDB := database.NewMockQuerier(ctrl)
 	cfg := &apiConfig{DB: testDB}
+
+	testDB.EXPECT().GetTeamStats(gomock.Any()).Return(database.GetTeamStatsRow{TotalTickets: 100}, nil)
+	testDB.EXPECT().GetSLABreachRate(gomock.Any()).Return(database.GetSLABreachRateRow{BreachedCount: 5}, nil)
+	testDB.EXPECT().GetWorkloadDistribution(gomock.Any()).Return([]database.GetWorkloadDistributionRow{}, nil)
+	testDB.EXPECT().GetCategoryBottlenecks(gomock.Any()).Return([]database.GetCategoryBottlenecksRow{}, nil)
 
 	req := httptest.NewRequest("GET", "/api/analytics/overview", nil)
 	rec := httptest.NewRecorder()
@@ -39,18 +49,20 @@ func TestHandlerAnalyticsOverview_Success(t *testing.T) {
 		t.Errorf("Expected status 200 OK, got %d", rec.Code)
 	}
 
-	var stats database.GetTeamStatsRow
+	var stats map[string]interface{}
 	if err := json.NewDecoder(rec.Body).Decode(&stats); err != nil {
 		t.Fatalf("Failed to decode response: %v", err)
 	}
 
-	if stats.TotalTickets != 100 {
-		t.Errorf("Expected 100 total tickets from mock, got %d", stats.TotalTickets)
+	if stats["total_tickets"].(float64) != 100 {
+		t.Errorf("Expected 100 total tickets from mock, got %v", stats["total_tickets"])
 	}
 }
 
 func TestHandlerAnalyticsTechnician_Forbidden(t *testing.T) {
-	testDB := &mockDB{}
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	testDB := database.NewMockQuerier(ctrl)
 	cfg := &apiConfig{DB: testDB}
 
 	targetTechID := uuid.New()

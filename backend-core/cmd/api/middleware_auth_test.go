@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"database/sql"
 	"net/http"
 	"net/http/httptest"
@@ -9,22 +8,22 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
+	"go.uber.org/mock/gomock"
 )
 
-func (m *mockDB) GetUserByApiKey(ctx context.Context, apiKey string) (database.User, error) {
-	if apiKey == "valid-key" {
-		return database.User{
-			ID:     uuid.New(),
-			ApiKey: "valid-key",
-		}, nil
+func TestMiddlewareAuth(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	testDB := database.NewMockQuerier(ctrl)
+	cfg := &apiConfig{
+		DB: testDB,
 	}
 
-	return database.User{}, sql.ErrNoRows
-}
-func TestMiddlewareAuth(t *testing.T) {
-	cfg := &apiConfig{
-		DB: &mockDB{},
-	}
+	testDB.EXPECT().GetUserByApiKey(gomock.Any(), "false-key").Return(database.User{}, sql.ErrNoRows).AnyTimes()
+	testDB.EXPECT().GetUserByApiKey(gomock.Any(), "valid-key").Return(database.User{
+		ID:     uuid.New(),
+		ApiKey: "valid-key",
+	}, nil).AnyTimes()
 
 	wasCalled := false
 	testHandler := func(w http.ResponseWriter, r *http.Request, user database.User) {
