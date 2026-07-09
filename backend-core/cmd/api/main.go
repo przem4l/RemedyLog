@@ -69,6 +69,10 @@ func main() {
 	mux.HandleFunc("GET /api/tickets/{id}/comments", cfg.middlewareAuth(cfg.handlerCommentsGet))
 	mux.HandleFunc("POST /api/tickets/{id}/attachments", cfg.middlewareAuth(cfg.handlerAttachmentsCreate))
 	mux.HandleFunc("GET /api/tickets/{id}/attachments", cfg.middlewareAuth(cfg.handlerAttachmentsGet))
+	mux.HandleFunc("GET /api/analytics/overview", cfg.middlewareAuth(cfg.handlerAnalyticsOverview))
+	mux.HandleFunc("GET /api/analytics/technician/{id}", cfg.middlewareAuth(cfg.handlerAnalyticsTechnician))
+	mux.HandleFunc("POST /api/routing-rules", cfg.middlewareAuth(cfg.handlerRoutingRulesCreate))
+	mux.HandleFunc("GET /api/routing-rules", cfg.middlewareAuth(cfg.handlerRoutingRulesGet))
 
 	fileServer := http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads")))
 	mux.Handle("GET /uploads/", fileServer)

@@ -1,9 +1,9 @@
 -- name: CreateTicket :one
 INSERT INTO tickets (
-    id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline
+    id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to
 )
 VALUES (
-    gen_random_uuid(), NOW(), NOW(), $1, $2, 'Open', $3, $4, $5, $6, $7
+    gen_random_uuid(), NOW(), NOW(), $1, $2, 'Open', $3, $4, $5, $6, $7, $8
 )
 RETURNING *;
 
