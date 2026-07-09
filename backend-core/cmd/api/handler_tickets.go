@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
-	"strings"
+	"regexp"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,6 +15,7 @@ import (
 type parametersCreateTicket struct {
 	Title       string `json:"title"`
 	Description string `json:"description"`
+	Priority    string `json:"priority,omitempty"`
 }
 
 func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Request, user database.User) {
@@ -44,9 +45,17 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		dbSubcategory = sql.NullString{Valid: false}
 	}
 
-	defaultPriority := "Low"
+	priority := params.Priority
+	if priority == "" {
+		priority = "Low"
+	}
+	validPriorities := map[string]bool{"Low": true, "Medium": true, "High": true, "Critical": true}
+	if !validPriorities[priority] {
+		respondWithError(w, http.StatusBadRequest, "Invalid priority level", nil)
+		return
+	}
 
-	hours, err := cfg.DB.GetSLAHours(r.Context(), defaultPriority)
+	hours, err := cfg.DB.GetSLAHours(r.Context(), priority)
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Couldn't fetch SLA settings", err)
 		return
@@ -58,12 +67,14 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		log.Printf("Warning: failed to fetch routing rules: %v", err)
 	}
 
-	descriptionLower := strings.ToLower(params.Description)
+	fullText := params.Title + " " + params.Description
 	var assignedTo uuid.NullUUID
 	var isAutoRouted bool
 
 	for _, rule := range rules {
-		if strings.Contains(descriptionLower, strings.ToLower(rule.Keyword)) {
+		pattern := `(?i)\b` + regexp.QuoteMeta(rule.Keyword) + `\b`
+		matched, _ := regexp.MatchString(pattern, fullText)
+		if matched {
 			assignedTo = uuid.NullUUID{
 				UUID:  rule.AssignedTo,
 				Valid: true,
@@ -79,7 +90,7 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		UserID:      user.ID,
 		Category:    mlRes.Category,
 		Subcategory: dbSubcategory,
-		Priority:    defaultPriority,
+		Priority:    priority,
 		SlaDeadline: sql.NullTime{Time: deadline, Valid: true},
 		AssignedTo:  assignedTo,
 	})

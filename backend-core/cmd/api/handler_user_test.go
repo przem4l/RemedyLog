@@ -9,14 +9,21 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
+	"go.uber.org/mock/gomock"
 )
 
 func TestHandlerUsersCreate(t *testing.T) {
-	testDB := &mockDB{}
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	testDB := database.NewMockQuerier(ctrl)
+	cfg := &apiConfig{DB: testDB}
 
-	cfg := &apiConfig{
-		DB: testDB,
-	}
+	testDB.EXPECT().CreateUser(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx interface{}, arg database.CreateUserParams) (database.User, error) {
+		return database.User{
+			ID:    uuid.New(),
+			Email: arg.Email,
+		}, nil
+	})
 
 	reqBody := map[string]string{
 		"email":    "test@example.com",

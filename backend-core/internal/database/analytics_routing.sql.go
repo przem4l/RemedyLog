@@ -67,6 +67,63 @@ func (q *Queries) GetAllRoutingRules(ctx context.Context) ([]RoutingRule, error)
 	return items, nil
 }
 
+const getCategoryBottlenecks = `-- name: GetCategoryBottlenecks :many
+SELECT 
+    category,
+    COUNT(*) as ticket_count
+FROM tickets
+GROUP BY category
+ORDER BY ticket_count DESC
+`
+
+type GetCategoryBottlenecksRow struct {
+	Category    string
+	TicketCount int64
+}
+
+func (q *Queries) GetCategoryBottlenecks(ctx context.Context) ([]GetCategoryBottlenecksRow, error) {
+	rows, err := q.db.QueryContext(ctx, getCategoryBottlenecks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetCategoryBottlenecksRow
+	for rows.Next() {
+		var i GetCategoryBottlenecksRow
+		if err := rows.Scan(&i.Category, &i.TicketCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getSLABreachRate = `-- name: GetSLABreachRate :one
+SELECT 
+    COUNT(*) as total_resolved,
+    COUNT(*) FILTER (WHERE updated_at > sla_deadline) as breached_count
+FROM tickets
+WHERE status = 'Resolved'
+`
+
+type GetSLABreachRateRow struct {
+	TotalResolved int64
+	BreachedCount int64
+}
+
+func (q *Queries) GetSLABreachRate(ctx context.Context) (GetSLABreachRateRow, error) {
+	row := q.db.QueryRowContext(ctx, getSLABreachRate)
+	var i GetSLABreachRateRow
+	err := row.Scan(&i.TotalResolved, &i.BreachedCount)
+	return i, err
+}
+
 const getTeamStats = `-- name: GetTeamStats :one
 SELECT 
     COUNT(*) as total_tickets,
@@ -113,4 +170,45 @@ func (q *Queries) GetTechnicianPerformance(ctx context.Context, assignedTo uuid.
 	var i GetTechnicianPerformanceRow
 	err := row.Scan(&i.ResolvedTickets, &i.ActiveTickets)
 	return i, err
+}
+
+const getWorkloadDistribution = `-- name: GetWorkloadDistribution :many
+SELECT 
+    users.id, 
+    users.email, 
+    COUNT(tickets.id) as active_tickets
+FROM users
+LEFT JOIN tickets ON tickets.assigned_to = users.id AND tickets.status IN ('Open', 'In Progress')
+WHERE users.role IN ('junior', 'mid', 'senior', 'admin')
+GROUP BY users.id, users.email
+ORDER BY active_tickets DESC
+`
+
+type GetWorkloadDistributionRow struct {
+	ID            uuid.UUID
+	Email         string
+	ActiveTickets int64
+}
+
+func (q *Queries) GetWorkloadDistribution(ctx context.Context) ([]GetWorkloadDistributionRow, error) {
+	rows, err := q.db.QueryContext(ctx, getWorkloadDistribution)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetWorkloadDistributionRow
+	for rows.Next() {
+		var i GetWorkloadDistributionRow
+		if err := rows.Scan(&i.ID, &i.Email, &i.ActiveTickets); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
