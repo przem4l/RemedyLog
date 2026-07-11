@@ -506,6 +506,21 @@ func (mr *MockQuerierMockRecorder) GetWorkloadDistribution(ctx any) *gomock.Call
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetWorkloadDistribution", reflect.TypeOf((*MockQuerier)(nil).GetWorkloadDistribution), ctx)
 }
 
+// ResumeTicket mocks base method.
+func (m *MockQuerier) ResumeTicket(ctx context.Context, arg ResumeTicketParams) (Ticket, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ResumeTicket", ctx, arg)
+	ret0, _ := ret[0].(Ticket)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ResumeTicket indicates an expected call of ResumeTicket.
+func (mr *MockQuerierMockRecorder) ResumeTicket(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ResumeTicket", reflect.TypeOf((*MockQuerier)(nil).ResumeTicket), ctx, arg)
+}
+
 // SuspendTicket mocks base method.
 func (m *MockQuerier) SuspendTicket(ctx context.Context, arg SuspendTicketParams) (Ticket, error) {
 	m.ctrl.T.Helper()
