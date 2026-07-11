@@ -101,6 +101,21 @@ func (mr *MockQuerierMockRecorder) CreateComment(ctx, arg any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateComment", reflect.TypeOf((*MockQuerier)(nil).CreateComment), ctx, arg)
 }
 
+// CreateHandover mocks base method.
+func (m *MockQuerier) CreateHandover(ctx context.Context, arg CreateHandoverParams) (TicketHandover, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CreateHandover", ctx, arg)
+	ret0, _ := ret[0].(TicketHandover)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CreateHandover indicates an expected call of CreateHandover.
+func (mr *MockQuerierMockRecorder) CreateHandover(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateHandover", reflect.TypeOf((*MockQuerier)(nil).CreateHandover), ctx, arg)
+}
+
 // CreateRoutingRule mocks base method.
 func (m *MockQuerier) CreateRoutingRule(ctx context.Context, arg CreateRoutingRuleParams) (RoutingRule, error) {
 	m.ctrl.T.Helper()
@@ -174,6 +189,21 @@ func (m *MockQuerier) GetActiveTicketCount(ctx context.Context, assignedTo uuid.
 func (mr *MockQuerierMockRecorder) GetActiveTicketCount(ctx, assignedTo any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetActiveTicketCount", reflect.TypeOf((*MockQuerier)(nil).GetActiveTicketCount), ctx, assignedTo)
+}
+
+// GetActiveTicketsCount mocks base method.
+func (m *MockQuerier) GetActiveTicketsCount(ctx context.Context, assignedTo uuid.NullUUID) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetActiveTicketsCount", ctx, assignedTo)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetActiveTicketsCount indicates an expected call of GetActiveTicketsCount.
+func (mr *MockQuerierMockRecorder) GetActiveTicketsCount(ctx, assignedTo any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetActiveTicketsCount", reflect.TypeOf((*MockQuerier)(nil).GetActiveTicketsCount), ctx, assignedTo)
 }
 
 // GetAllRoleLimits mocks base method.
@@ -296,6 +326,36 @@ func (mr *MockQuerierMockRecorder) GetGlobalSetting(ctx, key any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetGlobalSetting", reflect.TypeOf((*MockQuerier)(nil).GetGlobalSetting), ctx, key)
 }
 
+// GetHandover mocks base method.
+func (m *MockQuerier) GetHandover(ctx context.Context, id uuid.UUID) (TicketHandover, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetHandover", ctx, id)
+	ret0, _ := ret[0].(TicketHandover)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetHandover indicates an expected call of GetHandover.
+func (mr *MockQuerierMockRecorder) GetHandover(ctx, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetHandover", reflect.TypeOf((*MockQuerier)(nil).GetHandover), ctx, id)
+}
+
+// GetPendingHandoversForUser mocks base method.
+func (m *MockQuerier) GetPendingHandoversForUser(ctx context.Context, toUser uuid.UUID) ([]TicketHandover, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetPendingHandoversForUser", ctx, toUser)
+	ret0, _ := ret[0].([]TicketHandover)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetPendingHandoversForUser indicates an expected call of GetPendingHandoversForUser.
+func (mr *MockQuerierMockRecorder) GetPendingHandoversForUser(ctx, toUser any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetPendingHandoversForUser", reflect.TypeOf((*MockQuerier)(nil).GetPendingHandoversForUser), ctx, toUser)
+}
+
 // GetRoleLimit mocks base method.
 func (m *MockQuerier) GetRoleLimit(ctx context.Context, roleName string) (int32, error) {
 	m.ctrl.T.Helper()
@@ -369,6 +429,21 @@ func (m *MockQuerier) GetTechnicianPerformance(ctx context.Context, assignedTo u
 func (mr *MockQuerierMockRecorder) GetTechnicianPerformance(ctx, assignedTo any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetTechnicianPerformance", reflect.TypeOf((*MockQuerier)(nil).GetTechnicianPerformance), ctx, assignedTo)
+}
+
+// GetTicketById mocks base method.
+func (m *MockQuerier) GetTicketById(ctx context.Context, id uuid.UUID) (Ticket, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetTicketById", ctx, id)
+	ret0, _ := ret[0].(Ticket)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetTicketById indicates an expected call of GetTicketById.
+func (mr *MockQuerierMockRecorder) GetTicketById(ctx, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetTicketById", reflect.TypeOf((*MockQuerier)(nil).GetTicketById), ctx, id)
 }
 
 // GetTicketsForUser mocks base method.
@@ -489,6 +564,21 @@ func (m *MockQuerier) UpdateGlobalSetting(ctx context.Context, arg UpdateGlobalS
 func (mr *MockQuerierMockRecorder) UpdateGlobalSetting(ctx, arg any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateGlobalSetting", reflect.TypeOf((*MockQuerier)(nil).UpdateGlobalSetting), ctx, arg)
+}
+
+// UpdateHandoverStatus mocks base method.
+func (m *MockQuerier) UpdateHandoverStatus(ctx context.Context, arg UpdateHandoverStatusParams) (TicketHandover, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateHandoverStatus", ctx, arg)
+	ret0, _ := ret[0].(TicketHandover)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// UpdateHandoverStatus indicates an expected call of UpdateHandoverStatus.
+func (mr *MockQuerierMockRecorder) UpdateHandoverStatus(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateHandoverStatus", reflect.TypeOf((*MockQuerier)(nil).UpdateHandoverStatus), ctx, arg)
 }
 
 // UpdateRoleLimit mocks base method.

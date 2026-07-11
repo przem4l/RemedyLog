@@ -142,6 +142,19 @@ func (q *Queries) GetActiveTicketCount(ctx context.Context, assignedTo uuid.Null
 	return count, err
 }
 
+const getActiveTicketsCount = `-- name: GetActiveTicketsCount :one
+SELECT COUNT(*) 
+FROM tickets 
+WHERE assigned_to = $1 AND status IN ('Open', 'In Progress')
+`
+
+func (q *Queries) GetActiveTicketsCount(ctx context.Context, assignedTo uuid.NullUUID) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getActiveTicketsCount, assignedTo)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const getAllTickets = `-- name: GetAllTickets :many
 SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended FROM tickets
 ORDER BY created_at DESC
@@ -195,6 +208,31 @@ func (q *Queries) GetRoleLimit(ctx context.Context, roleName string) (int32, err
 	var max_concurrent_tickets int32
 	err := row.Scan(&max_concurrent_tickets)
 	return max_concurrent_tickets, err
+}
+
+const getTicketById = `-- name: GetTicketById :one
+SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended FROM tickets WHERE id = $1
+`
+
+func (q *Queries) GetTicketById(ctx context.Context, id uuid.UUID) (Ticket, error) {
+	row := q.db.QueryRowContext(ctx, getTicketById, id)
+	var i Ticket
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Title,
+		&i.Description,
+		&i.Status,
+		&i.UserID,
+		&i.Category,
+		&i.Subcategory,
+		&i.Priority,
+		&i.SlaDeadline,
+		&i.AssignedTo,
+		&i.IsSuspended,
+	)
+	return i, err
 }
 
 const getTicketsForUser = `-- name: GetTicketsForUser :many
