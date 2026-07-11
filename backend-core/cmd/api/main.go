@@ -89,6 +89,7 @@ func (cfg *apiConfig) SetupRouter() *http.ServeMux {
 	mux.HandleFunc("GET /api/tickets/{id}/comments", cfg.middlewareAuth(cfg.handlerCommentsGet))
 	mux.HandleFunc("POST /api/tickets/{id}/attachments", cfg.middlewareAuth(cfg.handlerAttachmentsCreate))
 	mux.HandleFunc("GET /api/tickets/{id}/attachments", cfg.middlewareAuth(cfg.handlerAttachmentsGet))
+	mux.HandleFunc("POST /api/tickets/{id}/handover", cfg.middlewareAuth(cfg.handlerHandoversCreate))
 
 	mux.HandleFunc("PUT /api/settings/{key}", cfg.middlewareRequireRole("senior", cfg.handlerUpdateGlobalSetting))
 	mux.HandleFunc("PUT /api/sla/{priority}", cfg.middlewareRequireRole("senior", cfg.handlerUpdateSLA))
@@ -100,6 +101,9 @@ func (cfg *apiConfig) SetupRouter() *http.ServeMux {
 
 	mux.HandleFunc("GET /api/role-limits", cfg.middlewareAuth(cfg.handlerRoleLimitsGet))
 	mux.HandleFunc("PUT /api/role-limits/{role}", cfg.middlewareAuth(cfg.handlerRoleLimitsUpdate))
+
+	mux.HandleFunc("GET /api/handovers/pending", cfg.middlewareAuth(cfg.handlerHandoversPending))
+	mux.HandleFunc("POST /api/handovers/{id}/respond", cfg.middlewareAuth(cfg.handlerHandoversRespond))
 
 	fileServer := http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads")))
 	mux.Handle("GET /uploads/", fileServer)

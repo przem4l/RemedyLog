@@ -55,3 +55,11 @@ UPDATE tickets
 SET assigned_to = $1, is_suspended = FALSE, updated_at = NOW() 
 WHERE id = $2 
 RETURNING *;
+
+-- name: GetActiveTicketsCount :one
+SELECT COUNT(*) 
+FROM tickets 
+WHERE assigned_to = $1 AND status IN ('Open', 'In Progress');
+
+-- name: GetTicketById :one
+SELECT * FROM tickets WHERE id = $1;

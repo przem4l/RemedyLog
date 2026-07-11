@@ -71,6 +71,12 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 	for _, rule := range rules {
 		if rule.Category == mlRes.Category {
 			if !rule.Subcategory.Valid || (dbSubcategory.Valid && rule.Subcategory.String == dbSubcategory.String) {
+				targetUser, err := cfg.DB.GetUserById(r.Context(), rule.AssignedTo)
+				if err == nil {
+					if errLimit := cfg.checkUserLimit(r.Context(), targetUser); errLimit != nil {
+						continue
+					}
+				}
 				assignedTo = uuid.NullUUID{
 					UUID:  rule.AssignedTo,
 					Valid: true,

@@ -80,6 +80,17 @@ type TicketComment struct {
 	CreatedAt time.Time
 }
 
+type TicketHandover struct {
+	ID        uuid.UUID
+	TicketID  uuid.UUID
+	FromUser  uuid.UUID
+	ToUser    uuid.UUID
+	Status    string
+	Reason    sql.NullString
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
 type User struct {
 	ID             uuid.UUID
 	CreatedAt      time.Time
