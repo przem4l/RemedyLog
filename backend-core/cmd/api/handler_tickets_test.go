@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -149,7 +150,14 @@ func TestHandlerTicketsCreate(t *testing.T) {
 
 				targetUUID := uuid.New()
 				db.EXPECT().GetAllRoutingRules(gomock.Any()).Return([]database.RoutingRule{
-					{Keyword: "network", AssignedTo: targetUUID},
+					{
+						Category: "Hardware",
+						Subcategory: sql.NullString{
+							String: "Network",
+							Valid:  true,
+						},
+						AssignedTo: targetUUID,
+					},
 				}, nil).Times(1)
 
 				db.EXPECT().CreateTicket(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx interface{}, arg database.CreateTicketParams) (database.Ticket, error) {

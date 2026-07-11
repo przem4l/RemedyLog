@@ -7,36 +7,44 @@ package database
 
 import (
 	"context"
+	"database/sql"
 
 	"github.com/google/uuid"
 )
 
 const createRoutingRule = `-- name: CreateRoutingRule :one
-INSERT INTO routing_rules (id, keyword, assigned_to)
-VALUES ($1, $2, $3)
-RETURNING id, keyword, assigned_to, created_at
+INSERT INTO routing_rules (id, category, subcategory, assigned_to)
+VALUES ($1, $2, $3, $4)
+RETURNING id, assigned_to, created_at, category, subcategory
 `
 
 type CreateRoutingRuleParams struct {
-	ID         uuid.UUID
-	Keyword    string
-	AssignedTo uuid.UUID
+	ID          uuid.UUID
+	Category    string
+	Subcategory sql.NullString
+	AssignedTo  uuid.UUID
 }
 
 func (q *Queries) CreateRoutingRule(ctx context.Context, arg CreateRoutingRuleParams) (RoutingRule, error) {
-	row := q.db.QueryRowContext(ctx, createRoutingRule, arg.ID, arg.Keyword, arg.AssignedTo)
+	row := q.db.QueryRowContext(ctx, createRoutingRule,
+		arg.ID,
+		arg.Category,
+		arg.Subcategory,
+		arg.AssignedTo,
+	)
 	var i RoutingRule
 	err := row.Scan(
 		&i.ID,
-		&i.Keyword,
 		&i.AssignedTo,
 		&i.CreatedAt,
+		&i.Category,
+		&i.Subcategory,
 	)
 	return i, err
 }
 
 const getAllRoutingRules = `-- name: GetAllRoutingRules :many
-SELECT id, keyword, assigned_to, created_at FROM routing_rules
+SELECT id, assigned_to, created_at, category, subcategory FROM routing_rules
 `
 
 func (q *Queries) GetAllRoutingRules(ctx context.Context) ([]RoutingRule, error) {
@@ -50,9 +58,10 @@ func (q *Queries) GetAllRoutingRules(ctx context.Context) ([]RoutingRule, error)
 		var i RoutingRule
 		if err := rows.Scan(
 			&i.ID,
-			&i.Keyword,
 			&i.AssignedTo,
 			&i.CreatedAt,
+			&i.Category,
+			&i.Subcategory,
 		); err != nil {
 			return nil, err
 		}

@@ -14,8 +14,8 @@ FROM tickets
 WHERE assigned_to = $1;
 
 -- name: CreateRoutingRule :one
-INSERT INTO routing_rules (id, keyword, assigned_to)
-VALUES ($1, $2, $3)
+INSERT INTO routing_rules (id, category, subcategory, assigned_to)
+VALUES ($1, $2, $3, $4)
 RETURNING *;
 
 -- name: GetAllRoutingRules :many

@@ -32,10 +32,11 @@ type RoleSetting struct {
 }
 
 type RoutingRule struct {
-	ID         uuid.UUID
-	Keyword    string
-	AssignedTo uuid.UUID
-	CreatedAt  time.Time
+	ID          uuid.UUID
+	AssignedTo  uuid.UUID
+	CreatedAt   time.Time
+	Category    string
+	Subcategory sql.NullString
 }
 
 type SlaSetting struct {
