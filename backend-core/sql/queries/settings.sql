@@ -18,3 +18,12 @@ UPDATE global_settings
 SET value = $2, updated_at = NOW()
 WHERE key = $1
 RETURNING *;
+
+-- name: UpdateRoleLimit :one
+UPDATE role_settings
+SET max_concurrent_tickets = $2, updated_at = NOW()
+WHERE role_name = $1
+RETURNING *;
+
+-- name: GetAllRoleLimits :many
+SELECT * FROM role_settings;
