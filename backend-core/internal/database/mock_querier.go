@@ -176,6 +176,21 @@ func (mr *MockQuerierMockRecorder) GetActiveTicketCount(ctx, assignedTo any) *go
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetActiveTicketCount", reflect.TypeOf((*MockQuerier)(nil).GetActiveTicketCount), ctx, assignedTo)
 }
 
+// GetAllRoleLimits mocks base method.
+func (m *MockQuerier) GetAllRoleLimits(ctx context.Context) ([]RoleSetting, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetAllRoleLimits", ctx)
+	ret0, _ := ret[0].([]RoleSetting)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetAllRoleLimits indicates an expected call of GetAllRoleLimits.
+func (mr *MockQuerierMockRecorder) GetAllRoleLimits(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAllRoleLimits", reflect.TypeOf((*MockQuerier)(nil).GetAllRoleLimits), ctx)
+}
+
 // GetAllRoutingRules mocks base method.
 func (m *MockQuerier) GetAllRoutingRules(ctx context.Context) ([]RoutingRule, error) {
 	m.ctrl.T.Helper()
@@ -474,6 +489,21 @@ func (m *MockQuerier) UpdateGlobalSetting(ctx context.Context, arg UpdateGlobalS
 func (mr *MockQuerierMockRecorder) UpdateGlobalSetting(ctx, arg any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateGlobalSetting", reflect.TypeOf((*MockQuerier)(nil).UpdateGlobalSetting), ctx, arg)
+}
+
+// UpdateRoleLimit mocks base method.
+func (m *MockQuerier) UpdateRoleLimit(ctx context.Context, arg UpdateRoleLimitParams) (RoleSetting, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateRoleLimit", ctx, arg)
+	ret0, _ := ret[0].(RoleSetting)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// UpdateRoleLimit indicates an expected call of UpdateRoleLimit.
+func (mr *MockQuerierMockRecorder) UpdateRoleLimit(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateRoleLimit", reflect.TypeOf((*MockQuerier)(nil).UpdateRoleLimit), ctx, arg)
 }
 
 // UpdateSLAHours mocks base method.

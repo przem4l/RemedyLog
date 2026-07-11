@@ -20,6 +20,7 @@ type Querier interface {
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	ForceAssignTicket(ctx context.Context, arg ForceAssignTicketParams) (Ticket, error)
 	GetActiveTicketCount(ctx context.Context, assignedTo uuid.NullUUID) (int64, error)
+	GetAllRoleLimits(ctx context.Context) ([]RoleSetting, error)
 	GetAllRoutingRules(ctx context.Context) ([]RoutingRule, error)
 	GetAllTickets(ctx context.Context) ([]Ticket, error)
 	GetAttachmentsForTicket(ctx context.Context, ticketID uuid.UUID) ([]TicketAttachment, error)
@@ -40,6 +41,7 @@ type Querier interface {
 	UnassignTicketAdmin(ctx context.Context, id uuid.UUID) (Ticket, error)
 	UnassignTicketOwner(ctx context.Context, arg UnassignTicketOwnerParams) (Ticket, error)
 	UpdateGlobalSetting(ctx context.Context, arg UpdateGlobalSettingParams) (GlobalSetting, error)
+	UpdateRoleLimit(ctx context.Context, arg UpdateRoleLimitParams) (RoleSetting, error)
 	UpdateSLAHours(ctx context.Context, arg UpdateSLAHoursParams) (SlaSetting, error)
 }
 

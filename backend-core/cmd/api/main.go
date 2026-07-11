@@ -98,6 +98,9 @@ func (cfg *apiConfig) SetupRouter() *http.ServeMux {
 	mux.HandleFunc("POST /api/routing-rules", cfg.middlewareAuth(cfg.handlerRoutingRulesCreate))
 	mux.HandleFunc("GET /api/routing-rules", cfg.middlewareAuth(cfg.handlerRoutingRulesGet))
 
+	mux.HandleFunc("GET /api/role-limits", cfg.middlewareAuth(cfg.handlerRoleLimitsGet))
+	mux.HandleFunc("PUT /api/role-limits/{role}", cfg.middlewareAuth(cfg.handlerRoleLimitsUpdate))
+
 	fileServer := http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads")))
 	mux.Handle("GET /uploads/", fileServer)
 

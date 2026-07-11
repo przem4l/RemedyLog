@@ -9,6 +9,33 @@ import (
 	"context"
 )
 
+const getAllRoleLimits = `-- name: GetAllRoleLimits :many
+SELECT role_name, max_concurrent_tickets, updated_at FROM role_settings
+`
+
+func (q *Queries) GetAllRoleLimits(ctx context.Context) ([]RoleSetting, error) {
+	rows, err := q.db.QueryContext(ctx, getAllRoleLimits)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RoleSetting
+	for rows.Next() {
+		var i RoleSetting
+		if err := rows.Scan(&i.RoleName, &i.MaxConcurrentTickets, &i.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getGlobalSetting = `-- name: GetGlobalSetting :one
 SELECT value FROM global_settings
 WHERE key = $1
@@ -50,6 +77,25 @@ func (q *Queries) UpdateGlobalSetting(ctx context.Context, arg UpdateGlobalSetti
 	row := q.db.QueryRowContext(ctx, updateGlobalSetting, arg.Key, arg.Value)
 	var i GlobalSetting
 	err := row.Scan(&i.Key, &i.Value, &i.UpdatedAt)
+	return i, err
+}
+
+const updateRoleLimit = `-- name: UpdateRoleLimit :one
+UPDATE role_settings
+SET max_concurrent_tickets = $2, updated_at = NOW()
+WHERE role_name = $1
+RETURNING role_name, max_concurrent_tickets, updated_at
+`
+
+type UpdateRoleLimitParams struct {
+	RoleName             string
+	MaxConcurrentTickets int32
+}
+
+func (q *Queries) UpdateRoleLimit(ctx context.Context, arg UpdateRoleLimitParams) (RoleSetting, error) {
+	row := q.db.QueryRowContext(ctx, updateRoleLimit, arg.RoleName, arg.MaxConcurrentTickets)
+	var i RoleSetting
+	err := row.Scan(&i.RoleName, &i.MaxConcurrentTickets, &i.UpdatedAt)
 	return i, err
 }
 
