@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
 	"net/http"
 
@@ -15,8 +16,9 @@ func (cfg *apiConfig) handlerRoutingRulesCreate(w http.ResponseWriter, r *http.R
 	}
 
 	type parameters struct {
-		Keyword    string    `json:"keyword"`
-		AssignedTo uuid.UUID `json:"assigned_to"`
+		Category    string    `json:"category"`
+		Subcategory *string   `json:"subcategory"`
+		AssignedTo  uuid.UUID `json:"assigned_to"`
 	}
 
 	decoder := json.NewDecoder(r.Body)
@@ -26,15 +28,24 @@ func (cfg *apiConfig) handlerRoutingRulesCreate(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	if params.Keyword == "" {
-		respondWithError(w, http.StatusBadRequest, "Keyword cannot be empty", nil)
+	if params.Category == "" {
+		respondWithError(w, http.StatusBadRequest, "Category cannot be empty", nil)
 		return
 	}
 
+	var dbSubcategory sql.NullString
+	if params.Subcategory != nil && *params.Subcategory != "" {
+		dbSubcategory = sql.NullString{
+			String: *params.Subcategory,
+			Valid:  true,
+		}
+	}
+
 	rule, err := cfg.DB.CreateRoutingRule(r.Context(), database.CreateRoutingRuleParams{
-		ID:         uuid.New(),
-		Keyword:    params.Keyword,
-		AssignedTo: params.AssignedTo,
+		ID:          uuid.New(),
+		Category:    params.Category,
+		Subcategory: dbSubcategory,
+		AssignedTo:  params.AssignedTo,
 	})
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Couldn't create routing rule", err)

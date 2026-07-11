@@ -30,17 +30,19 @@ func TestHandlerRoutingRulesCreate(t *testing.T) {
 		{
 			name: "Success (Senior)",
 			user: testUserSenior,
-			reqBody: map[string]string{
-				"keyword":     "network",
+			reqBody: map[string]interface{}{
+				"category":    "Hardware",
+				"subcategory": "Network",
 				"assigned_to": techID.String(),
 			},
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().CreateRoutingRule(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx interface{}, arg database.CreateRoutingRuleParams) (database.RoutingRule, error) {
 					return database.RoutingRule{
-						ID:         arg.ID,
-						Keyword:    arg.Keyword,
-						AssignedTo: arg.AssignedTo,
-						CreatedAt:  time.Now(),
+						ID:          arg.ID,
+						Category:    arg.Category,
+						Subcategory: arg.Subcategory,
+						AssignedTo:  arg.AssignedTo,
+						CreatedAt:   time.Now(),
 					}, nil
 				}).Times(1)
 			},
@@ -50,16 +52,16 @@ func TestHandlerRoutingRulesCreate(t *testing.T) {
 				if err := json.NewDecoder(rec.Body).Decode(&rule); err != nil {
 					t.Fatalf("Failed to decode response: %v", err)
 				}
-				if rule.Keyword != "network" {
-					t.Errorf("Expected keyword 'network', got '%s'", rule.Keyword)
+				if rule.Category != "Hardware" {
+					t.Errorf("Expected category 'Hardware', got '%s'", rule.Category)
 				}
 			},
 		},
 		{
 			name: "Forbidden (Junior)",
 			user: testUserJunior,
-			reqBody: map[string]string{
-				"keyword":     "printer",
+			reqBody: map[string]interface{}{
+				"category":    "Software",
 				"assigned_to": techID.String(),
 			},
 			setupMocks:    func(db *database.MockQuerier) {},
@@ -69,8 +71,8 @@ func TestHandlerRoutingRulesCreate(t *testing.T) {
 		{
 			name: "DB Error",
 			user: testUserSenior,
-			reqBody: map[string]string{
-				"keyword":     "network",
+			reqBody: map[string]interface{}{
+				"category":    "Hardware",
 				"assigned_to": techID.String(),
 			},
 			setupMocks: func(db *database.MockQuerier) {

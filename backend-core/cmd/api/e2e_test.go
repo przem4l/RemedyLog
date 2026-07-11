@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
 	"github.com/przem4l/remedylog/internal/mlclient"
 	"github.com/testcontainers/testcontainers-go"
@@ -135,6 +136,11 @@ func TestE2EFlow(t *testing.T) {
 		t.Fatalf("Expected valid ApiKey, got empty string")
 	}
 
+	_, err = db.Exec(`INSERT INTO routing_rules (id, category, subcategory, assigned_to) VALUES ($1, $2, $3, $4)`, uuid.New(), "Software", "System Crash", userRes.ID)
+	if err != nil {
+		t.Fatalf("Failed to insert routing rule: %v", err)
+	}
+
 	ticketReqBody := map[string]string{
 		"title":       "E2E Integration Failure",
 		"description": "The system is down completely.",
@@ -156,9 +162,10 @@ func TestE2EFlow(t *testing.T) {
 	}
 
 	var ticketRes struct {
-		ID       string `json:"id"`
-		Title    string `json:"title"`
-		Category string `json:"category"`
+		ID         string  `json:"id"`
+		Title      string  `json:"title"`
+		Category   string  `json:"category"`
+		AssignedTo *string `json:"assigned_to"`
 	}
 	if err := json.NewDecoder(res2.Body).Decode(&ticketRes); err != nil {
 		t.Fatalf("Failed to decode ticket response: %v", err)
@@ -169,6 +176,9 @@ func TestE2EFlow(t *testing.T) {
 	}
 	if ticketRes.Category != "Software" {
 		t.Errorf("Expected ticket category 'Software' (from ML Mock), got '%s'", ticketRes.Category)
+	}
+	if ticketRes.AssignedTo == nil || *ticketRes.AssignedTo != userRes.ID {
+		t.Errorf("Expected ticket to be auto-routed to %s, got %v", userRes.ID, ticketRes.AssignedTo)
 	}
 
 	t.Log("E2E API Test passed perfectly!")

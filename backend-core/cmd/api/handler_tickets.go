@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
-	"regexp"
 	"time"
 
 	"github.com/google/uuid"
@@ -67,20 +66,18 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		log.Printf("Warning: failed to fetch routing rules: %v", err)
 	}
 
-	fullText := params.Title + " " + params.Description
 	var assignedTo uuid.NullUUID
 	var isAutoRouted bool
-
 	for _, rule := range rules {
-		pattern := `(?i)\b` + regexp.QuoteMeta(rule.Keyword) + `\b`
-		matched, _ := regexp.MatchString(pattern, fullText)
-		if matched {
-			assignedTo = uuid.NullUUID{
-				UUID:  rule.AssignedTo,
-				Valid: true,
+		if rule.Category == mlRes.Category {
+			if !rule.Subcategory.Valid || (dbSubcategory.Valid && rule.Subcategory.String == dbSubcategory.String) {
+				assignedTo = uuid.NullUUID{
+					UUID:  rule.AssignedTo,
+					Valid: true,
+				}
+				isAutoRouted = true
+				break
 			}
-			isAutoRouted = true
-			break
 		}
 	}
 
