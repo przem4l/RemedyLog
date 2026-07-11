@@ -347,6 +347,58 @@ func TestHandlerTicketsSuspend(t *testing.T) {
 	}
 }
 
+func TestHandlerTicketsResume(t *testing.T) {
+	ticketID := uuid.New()
+	testUser := database.User{ID: uuid.New(), Role: "junior"}
+
+	cases := []struct {
+		name         string
+		setupMocks   func(db *database.MockQuerier)
+		expectedCode int
+	}{
+		{
+			name: "Success",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().ResumeTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{
+					ID:          ticketID,
+					IsSuspended: false,
+				}, nil).Times(1)
+				db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
+			},
+			expectedCode: http.StatusOK,
+		},
+		{
+			name: "DB Error",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().ResumeTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{}, errors.New("db error")).Times(1)
+			},
+			expectedCode: http.StatusForbidden,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			testDB := database.NewMockQuerier(ctrl)
+			tc.setupMocks(testDB)
+			cfg := &apiConfig{DB: testDB}
+
+			url := "/api/tickets/" + ticketID.String() + "/resume"
+			req := httptest.NewRequest("PUT", url, nil)
+			req.SetPathValue("id", ticketID.String())
+			rec := httptest.NewRecorder()
+
+			cfg.handlerTicketsResume(rec, req, testUser)
+
+			if rec.Code != tc.expectedCode {
+				t.Errorf("Expected status %d, got %d", tc.expectedCode, rec.Code)
+			}
+		})
+	}
+}
+
 func TestHandlerUpdateSLA(t *testing.T) {
 	testUser := database.User{ID: uuid.New(), Role: "senior"}
 

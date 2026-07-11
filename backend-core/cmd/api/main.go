@@ -90,6 +90,7 @@ func (cfg *apiConfig) SetupRouter() *http.ServeMux {
 	mux.HandleFunc("POST /api/tickets/{id}/attachments", cfg.middlewareAuth(cfg.handlerAttachmentsCreate))
 	mux.HandleFunc("GET /api/tickets/{id}/attachments", cfg.middlewareAuth(cfg.handlerAttachmentsGet))
 	mux.HandleFunc("POST /api/tickets/{id}/handover", cfg.middlewareAuth(cfg.handlerHandoversCreate))
+	mux.HandleFunc("PUT /api/tickets/{id}/resume", cfg.middlewareRequireRole("junior", cfg.handlerTicketsResume))
 
 	mux.HandleFunc("PUT /api/settings/{key}", cfg.middlewareRequireRole("senior", cfg.handlerUpdateGlobalSetting))
 	mux.HandleFunc("PUT /api/sla/{priority}", cfg.middlewareRequireRole("senior", cfg.handlerUpdateSLA))

@@ -34,25 +34,45 @@ RETURNING *;
 
 -- name: SuspendTicket :one
 UPDATE tickets 
-SET is_suspended = TRUE, updated_at = NOW() 
+SET is_suspended = TRUE, suspended_at = NOW(), updated_at = NOW() 
 WHERE id = $1 AND assigned_to = $2
+RETURNING *;
+-- name: ResumeTicket :one
+UPDATE tickets
+SET is_suspended = FALSE,
+    sla_deadline = sla_deadline + (NOW() - suspended_at),
+    suspended_at = NULL,
+    updated_at = NOW()
+WHERE id = $1 AND assigned_to = $2 AND is_suspended = TRUE
 RETURNING *;
 
 -- name: UnassignTicketOwner :one
 UPDATE tickets 
-SET assigned_to = NULL, is_suspended = FALSE, updated_at = NOW() 
+SET assigned_to = NULL, 
+    is_suspended = FALSE,
+    sla_deadline = CASE WHEN is_suspended = TRUE THEN sla_deadline + (NOW() - suspended_at) ELSE sla_deadline END,
+    suspended_at = NULL,
+    updated_at = NOW() 
 WHERE id = $1 AND assigned_to = $2
 RETURNING *;
 
 -- name: UnassignTicketAdmin :one
 UPDATE tickets 
-SET assigned_to = NULL, is_suspended = FALSE, updated_at = NOW() 
+SET assigned_to = NULL, 
+    is_suspended = FALSE,
+    sla_deadline = CASE WHEN is_suspended = TRUE THEN sla_deadline + (NOW() - suspended_at) ELSE sla_deadline END,
+    suspended_at = NULL,
+    updated_at = NOW() 
 WHERE id = $1
 RETURNING *;
 
 -- name: ForceAssignTicket :one
 UPDATE tickets 
-SET assigned_to = $1, is_suspended = FALSE, updated_at = NOW() 
+SET assigned_to = $1, 
+    is_suspended = FALSE,
+    sla_deadline = CASE WHEN is_suspended = TRUE THEN sla_deadline + (NOW() - suspended_at) ELSE sla_deadline END,
+    suspended_at = NULL,
+    updated_at = NOW() 
 WHERE id = $2 
 RETURNING *;
 

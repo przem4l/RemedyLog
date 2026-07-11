@@ -42,6 +42,7 @@ type Querier interface {
 	GetUserByApiKey(ctx context.Context, apiKey string) (User, error)
 	GetUserById(ctx context.Context, id uuid.UUID) (User, error)
 	GetWorkloadDistribution(ctx context.Context) ([]GetWorkloadDistributionRow, error)
+	ResumeTicket(ctx context.Context, arg ResumeTicketParams) (Ticket, error)
 	SuspendTicket(ctx context.Context, arg SuspendTicketParams) (Ticket, error)
 	UnassignTicketAdmin(ctx context.Context, id uuid.UUID) (Ticket, error)
 	UnassignTicketOwner(ctx context.Context, arg UnassignTicketOwnerParams) (Ticket, error)

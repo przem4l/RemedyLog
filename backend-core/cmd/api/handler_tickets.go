@@ -299,3 +299,31 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 
 	respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
 }
+
+func (cfg *apiConfig) handlerTicketsResume(w http.ResponseWriter, r *http.Request, user database.User) {
+	ticketID, ok := parseUUIDParam(w, r, "id", "Invalid ticket ID")
+	if !ok {
+		return
+	}
+
+	ticket, err := cfg.DB.ResumeTicket(r.Context(), database.ResumeTicketParams{
+		ID:         ticketID,
+		AssignedTo: uuid.NullUUID{UUID: user.ID, Valid: true},
+	})
+	if err != nil {
+		respondWithError(w, http.StatusForbidden, "Cannot resume this ticket. It might not be suspended or you are not the assignee", err)
+		return
+	}
+
+	_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+		TicketID: ticket.ID,
+		UserID:   user.ID,
+		Action:   "TICKET_RESUMED",
+	})
+	if errAudit != nil {
+		respondWithError(w, http.StatusInternalServerError, "Couldn't create audit log", errAudit)
+		return
+	}
+
+	respondWithJSON(w, http.StatusOK, ticket)
+}
