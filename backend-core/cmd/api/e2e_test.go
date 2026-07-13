@@ -105,13 +105,22 @@ func TestE2EFlow(t *testing.T) {
 
 	client := &http.Client{Timeout: 5 * time.Second}
 
+	adminKey := "admin-api-key-test"
+	_, err = db.Exec(`INSERT INTO users (id, created_at, updated_at, email, hashed_password, api_key, role, requires_password_change) 
+		VALUES ($1, NOW(), NOW(), 'admin@test.com', 'xyz', $2, 'admin', false)`, uuid.New(), adminKey)
+	if err != nil {
+		t.Fatalf("Failed to insert admin: %v", err)
+	}
+
 	userReqBody := map[string]string{
 		"email":    "e2e@test.com",
 		"password": "secretpassword123",
+		"role":     "client",
 	}
 	userJSON, _ := json.Marshal(userReqBody)
 	req1, _ := http.NewRequest("POST", srv.URL+"/api/users", bytes.NewBuffer(userJSON))
 	req1.Header.Set("Content-Type", "application/json")
+	req1.Header.Set("Authorization", "ApiKey "+adminKey)
 
 	res1, err := client.Do(req1)
 	if err != nil {

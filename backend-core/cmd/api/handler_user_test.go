@@ -26,6 +26,7 @@ func TestHandlerUsersCreate(t *testing.T) {
 			reqBody: map[string]string{
 				"email":    "test@example.com",
 				"password": "password",
+				"role":     "client",
 			},
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().CreateUser(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx interface{}, arg database.CreateUserParams) (database.User, error) {
@@ -51,6 +52,7 @@ func TestHandlerUsersCreate(t *testing.T) {
 			reqBody: map[string]string{
 				"email":    "test@example.com",
 				"password": "password",
+				"role":     "client",
 			},
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().CreateUser(gomock.Any(), gomock.Any()).Return(database.User{}, errors.New("db error")).Times(1)
@@ -79,7 +81,7 @@ func TestHandlerUsersCreate(t *testing.T) {
 			req := httptest.NewRequest("POST", "/api/users", bytes.NewReader(bodyBytes))
 			rec := httptest.NewRecorder()
 
-			cfg.handlerUsersCreate(rec, req)
+			cfg.handlerUsersCreate(rec, req, database.User{Role: "admin"})
 
 			if rec.Code != tc.expectedCode {
 				t.Errorf("Expected status %d, got %d", tc.expectedCode, rec.Code)

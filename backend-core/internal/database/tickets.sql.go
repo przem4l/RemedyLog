@@ -429,3 +429,22 @@ func (q *Queries) UnassignTicketOwner(ctx context.Context, arg UnassignTicketOwn
 	)
 	return i, err
 }
+
+const updateUnassignedTicketSLAs = `-- name: UpdateUnassignedTicketSLAs :exec
+UPDATE tickets 
+SET sla_deadline = created_at + make_interval(hours => $1::int),
+    updated_at = NOW()
+WHERE priority = $2 
+  AND assigned_to IS NULL 
+  AND status NOT IN ('Solved', 'Closed')
+`
+
+type UpdateUnassignedTicketSLAsParams struct {
+	Hours    int32
+	Priority string
+}
+
+func (q *Queries) UpdateUnassignedTicketSLAs(ctx context.Context, arg UpdateUnassignedTicketSLAsParams) error {
+	_, err := q.db.ExecContext(ctx, updateUnassignedTicketSLAs, arg.Hours, arg.Priority)
+	return err
+}

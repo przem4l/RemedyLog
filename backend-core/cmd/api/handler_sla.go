@@ -16,6 +16,7 @@ func (cfg *apiConfig) handlerUpdateSLA(w http.ResponseWriter, r *http.Request, u
 		respondWithError(w, http.StatusBadRequest, "Priority level is required", nil)
 		return
 	}
+
 	decoder := json.NewDecoder(r.Body)
 	params := parametersUpdateSLA{}
 	err := decoder.Decode(&params)
@@ -23,6 +24,7 @@ func (cfg *apiConfig) handlerUpdateSLA(w http.ResponseWriter, r *http.Request, u
 		respondWithError(w, http.StatusBadRequest, "Invalid JSON payload", err)
 		return
 	}
+
 	setting, err := cfg.DB.UpdateSLAHours(r.Context(), database.UpdateSLAHoursParams{
 		PriorityLevel: priorityLevel,
 		DeadlineHours: params.DeadlineHours,
@@ -31,5 +33,15 @@ func (cfg *apiConfig) handlerUpdateSLA(w http.ResponseWriter, r *http.Request, u
 		respondWithError(w, http.StatusInternalServerError, "Couldn't update SLA setting", err)
 		return
 	}
+
+	err = cfg.DB.UpdateUnassignedTicketSLAs(r.Context(), database.UpdateUnassignedTicketSLAsParams{
+		Hours:    params.DeadlineHours,
+		Priority: priorityLevel,
+	})
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Updated SLA but couldn't recalculate pending tickets", err)
+		return
+	}
+
 	respondWithJSON(w, http.StatusOK, setting)
 }

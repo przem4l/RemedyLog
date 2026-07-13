@@ -93,11 +93,12 @@ type TicketHandover struct {
 }
 
 type User struct {
-	ID             uuid.UUID
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	Email          string
-	HashedPassword string
-	ApiKey         string
-	Role           string
+	ID                     uuid.UUID
+	CreatedAt              time.Time
+	UpdatedAt              time.Time
+	Email                  string
+	HashedPassword         string
+	ApiKey                 string
+	Role                   string
+	RequiresPasswordChange bool
 }

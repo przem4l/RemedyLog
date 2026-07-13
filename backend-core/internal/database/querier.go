@@ -41,6 +41,7 @@ type Querier interface {
 	GetTicketById(ctx context.Context, id uuid.UUID) (Ticket, error)
 	GetTicketsForUser(ctx context.Context, userID uuid.UUID) ([]Ticket, error)
 	GetUserByApiKey(ctx context.Context, apiKey string) (User, error)
+	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserById(ctx context.Context, id uuid.UUID) (User, error)
 	GetWorkloadDistribution(ctx context.Context) ([]GetWorkloadDistributionRow, error)
 	ResumeTicket(ctx context.Context, arg ResumeTicketParams) (Ticket, error)
@@ -52,6 +53,8 @@ type Querier interface {
 	UpdateHandoverStatusAdmin(ctx context.Context, arg UpdateHandoverStatusAdminParams) (TicketHandover, error)
 	UpdateRoleLimit(ctx context.Context, arg UpdateRoleLimitParams) (RoleSetting, error)
 	UpdateSLAHours(ctx context.Context, arg UpdateSLAHoursParams) (SlaSetting, error)
+	UpdateUnassignedTicketSLAs(ctx context.Context, arg UpdateUnassignedTicketSLAsParams) error
+	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) (User, error)
 }
 
 var _ Querier = (*Queries)(nil)

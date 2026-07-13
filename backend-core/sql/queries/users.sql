@@ -1,7 +1,7 @@
 -- name: CreateUser :one
-INSERT INTO users (id, created_at, updated_at, email, hashed_password)
+INSERT INTO users (id, created_at, updated_at, email, hashed_password, role, requires_password_change)
 VALUES (
-    gen_random_uuid(), NOW(), NOW(), $1, $2
+    gen_random_uuid(), NOW(), NOW(), $1, $2, $3, TRUE
 )
 RETURNING *;
 
@@ -10,3 +10,14 @@ SELECT * FROM users WHERE api_key = $1;
 
 -- name: GetUserById :one
 SELECT * FROM users WHERE id = $1;
+
+-- name: GetUserByEmail :one
+SELECT * FROM users WHERE email = $1;
+
+-- name: UpdateUserPassword :one
+UPDATE users 
+SET hashed_password = $1, 
+    requires_password_change = FALSE,
+    updated_at = NOW()
+WHERE id = $2
+RETURNING *;
