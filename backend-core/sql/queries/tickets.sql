@@ -83,3 +83,11 @@ WHERE assigned_to = $1 AND status IN ('Open', 'In Progress');
 
 -- name: GetTicketById :one
 SELECT * FROM tickets WHERE id = $1;
+
+-- name: UpdateUnassignedTicketSLAs :exec
+UPDATE tickets 
+SET sla_deadline = created_at + make_interval(hours => sqlc.arg(hours)::int),
+    updated_at = NOW()
+WHERE priority = sqlc.arg(priority) 
+  AND assigned_to IS NULL 
+  AND status NOT IN ('Solved', 'Closed');

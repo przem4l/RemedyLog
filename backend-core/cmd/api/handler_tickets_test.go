@@ -416,6 +416,7 @@ func TestHandlerUpdateSLA(t *testing.T) {
 					PriorityLevel: "Critical",
 					DeadlineHours: 99,
 				}, nil).Times(1)
+				db.EXPECT().UpdateUnassignedTicketSLAs(gomock.Any(), gomock.Any()).Return(nil).Times(1)
 			},
 			expectedCode: http.StatusOK,
 		},
