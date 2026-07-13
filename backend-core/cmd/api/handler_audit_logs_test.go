@@ -26,6 +26,10 @@ func TestHandlerAuditLogsGet(t *testing.T) {
 		{
 			name: "Success",
 			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID:     ticketID,
+					UserID: testUser.ID,
+				}, nil).Times(1)
 				db.EXPECT().GetAuditLogsForTicket(gomock.Any(), ticketID).Return([]database.AuditLog{
 					{
 						ID:        uuid.New(),
@@ -50,6 +54,10 @@ func TestHandlerAuditLogsGet(t *testing.T) {
 		{
 			name: "DB Error",
 			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID:     ticketID,
+					UserID: testUser.ID,
+				}, nil).Times(1)
 				db.EXPECT().GetAuditLogsForTicket(gomock.Any(), ticketID).Return(nil, errors.New("db error")).AnyTimes()
 			},
 			expectedCode:  http.StatusInternalServerError,

@@ -17,6 +17,17 @@ func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	ticket, err := cfg.DB.GetTicketById(r.Context(), ticketID)
+	if err != nil {
+		respondWithError(w, http.StatusNotFound, "Couldn't find ticket", err)
+		return
+	}
+
+	if !hasTicketAccess(user, ticket) {
+		respondWithError(w, http.StatusForbidden, "You don't have access to this ticket", nil)
+		return
+	}
+
 	decoder := json.NewDecoder(r.Body)
 	params := parametersCreateComment{}
 	if err := decoder.Decode(&params); err != nil {
@@ -51,6 +62,17 @@ func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Reque
 func (cfg *apiConfig) handlerCommentsGet(w http.ResponseWriter, r *http.Request, user database.User) {
 	ticketID, ok := parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
+		return
+	}
+
+	ticket, err := cfg.DB.GetTicketById(r.Context(), ticketID)
+	if err != nil {
+		respondWithError(w, http.StatusNotFound, "Couldn't find ticket", err)
+		return
+	}
+
+	if !hasTicketAccess(user, ticket) {
+		respondWithError(w, http.StatusForbidden, "You don't have access to this ticket", nil)
 		return
 	}
 
