@@ -206,6 +206,21 @@ func (mr *MockQuerierMockRecorder) GetActiveTicketsCount(ctx, assignedTo any) *g
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetActiveTicketsCount", reflect.TypeOf((*MockQuerier)(nil).GetActiveTicketsCount), ctx, assignedTo)
 }
 
+// GetAllPendingHandovers mocks base method.
+func (m *MockQuerier) GetAllPendingHandovers(ctx context.Context) ([]TicketHandover, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetAllPendingHandovers", ctx)
+	ret0, _ := ret[0].([]TicketHandover)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetAllPendingHandovers indicates an expected call of GetAllPendingHandovers.
+func (mr *MockQuerierMockRecorder) GetAllPendingHandovers(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAllPendingHandovers", reflect.TypeOf((*MockQuerier)(nil).GetAllPendingHandovers), ctx)
+}
+
 // GetAllRoleLimits mocks base method.
 func (m *MockQuerier) GetAllRoleLimits(ctx context.Context) ([]RoleSetting, error) {
 	m.ctrl.T.Helper()
@@ -594,6 +609,21 @@ func (m *MockQuerier) UpdateHandoverStatus(ctx context.Context, arg UpdateHandov
 func (mr *MockQuerierMockRecorder) UpdateHandoverStatus(ctx, arg any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateHandoverStatus", reflect.TypeOf((*MockQuerier)(nil).UpdateHandoverStatus), ctx, arg)
+}
+
+// UpdateHandoverStatusAdmin mocks base method.
+func (m *MockQuerier) UpdateHandoverStatusAdmin(ctx context.Context, arg UpdateHandoverStatusAdminParams) (TicketHandover, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateHandoverStatusAdmin", ctx, arg)
+	ret0, _ := ret[0].(TicketHandover)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// UpdateHandoverStatusAdmin indicates an expected call of UpdateHandoverStatusAdmin.
+func (mr *MockQuerierMockRecorder) UpdateHandoverStatusAdmin(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateHandoverStatusAdmin", reflect.TypeOf((*MockQuerier)(nil).UpdateHandoverStatusAdmin), ctx, arg)
 }
 
 // UpdateRoleLimit mocks base method.

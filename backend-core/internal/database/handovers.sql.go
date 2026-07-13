@@ -48,6 +48,44 @@ func (q *Queries) CreateHandover(ctx context.Context, arg CreateHandoverParams) 
 	return i, err
 }
 
+const getAllPendingHandovers = `-- name: GetAllPendingHandovers :many
+SELECT id, ticket_id, from_user, to_user, status, reason, created_at, updated_at FROM ticket_handovers 
+WHERE status = 'Pending' 
+ORDER BY created_at DESC
+`
+
+func (q *Queries) GetAllPendingHandovers(ctx context.Context) ([]TicketHandover, error) {
+	rows, err := q.db.QueryContext(ctx, getAllPendingHandovers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TicketHandover
+	for rows.Next() {
+		var i TicketHandover
+		if err := rows.Scan(
+			&i.ID,
+			&i.TicketID,
+			&i.FromUser,
+			&i.ToUser,
+			&i.Status,
+			&i.Reason,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getHandover = `-- name: GetHandover :one
 SELECT id, ticket_id, from_user, to_user, status, reason, created_at, updated_at FROM ticket_handovers WHERE id = $1
 `
@@ -119,6 +157,34 @@ type UpdateHandoverStatusParams struct {
 
 func (q *Queries) UpdateHandoverStatus(ctx context.Context, arg UpdateHandoverStatusParams) (TicketHandover, error) {
 	row := q.db.QueryRowContext(ctx, updateHandoverStatus, arg.ID, arg.Status)
+	var i TicketHandover
+	err := row.Scan(
+		&i.ID,
+		&i.TicketID,
+		&i.FromUser,
+		&i.ToUser,
+		&i.Status,
+		&i.Reason,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateHandoverStatusAdmin = `-- name: UpdateHandoverStatusAdmin :one
+UPDATE ticket_handovers 
+SET status = $1, updated_at = NOW()
+WHERE id = $2
+RETURNING id, ticket_id, from_user, to_user, status, reason, created_at, updated_at
+`
+
+type UpdateHandoverStatusAdminParams struct {
+	Status string
+	ID     uuid.UUID
+}
+
+func (q *Queries) UpdateHandoverStatusAdmin(ctx context.Context, arg UpdateHandoverStatusAdminParams) (TicketHandover, error) {
+	row := q.db.QueryRowContext(ctx, updateHandoverStatusAdmin, arg.Status, arg.ID)
 	var i TicketHandover
 	err := row.Scan(
 		&i.ID,

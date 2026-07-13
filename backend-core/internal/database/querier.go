@@ -22,6 +22,7 @@ type Querier interface {
 	ForceAssignTicket(ctx context.Context, arg ForceAssignTicketParams) (Ticket, error)
 	GetActiveTicketCount(ctx context.Context, assignedTo uuid.NullUUID) (int64, error)
 	GetActiveTicketsCount(ctx context.Context, assignedTo uuid.NullUUID) (int64, error)
+	GetAllPendingHandovers(ctx context.Context) ([]TicketHandover, error)
 	GetAllRoleLimits(ctx context.Context) ([]RoleSetting, error)
 	GetAllRoutingRules(ctx context.Context) ([]RoutingRule, error)
 	GetAllTickets(ctx context.Context) ([]Ticket, error)
@@ -48,6 +49,7 @@ type Querier interface {
 	UnassignTicketOwner(ctx context.Context, arg UnassignTicketOwnerParams) (Ticket, error)
 	UpdateGlobalSetting(ctx context.Context, arg UpdateGlobalSettingParams) (GlobalSetting, error)
 	UpdateHandoverStatus(ctx context.Context, arg UpdateHandoverStatusParams) (TicketHandover, error)
+	UpdateHandoverStatusAdmin(ctx context.Context, arg UpdateHandoverStatusAdminParams) (TicketHandover, error)
 	UpdateRoleLimit(ctx context.Context, arg UpdateRoleLimitParams) (RoleSetting, error)
 	UpdateSLAHours(ctx context.Context, arg UpdateSLAHoursParams) (SlaSetting, error)
 }

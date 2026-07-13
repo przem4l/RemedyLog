@@ -60,7 +60,7 @@ func (cfg *apiConfig) middlewareRequireRole(requiredRole string, handler authedH
 }
 
 func hasTicketAccess(user database.User, ticket database.Ticket) bool {
-	if getRoleLevel(user.Role) >= getRoleLevel("admin") {
+	if getRoleLevel(user.Role) >= getRoleLevel("senior") {
 		return true
 	}
 	if ticket.UserID == user.ID {
