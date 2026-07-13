@@ -18,6 +18,17 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	ticket, err := cfg.DB.GetTicketById(r.Context(), ticketID)
+	if err != nil {
+		respondWithError(w, http.StatusNotFound, "Couldn't find ticket", err)
+		return
+	}
+
+	if !hasTicketAccess(user, ticket) {
+		respondWithError(w, http.StatusForbidden, "You don't have access to this ticket", nil)
+		return
+	}
+
 	limitStr, err := cfg.DB.GetGlobalSetting(r.Context(), "MAX_UPLOAD_SIZE_BYTES")
 	if err != nil {
 		limitStr = "5242880"
@@ -125,6 +136,17 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 func (cfg *apiConfig) handlerAttachmentsGet(w http.ResponseWriter, r *http.Request, user database.User) {
 	ticketID, ok := parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
+		return
+	}
+
+	ticket, err := cfg.DB.GetTicketById(r.Context(), ticketID)
+	if err != nil {
+		respondWithError(w, http.StatusNotFound, "Couldn't find ticket", err)
+		return
+	}
+
+	if !hasTicketAccess(user, ticket) {
+		respondWithError(w, http.StatusForbidden, "You don't have access to this ticket", nil)
 		return
 	}
 

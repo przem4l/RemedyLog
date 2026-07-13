@@ -29,6 +29,10 @@ func TestHandlerCommentsCreate(t *testing.T) {
 			name:    "Success",
 			reqBody: parametersCreateComment{Content: "Printer is blinking red again!"},
 			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID:     ticketID,
+					UserID: testUser.ID,
+				}, nil).Times(1)
 				db.EXPECT().CreateComment(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx interface{}, arg database.CreateCommentParams) (database.TicketComment, error) {
 					return database.TicketComment{
 						ID:        uuid.New(),
@@ -55,6 +59,10 @@ func TestHandlerCommentsCreate(t *testing.T) {
 			name:    "DB Error",
 			reqBody: parametersCreateComment{Content: "Printer is blinking red again!"},
 			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID:     ticketID,
+					UserID: testUser.ID,
+				}, nil).Times(1)
 				db.EXPECT().CreateComment(gomock.Any(), gomock.Any()).Return(database.TicketComment{}, errors.New("db error")).Times(1)
 			},
 			expectedCode:  http.StatusInternalServerError,

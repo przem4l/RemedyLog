@@ -58,3 +58,16 @@ func (cfg *apiConfig) middlewareRequireRole(requiredRole string, handler authedH
 		})(w, r)
 	}
 }
+
+func hasTicketAccess(user database.User, ticket database.Ticket) bool {
+	if getRoleLevel(user.Role) >= getRoleLevel("admin") {
+		return true
+	}
+	if ticket.UserID == user.ID {
+		return true
+	}
+	if ticket.AssignedTo.Valid && ticket.AssignedTo.UUID == user.ID {
+		return true
+	}
+	return false
+}

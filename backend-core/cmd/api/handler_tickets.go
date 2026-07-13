@@ -141,6 +141,16 @@ func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	ticketToAssign, err := cfg.DB.GetTicketById(r.Context(), ticketID)
+	if err != nil {
+		respondWithError(w, http.StatusNotFound, "Couldn't find ticket", err)
+		return
+	}
+	if ticketToAssign.AssignedTo.Valid {
+		respondWithError(w, http.StatusForbidden, "Ticket is already assigned. Use handover or force-assign.", nil)
+		return
+	}
+
 	limit, err := cfg.DB.GetRoleLimit(r.Context(), user.Role)
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Couldn't fetch role limits", err)
