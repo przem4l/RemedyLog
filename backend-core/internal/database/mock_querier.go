@@ -161,6 +161,35 @@ func (mr *MockQuerierMockRecorder) CreateUser(ctx, arg any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateUser", reflect.TypeOf((*MockQuerier)(nil).CreateUser), ctx, arg)
 }
 
+// CreateVIPRouting mocks base method.
+func (m *MockQuerier) CreateVIPRouting(ctx context.Context, arg CreateVIPRoutingParams) (VipRouting, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CreateVIPRouting", ctx, arg)
+	ret0, _ := ret[0].(VipRouting)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CreateVIPRouting indicates an expected call of CreateVIPRouting.
+func (mr *MockQuerierMockRecorder) CreateVIPRouting(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateVIPRouting", reflect.TypeOf((*MockQuerier)(nil).CreateVIPRouting), ctx, arg)
+}
+
+// DeleteVIPRouting mocks base method.
+func (m *MockQuerier) DeleteVIPRouting(ctx context.Context, id uuid.UUID) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteVIPRouting", ctx, id)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteVIPRouting indicates an expected call of DeleteVIPRouting.
+func (mr *MockQuerierMockRecorder) DeleteVIPRouting(ctx, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteVIPRouting", reflect.TypeOf((*MockQuerier)(nil).DeleteVIPRouting), ctx, id)
+}
+
 // ForceAssignTicket mocks base method.
 func (m *MockQuerier) ForceAssignTicket(ctx context.Context, arg ForceAssignTicketParams) (Ticket, error) {
 	m.ctrl.T.Helper()
@@ -264,6 +293,21 @@ func (m *MockQuerier) GetAllTickets(ctx context.Context) ([]Ticket, error) {
 func (mr *MockQuerierMockRecorder) GetAllTickets(ctx any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAllTickets", reflect.TypeOf((*MockQuerier)(nil).GetAllTickets), ctx)
+}
+
+// GetAllVIPRoutings mocks base method.
+func (m *MockQuerier) GetAllVIPRoutings(ctx context.Context) ([]VipRouting, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetAllVIPRoutings", ctx)
+	ret0, _ := ret[0].([]VipRouting)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetAllVIPRoutings indicates an expected call of GetAllVIPRoutings.
+func (mr *MockQuerierMockRecorder) GetAllVIPRoutings(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAllVIPRoutings", reflect.TypeOf((*MockQuerier)(nil).GetAllVIPRoutings), ctx)
 }
 
 // GetAttachmentsForTicket mocks base method.
@@ -519,6 +563,21 @@ func (m *MockQuerier) GetUserById(ctx context.Context, id uuid.UUID) (User, erro
 func (mr *MockQuerierMockRecorder) GetUserById(ctx, id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetUserById", reflect.TypeOf((*MockQuerier)(nil).GetUserById), ctx, id)
+}
+
+// GetVIPRoutingForClient mocks base method.
+func (m *MockQuerier) GetVIPRoutingForClient(ctx context.Context, clientID uuid.UUID) (VipRouting, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetVIPRoutingForClient", ctx, clientID)
+	ret0, _ := ret[0].(VipRouting)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetVIPRoutingForClient indicates an expected call of GetVIPRoutingForClient.
+func (mr *MockQuerierMockRecorder) GetVIPRoutingForClient(ctx, clientID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetVIPRoutingForClient", reflect.TypeOf((*MockQuerier)(nil).GetVIPRoutingForClient), ctx, clientID)
 }
 
 // GetWorkloadDistribution mocks base method.

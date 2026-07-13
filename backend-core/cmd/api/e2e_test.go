@@ -150,10 +150,32 @@ func TestE2EFlow(t *testing.T) {
 		t.Fatalf("Failed to insert routing rule: %v", err)
 	}
 
-	ticketReqBody := map[string]string{
+	suggestBody := map[string]string{
+		"title":       "E2E Integration Failure",
+		"description": "The system is down completely.",
+	}
+	suggestJSON, _ := json.Marshal(suggestBody)
+	reqSuggest, _ := http.NewRequest("POST", srv.URL+"/api/tickets/suggest-category", bytes.NewBuffer(suggestJSON))
+	reqSuggest.Header.Set("Content-Type", "application/json")
+	reqSuggest.Header.Set("Authorization", "ApiKey "+userRes.ApiKey)
+
+	resSuggest, err := client.Do(reqSuggest)
+	if err != nil {
+		t.Fatalf("Error making POST /suggest-category request: %v", err)
+	}
+	defer resSuggest.Body.Close()
+
+	var suggestRes mlclient.CategorizeResponse
+	if err := json.NewDecoder(resSuggest.Body).Decode(&suggestRes); err != nil {
+		t.Fatalf("Failed to decode suggest response: %v", err)
+	}
+
+	ticketReqBody := map[string]interface{}{
 		"title":       "E2E Integration Failure",
 		"description": "The system is down completely.",
 		"priority":    "High",
+		"category":    suggestRes.Category,
+		"subcategory": suggestRes.Subcategory,
 	}
 	ticketJSON, _ := json.Marshal(ticketReqBody)
 	req2, _ := http.NewRequest("POST", srv.URL+"/api/tickets", bytes.NewBuffer(ticketJSON))

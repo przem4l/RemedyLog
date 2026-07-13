@@ -12,9 +12,11 @@ import (
 )
 
 type parametersCreateTicket struct {
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	Priority    string `json:"priority,omitempty"`
+	Title       string  `json:"title"`
+	Description string  `json:"description"`
+	Priority    string  `json:"priority,omitempty"`
+	Category    string  `json:"category"`
+	Subcategory *string `json:"subcategory"`
 }
 
 func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Request, user database.User) {
@@ -29,17 +31,14 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		respondWithError(w, http.StatusBadRequest, "Title and description are required", nil)
 		return
 	}
-
-	mlRes, err := cfg.MLClient.CategorizeTicket(params.Title, params.Description)
-	if err != nil {
-		log.Printf("Warning: ML categorization failed: %v", err)
-		mlRes.Category = "Other"
-		mlRes.Subcategory = nil
+	if params.Category == "" {
+		respondWithError(w, http.StatusBadRequest, "Category is required. Use /api/tickets/suggest-category if needed.", nil)
+		return
 	}
 
 	var dbSubcategory sql.NullString
-	if mlRes.Subcategory != nil {
-		dbSubcategory = sql.NullString{String: *mlRes.Subcategory, Valid: true}
+	if params.Subcategory != nil {
+		dbSubcategory = sql.NullString{String: *params.Subcategory, Valid: true}
 	} else {
 		dbSubcategory = sql.NullString{Valid: false}
 	}
@@ -61,28 +60,39 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 	}
 	deadline := time.Now().Add(time.Duration(hours) * time.Hour)
 
-	rules, err := cfg.DB.GetAllRoutingRules(r.Context())
-	if err != nil {
-		log.Printf("Warning: failed to fetch routing rules: %v", err)
-	}
-
 	var assignedTo uuid.NullUUID
 	var isAutoRouted bool
-	for _, rule := range rules {
-		if rule.Category == mlRes.Category {
-			if !rule.Subcategory.Valid || (dbSubcategory.Valid && rule.Subcategory.String == dbSubcategory.String) {
-				targetUser, err := cfg.DB.GetUserById(r.Context(), rule.AssignedTo)
-				if err == nil {
-					if errLimit := cfg.checkUserLimit(r.Context(), targetUser); errLimit != nil {
-						continue
+
+	// 1. VIP Routing (Najwyższy priorytet - omija kategorie!)
+	vipRouting, err := cfg.DB.GetVIPRoutingForClient(r.Context(), user.ID)
+	if err == nil {
+		vipUser, errUser := cfg.DB.GetUserById(r.Context(), vipRouting.TechnicianID)
+		if errUser == nil {
+			if errLimit := cfg.checkUserLimit(r.Context(), vipUser); errLimit == nil {
+				assignedTo = uuid.NullUUID{UUID: vipUser.ID, Valid: true}
+				isAutoRouted = true
+			}
+		}
+	}
+
+	// 2. Kategorialny Routing (Fallback, używany gdy VIP nie istnieje lub jest zajęty)
+	if !isAutoRouted {
+		rules, err := cfg.DB.GetAllRoutingRules(r.Context())
+		if err == nil {
+			for _, rule := range rules {
+				if rule.Category == params.Category {
+					if !rule.Subcategory.Valid || (dbSubcategory.Valid && rule.Subcategory.String == dbSubcategory.String) {
+						targetUser, err := cfg.DB.GetUserById(r.Context(), rule.AssignedTo)
+						if err == nil {
+							if errLimit := cfg.checkUserLimit(r.Context(), targetUser); errLimit != nil {
+								continue
+							}
+							assignedTo = uuid.NullUUID{UUID: rule.AssignedTo, Valid: true}
+							isAutoRouted = true
+							break
+						}
 					}
 				}
-				assignedTo = uuid.NullUUID{
-					UUID:  rule.AssignedTo,
-					Valid: true,
-				}
-				isAutoRouted = true
-				break
 			}
 		}
 	}
@@ -91,7 +101,7 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		Title:       params.Title,
 		Description: params.Description,
 		UserID:      user.ID,
-		Category:    mlRes.Category,
+		Category:    params.Category,
 		Subcategory: dbSubcategory,
 		Priority:    priority,
 		SlaDeadline: sql.NullTime{Time: deadline, Valid: true},
@@ -336,4 +346,31 @@ func (cfg *apiConfig) handlerTicketsResume(w http.ResponseWriter, r *http.Reques
 	}
 
 	respondWithJSON(w, http.StatusOK, ticket)
+}
+
+func (cfg *apiConfig) handlerTicketsSuggestCategory(w http.ResponseWriter, r *http.Request, user database.User) {
+	type parameters struct {
+		Title       string `json:"title"`
+		Description string `json:"description"`
+	}
+
+	decoder := json.NewDecoder(r.Body)
+	params := parameters{}
+	if err := decoder.Decode(&params); err != nil {
+		respondWithError(w, http.StatusBadRequest, "Invalid JSON payload", err)
+		return
+	}
+
+	if params.Title == "" || params.Description == "" {
+		respondWithError(w, http.StatusBadRequest, "Title and description are required", nil)
+		return
+	}
+
+	mlResponse, err := cfg.MLClient.CategorizeTicket(params.Title, params.Description)
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "ML prediction failed", err)
+		return
+	}
+
+	respondWithJSON(w, http.StatusOK, mlResponse)
 }

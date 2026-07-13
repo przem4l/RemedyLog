@@ -79,8 +79,11 @@ func (cfg *apiConfig) SetupRouter() *http.ServeMux {
 	mux.HandleFunc("GET /api/users", cfg.middlewareAuth(cfg.handlerUsersGet))
 	mux.HandleFunc("POST /api/users/change-password", cfg.handlerChangeInitialPassword)
 
+	mux.HandleFunc("POST /api/login", cfg.handlerLogin)
+
 	mux.HandleFunc("POST /api/tickets", cfg.middlewareAuth(cfg.handlerTicketsCreate))
 	mux.HandleFunc("GET /api/tickets", cfg.middlewareAuth(cfg.handlerTicketsGet))
+	mux.HandleFunc("POST /api/tickets/suggest-category", cfg.middlewareAuth(cfg.handlerTicketsSuggestCategory))
 	mux.HandleFunc("PUT /api/tickets/{id}/assign", cfg.middlewareRequireRole("junior", cfg.handlerTicketsAssign))
 	mux.HandleFunc("PUT /api/tickets/{id}/unassign", cfg.middlewareRequireRole("junior", cfg.handlerTicketsUnassign))
 	mux.HandleFunc("PUT /api/tickets/{id}/suspend", cfg.middlewareRequireRole("junior", cfg.handlerTicketsSuspend))
@@ -103,6 +106,10 @@ func (cfg *apiConfig) SetupRouter() *http.ServeMux {
 	mux.HandleFunc("POST /api/routing-rules", cfg.middlewareAuth(cfg.handlerRoutingRulesCreate))
 	mux.HandleFunc("GET /api/routing-rules", cfg.middlewareAuth(cfg.handlerRoutingRulesGet))
 
+	mux.HandleFunc("POST /api/vip-routing", cfg.middlewareRequireRole("admin", cfg.handlerVIPRoutingCreate))
+	mux.HandleFunc("GET /api/vip-routing", cfg.middlewareRequireRole("admin", cfg.handlerVIPRoutingGetAll))
+	mux.HandleFunc("DELETE /api/vip-routing/{id}", cfg.middlewareRequireRole("admin", cfg.handlerVIPRoutingDelete))
+
 	mux.HandleFunc("GET /api/role-limits", cfg.middlewareAuth(cfg.handlerRoleLimitsGet))
 	mux.HandleFunc("PUT /api/role-limits/{role}", cfg.middlewareAuth(cfg.handlerRoleLimitsUpdate))
 
@@ -110,8 +117,6 @@ func (cfg *apiConfig) SetupRouter() *http.ServeMux {
 	mux.HandleFunc("GET /api/handovers/all", cfg.middlewareRequireRole("senior", cfg.handlerHandoversGetAllPending))
 	mux.HandleFunc("POST /api/handovers/{id}/respond", cfg.middlewareAuth(cfg.handlerHandoversRespond))
 	mux.HandleFunc("PUT /api/handovers/{id}/admin_resolve", cfg.middlewareRequireRole("senior", cfg.handlerHandoversAdminResolve))
-
-	mux.HandleFunc("POST /api/login", cfg.handlerLogin)
 
 	fileServer := http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads")))
 	mux.Handle("GET /uploads/", fileServer)
