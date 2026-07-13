@@ -102,3 +102,10 @@ type User struct {
 	Role                   string
 	RequiresPasswordChange bool
 }
+
+type VipRouting struct {
+	ID           uuid.UUID
+	ClientID     uuid.UUID
+	TechnicianID uuid.UUID
+	CreatedAt    time.Time
+}

@@ -30,8 +30,10 @@ func TestHandlerTicketsCreate(t *testing.T) {
 			reqBody: parametersCreateTicket{
 				Title:       "Test printer",
 				Description: "Not working",
+				Category:    "Hardware",
 			},
 			setupMocks: func(db *database.MockQuerier, ml *mlclient.MockMLClient) {
+				db.EXPECT().GetVIPRoutingForClient(gomock.Any(), gomock.Any()).Return(database.VipRouting{}, sql.ErrNoRows).AnyTimes()
 				db.EXPECT().GetSLAHours(gomock.Any(), gomock.Any()).Return(int32(24), nil).AnyTimes()
 				db.EXPECT().GetAllRoutingRules(gomock.Any()).Return([]database.RoutingRule{}, nil).AnyTimes()
 
@@ -45,12 +47,6 @@ func TestHandlerTicketsCreate(t *testing.T) {
 					}, nil
 				}).Times(1)
 				db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
-
-				subcat := "Printer"
-				ml.EXPECT().CategorizeTicket("Test printer", "Not working").Return(mlclient.CategorizeResponse{
-					Category:    "Hardware",
-					Subcategory: &subcat,
-				}, nil).Times(1)
 			},
 			expectedCode: http.StatusCreated,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
@@ -68,9 +64,10 @@ func TestHandlerTicketsCreate(t *testing.T) {
 			reqBody: parametersCreateTicket{
 				Title:       "Test printer",
 				Description: "Not working",
+				Category:    "Other",
 			},
 			setupMocks: func(db *database.MockQuerier, ml *mlclient.MockMLClient) {
-				ml.EXPECT().CategorizeTicket("Test printer", "Not working").Return(mlclient.CategorizeResponse{}, errors.New("ml error")).AnyTimes()
+				db.EXPECT().GetVIPRoutingForClient(gomock.Any(), gomock.Any()).Return(database.VipRouting{}, sql.ErrNoRows).AnyTimes()
 				db.EXPECT().GetSLAHours(gomock.Any(), gomock.Any()).Return(int32(24), nil).AnyTimes()
 				db.EXPECT().GetAllRoutingRules(gomock.Any()).Return([]database.RoutingRule{}, nil).AnyTimes()
 
@@ -111,9 +108,10 @@ func TestHandlerTicketsCreate(t *testing.T) {
 				Title:       "Test printer",
 				Description: "Not working",
 				Priority:    "SuperHigh",
+				Category:    "Hardware",
 			},
 			setupMocks: func(db *database.MockQuerier, ml *mlclient.MockMLClient) {
-				ml.EXPECT().CategorizeTicket(gomock.Any(), gomock.Any()).Return(mlclient.CategorizeResponse{}, nil).AnyTimes()
+				db.EXPECT().GetVIPRoutingForClient(gomock.Any(), gomock.Any()).Return(database.VipRouting{}, sql.ErrNoRows).AnyTimes()
 			},
 			expectedCode:  http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
@@ -123,9 +121,10 @@ func TestHandlerTicketsCreate(t *testing.T) {
 			reqBody: parametersCreateTicket{
 				Title:       "Test printer",
 				Description: "Not working",
+				Category:    "Hardware",
 			},
 			setupMocks: func(db *database.MockQuerier, ml *mlclient.MockMLClient) {
-				ml.EXPECT().CategorizeTicket("Test printer", "Not working").Return(mlclient.CategorizeResponse{}, nil).AnyTimes()
+				db.EXPECT().GetVIPRoutingForClient(gomock.Any(), gomock.Any()).Return(database.VipRouting{}, sql.ErrNoRows).AnyTimes()
 				db.EXPECT().GetSLAHours(gomock.Any(), gomock.Any()).Return(int32(24), nil).AnyTimes()
 				db.EXPECT().GetAllRoutingRules(gomock.Any()).Return([]database.RoutingRule{}, nil).AnyTimes()
 
@@ -139,13 +138,10 @@ func TestHandlerTicketsCreate(t *testing.T) {
 			reqBody: parametersCreateTicket{
 				Title:       "Issue with network",
 				Description: "No internet",
+				Category:    "Hardware",
 			},
 			setupMocks: func(db *database.MockQuerier, ml *mlclient.MockMLClient) {
-				subcat := "Network"
-				ml.EXPECT().CategorizeTicket("Issue with network", "No internet").Return(mlclient.CategorizeResponse{
-					Category:    "Hardware",
-					Subcategory: &subcat,
-				}, nil).Times(1)
+				db.EXPECT().GetVIPRoutingForClient(gomock.Any(), gomock.Any()).Return(database.VipRouting{}, sql.ErrNoRows).AnyTimes()
 				db.EXPECT().GetSLAHours(gomock.Any(), gomock.Any()).Return(int32(24), nil).AnyTimes()
 
 				targetUUID := uuid.New()
@@ -153,8 +149,7 @@ func TestHandlerTicketsCreate(t *testing.T) {
 					{
 						Category: "Hardware",
 						Subcategory: sql.NullString{
-							String: "Network",
-							Valid:  true,
+							Valid: false,
 						},
 						AssignedTo: targetUUID,
 					},
