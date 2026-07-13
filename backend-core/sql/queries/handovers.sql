@@ -15,3 +15,14 @@ RETURNING *;
 -- name: GetPendingHandoversForUser :many
 SELECT * FROM ticket_handovers
 WHERE to_user = $1 AND status = 'Pending';
+
+-- name: GetAllPendingHandovers :many
+SELECT * FROM ticket_handovers 
+WHERE status = 'Pending' 
+ORDER BY created_at DESC;
+
+-- name: UpdateHandoverStatusAdmin :one
+UPDATE ticket_handovers 
+SET status = $1, updated_at = NOW()
+WHERE id = $2
+RETURNING *;

@@ -154,3 +154,119 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 
 	respondWithJSON(w, http.StatusOK, updatedHandover)
 }
+
+func (cfg *apiConfig) handlerHandoversGetAllPending(w http.ResponseWriter, r *http.Request, user database.User) {
+	handovers, err := cfg.DB.GetAllPendingHandovers(r.Context())
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Couldn't fetch pending handovers", err)
+		return
+	}
+	respondWithJSON(w, http.StatusOK, handovers)
+}
+
+type parametersAdminResolve struct {
+	Action       string     `json:"action"`
+	TargetUserID *uuid.UUID `json:"target_user_id,omitempty"`
+}
+
+func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *http.Request, user database.User) {
+	handoverID, ok := parseUUIDParam(w, r, "id", "Invalid handover ID")
+	if !ok {
+		return
+	}
+
+	decoder := json.NewDecoder(r.Body)
+	params := parametersAdminResolve{}
+	if err := decoder.Decode(&params); err != nil {
+		respondWithError(w, http.StatusBadRequest, "Invalid JSON payload", err)
+		return
+	}
+
+	handover, err := cfg.DB.GetHandover(r.Context(), handoverID)
+	if err != nil {
+		respondWithError(w, http.StatusNotFound, "Handover not found", err)
+		return
+	}
+	if handover.Status != "Pending" {
+		respondWithError(w, http.StatusBadRequest, "Handover is not pending", nil)
+		return
+	}
+
+	switch params.Action {
+	case "cancel":
+		updatedHandover, err := cfg.DB.UpdateHandoverStatusAdmin(r.Context(), database.UpdateHandoverStatusAdminParams{
+			Status: "Cancelled",
+			ID:     handoverID,
+		})
+		if err != nil {
+			respondWithError(w, http.StatusInternalServerError, "Couldn't cancel handover", err)
+			return
+		}
+
+		_, _ = cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+			TicketID: handover.TicketID,
+			UserID:   user.ID,
+			Action:   "HANDOVER_ADMIN_CANCELLED",
+		})
+		respondWithJSON(w, http.StatusOK, updatedHandover)
+
+	case "accept":
+		updatedHandover, err := cfg.DB.UpdateHandoverStatusAdmin(r.Context(), database.UpdateHandoverStatusAdminParams{
+			Status: "Accepted",
+			ID:     handoverID,
+		})
+		if err != nil {
+			respondWithError(w, http.StatusInternalServerError, "Couldn't update handover status", err)
+			return
+		}
+		_, err = cfg.DB.AssignTicket(r.Context(), database.AssignTicketParams{
+			AssignedTo: uuid.NullUUID{UUID: handover.ToUser, Valid: true},
+			ID:         handover.TicketID,
+		})
+		if err != nil {
+			respondWithError(w, http.StatusInternalServerError, "Handover accepted but couldn't assign ticket", err)
+			return
+		}
+
+		_, _ = cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+			TicketID: handover.TicketID,
+			UserID:   user.ID,
+			Action:   "HANDOVER_ADMIN_ACCEPTED",
+		})
+		respondWithJSON(w, http.StatusOK, updatedHandover)
+
+	case "reassign":
+		if params.TargetUserID == nil {
+			respondWithError(w, http.StatusBadRequest, "Target user ID is required for reassign", nil)
+			return
+		}
+
+		updatedHandover, err := cfg.DB.UpdateHandoverStatusAdmin(r.Context(), database.UpdateHandoverStatusAdminParams{
+			Status: "Cancelled",
+			ID:     handoverID,
+		})
+		if err != nil {
+			respondWithError(w, http.StatusInternalServerError, "Couldn't update handover status", err)
+			return
+		}
+
+		_, err = cfg.DB.ForceAssignTicket(r.Context(), database.ForceAssignTicketParams{
+			AssignedTo: uuid.NullUUID{UUID: *params.TargetUserID, Valid: true},
+			ID:         handover.TicketID,
+		})
+		if err != nil {
+			respondWithError(w, http.StatusInternalServerError, "Handover cancelled but couldn't force assign ticket", err)
+			return
+		}
+
+		_, _ = cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+			TicketID: handover.TicketID,
+			UserID:   user.ID,
+			Action:   "HANDOVER_ADMIN_REASSIGNED",
+		})
+		respondWithJSON(w, http.StatusOK, updatedHandover)
+
+	default:
+		respondWithError(w, http.StatusBadRequest, "Invalid action. Must be 'accept', 'cancel', or 'reassign'", nil)
+	}
+}

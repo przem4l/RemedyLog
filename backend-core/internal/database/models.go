@@ -59,6 +59,7 @@ type Ticket struct {
 	SlaDeadline sql.NullTime
 	AssignedTo  uuid.NullUUID
 	IsSuspended bool
+	SuspendedAt sql.NullTime
 }
 
 type TicketAttachment struct {
