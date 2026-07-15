@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -72,7 +73,9 @@ func main() {
 	defer stop()
 
 	go func() {
-		log.Printf("Starting server on :%s", port)
+		cleanPort := strings.ReplaceAll(port, "\n", "")
+		cleanPort = strings.ReplaceAll(cleanPort, "\r", "")
+		log.Printf("Starting server on :%s", cleanPort)
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("Server error: %v", err)
 		}
@@ -101,7 +104,7 @@ func (cfg *apiConfig) handlerReadiness(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte("OK"))
 }
 
-func (cfg *apiConfig) SetupRouter() *http.ServeMux {
+func (cfg *apiConfig) SetupRouter() http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /api/healthz", cfg.handlerReadiness)
@@ -152,5 +155,5 @@ func (cfg *apiConfig) SetupRouter() *http.ServeMux {
 	fileServer := http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads")))
 	mux.Handle("GET /uploads/", fileServer)
 
-	return mux
+	return middlewareCors(mux)
 }

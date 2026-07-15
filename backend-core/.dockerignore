@@ -1,0 +1,6 @@
+.git
+.github
+.env
+*.md
+k8s/
+notes/
