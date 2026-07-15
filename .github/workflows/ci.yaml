@@ -25,6 +25,9 @@ jobs:
       - name: Run unit tests with coverage
         run: go test -cover ./...
 
+      - name: Run Go vet
+        run: go vet ./...
+
       - name: Install Gosec scanner
         run: go install github.com/securego/gosec/v2/cmd/gosec@latest
 
