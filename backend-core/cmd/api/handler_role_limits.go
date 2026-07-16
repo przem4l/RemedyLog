@@ -16,6 +16,7 @@ func (cfg *apiConfig) handlerRoleLimitsUpdate(w http.ResponseWriter, r *http.Req
 	roleName := r.PathValue("role")
 	if roleName == "" {
 		respondWithError(w, http.StatusBadRequest, "Role is required", nil)
+		return
 	}
 
 	type parameters struct {

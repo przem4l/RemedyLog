@@ -136,19 +136,6 @@ func (q *Queries) ForceAssignTicket(ctx context.Context, arg ForceAssignTicketPa
 	return i, err
 }
 
-const getActiveTicketCount = `-- name: GetActiveTicketCount :one
-SELECT COUNT(*) 
-FROM tickets 
-WHERE assigned_to = $1 AND status != 'Solved'
-`
-
-func (q *Queries) GetActiveTicketCount(ctx context.Context, assignedTo uuid.NullUUID) (int64, error) {
-	row := q.db.QueryRowContext(ctx, getActiveTicketCount, assignedTo)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const getActiveTicketsCount = `-- name: GetActiveTicketsCount :one
 SELECT COUNT(*) 
 FROM tickets 
