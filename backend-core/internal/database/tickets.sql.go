@@ -248,10 +248,17 @@ const getTicketsForUser = `-- name: GetTicketsForUser :many
 SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at FROM tickets
 WHERE user_id = $1
 ORDER BY created_at DESC
+LIMIT $2 OFFSET $3
 `
 
-func (q *Queries) GetTicketsForUser(ctx context.Context, userID uuid.UUID) ([]Ticket, error) {
-	rows, err := q.db.QueryContext(ctx, getTicketsForUser, userID)
+type GetTicketsForUserParams struct {
+	UserID uuid.UUID
+	Limit  int32
+	Offset int32
+}
+
+func (q *Queries) GetTicketsForUser(ctx context.Context, arg GetTicketsForUserParams) ([]Ticket, error) {
+	rows, err := q.db.QueryContext(ctx, getTicketsForUser, arg.UserID, arg.Limit, arg.Offset)
 	if err != nil {
 		return nil, err
 	}

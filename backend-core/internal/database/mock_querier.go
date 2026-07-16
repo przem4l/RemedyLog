@@ -506,18 +506,18 @@ func (mr *MockQuerierMockRecorder) GetTicketById(ctx, id any) *gomock.Call {
 }
 
 // GetTicketsForUser mocks base method.
-func (m *MockQuerier) GetTicketsForUser(ctx context.Context, userID uuid.UUID) ([]Ticket, error) {
+func (m *MockQuerier) GetTicketsForUser(ctx context.Context, arg GetTicketsForUserParams) ([]Ticket, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetTicketsForUser", ctx, userID)
+	ret := m.ctrl.Call(m, "GetTicketsForUser", ctx, arg)
 	ret0, _ := ret[0].([]Ticket)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // GetTicketsForUser indicates an expected call of GetTicketsForUser.
-func (mr *MockQuerierMockRecorder) GetTicketsForUser(ctx, userID any) *gomock.Call {
+func (mr *MockQuerierMockRecorder) GetTicketsForUser(ctx, arg any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetTicketsForUser", reflect.TypeOf((*MockQuerier)(nil).GetTicketsForUser), ctx, userID)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetTicketsForUser", reflect.TypeOf((*MockQuerier)(nil).GetTicketsForUser), ctx, arg)
 }
 
 // GetUserByApiKey mocks base method.

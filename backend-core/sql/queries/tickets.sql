@@ -10,7 +10,8 @@ RETURNING *;
 -- name: GetTicketsForUser :many
 SELECT * FROM tickets
 WHERE user_id = $1
-ORDER BY created_at DESC;
+ORDER BY created_at DESC
+LIMIT $2 OFFSET $3;
 
 -- name: GetAllTickets :many
 SELECT * FROM tickets

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -133,8 +134,23 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 }
 
 func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, user database.User) {
-	tickets, err := cfg.DB.GetTicketsForUser(r.Context(), user.ID)
+	limit := 25
+	offset := 0
+
+	if l, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && l > 0 {
+		limit = l
+	}
+	if o, err := strconv.Atoi(r.URL.Query().Get("offset")); err == nil && o >= 0 {
+		offset = o
+	}
+
+	tickets, err := cfg.DB.GetTicketsForUser(r.Context(), database.GetTicketsForUserParams{
+		UserID: user.ID,
+		Limit:  int32(limit),
+		Offset: int32(offset),
+	})
 	if err != nil {
+		cfg.Logger.Error("Couldn't fetch tickets", "error", err)
 		respondWithError(w, http.StatusInternalServerError, "Couldn't fetch tickets", err)
 		return
 	}
