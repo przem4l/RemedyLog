@@ -205,21 +205,6 @@ func (mr *MockQuerierMockRecorder) ForceAssignTicket(ctx, arg any) *gomock.Call 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ForceAssignTicket", reflect.TypeOf((*MockQuerier)(nil).ForceAssignTicket), ctx, arg)
 }
 
-// GetActiveTicketCount mocks base method.
-func (m *MockQuerier) GetActiveTicketCount(ctx context.Context, assignedTo uuid.NullUUID) (int64, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetActiveTicketCount", ctx, assignedTo)
-	ret0, _ := ret[0].(int64)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// GetActiveTicketCount indicates an expected call of GetActiveTicketCount.
-func (mr *MockQuerierMockRecorder) GetActiveTicketCount(ctx, assignedTo any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetActiveTicketCount", reflect.TypeOf((*MockQuerier)(nil).GetActiveTicketCount), ctx, assignedTo)
-}
-
 // GetActiveTicketsCount mocks base method.
 func (m *MockQuerier) GetActiveTicketsCount(ctx context.Context, assignedTo uuid.NullUUID) (int64, error) {
 	m.ctrl.T.Helper()

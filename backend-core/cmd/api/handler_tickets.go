@@ -180,7 +180,7 @@ func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	count, err := cfg.DB.GetActiveTicketCount(r.Context(), uuid.NullUUID{UUID: user.ID, Valid: true})
+	count, err := cfg.DB.GetActiveTicketsCount(r.Context(), uuid.NullUUID{UUID: user.ID, Valid: true})
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Couldn't count active tickets", err)
 		return
@@ -302,7 +302,7 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 		respondWithError(w, http.StatusInternalServerError, "Couldn't fetch role limits", err)
 		return
 	}
-	count, err := cfg.DB.GetActiveTicketCount(r.Context(), uuid.NullUUID{UUID: targetUser.ID, Valid: true})
+	count, err := cfg.DB.GetActiveTicketsCount(r.Context(), uuid.NullUUID{UUID: targetUser.ID, Valid: true})
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Couldn't count active tickets", err)
 		return

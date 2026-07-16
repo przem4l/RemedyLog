@@ -22,11 +22,6 @@ SELECT max_concurrent_tickets
 FROM role_settings 
 WHERE role_name = $1;
 
--- name: GetActiveTicketCount :one
-SELECT COUNT(*) 
-FROM tickets 
-WHERE assigned_to = $1 AND status != 'Solved';
-
 -- name: AssignTicket :one
 UPDATE tickets 
 SET assigned_to = $1, updated_at = NOW() 
