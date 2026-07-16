@@ -1,6 +1,6 @@
 .git
-.github
 .env
 *.md
-k8s/
-notes/
+sql/
+*_test.go
+cmd/api/api
