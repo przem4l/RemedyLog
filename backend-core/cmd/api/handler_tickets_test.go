@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -204,6 +206,7 @@ func TestHandlerTicketsCreate(t *testing.T) {
 			cfg := &apiConfig{
 				DB:       testDB,
 				MLClient: mockML,
+				Logger:   slog.New(slog.NewJSONHandler(io.Discard, nil)),
 			}
 
 			var bodyBytes []byte
@@ -275,7 +278,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 			testDB := database.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 
-			cfg := &apiConfig{DB: testDB}
+			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
 
 			req := httptest.NewRequest("GET", "/api/tickets", nil)
 			rec := httptest.NewRecorder()
@@ -326,7 +329,7 @@ func TestHandlerTicketsSuspend(t *testing.T) {
 
 			testDB := database.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
-			cfg := &apiConfig{DB: testDB}
+			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
 
 			url := "/api/tickets/" + ticketID.String() + "/suspend"
 			req := httptest.NewRequest("PUT", url, nil)
@@ -378,7 +381,7 @@ func TestHandlerTicketsResume(t *testing.T) {
 
 			testDB := database.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
-			cfg := &apiConfig{DB: testDB}
+			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
 
 			url := "/api/tickets/" + ticketID.String() + "/resume"
 			req := httptest.NewRequest("PUT", url, nil)
@@ -424,7 +427,7 @@ func TestHandlerUpdateSLA(t *testing.T) {
 
 			testDB := database.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
-			cfg := &apiConfig{DB: testDB}
+			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
 
 			var bodyBytes []byte
 			if str, ok := tc.reqBody.(string); ok {
@@ -479,7 +482,7 @@ func TestHandlerTicketsUnassign(t *testing.T) {
 
 			testDB := database.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
-			cfg := &apiConfig{DB: testDB}
+			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
 
 			req := httptest.NewRequest("PUT", "/api/tickets/"+ticketID.String()+"/unassign", nil)
 			req.SetPathValue("id", ticketID.String())
@@ -541,7 +544,7 @@ func TestHandlerTicketsForceAssign(t *testing.T) {
 
 			testDB := database.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
-			cfg := &apiConfig{DB: testDB}
+			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
 
 			var bodyBytes []byte
 			if str, ok := tc.reqBody.(string); ok {

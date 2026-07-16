@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -23,27 +23,34 @@ type apiConfig struct {
 	DB             database.Querier
 	MLClient       mlclient.MLClient
 	sqlDB          *sql.DB
+	Logger         *slog.Logger
 }
 
 func main() {
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	slog.SetDefault(logger)
+
 	if err := godotenv.Load("../.env"); err != nil {
-		log.Println("Warning: .env file not found, relying on environment variables")
+		logger.Warn(".env file not found, relying on environment variables")
 	}
 	port := os.Getenv("PORT")
 
 	dbURL := os.Getenv("DB_URL")
 	if dbURL == "" {
-		log.Fatal("DB_URL environment variable is not set")
+		logger.Error("DB_URL environment variable is not set")
+		os.Exit(1)
 	}
 
 	mlURL := os.Getenv("ML_URL")
 	if mlURL == "" {
-		log.Fatal("ML_URL environment variable is not set")
+		logger.Error("ML_URL environment variable is not set")
+		os.Exit(1)
 	}
 
 	db, err := sql.Open("postgres", dbURL)
 	if err != nil {
-		log.Fatal("Cannot connect to database: ", err)
+		logger.Error("Cannot connect to database", "error", err)
+		os.Exit(1)
 	}
 	defer db.Close()
 
@@ -56,6 +63,7 @@ func main() {
 		DB:             dbQueries,
 		MLClient:       mlClient,
 		sqlDB:          db,
+		Logger:         logger,
 	}
 
 	mux := cfg.SetupRouter()
@@ -75,22 +83,26 @@ func main() {
 	go func() {
 		cleanPort := strings.ReplaceAll(port, "\n", "")
 		cleanPort = strings.ReplaceAll(cleanPort, "\r", "")
-		log.Printf("Starting server on :%s", cleanPort)
+
+		logger.Info("Starting server", "port", cleanPort)
+
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("Server error: %v", err)
+			logger.Error("Server error", "error", err)
+			os.Exit(1)
 		}
 	}()
 
 	<-ctx.Done()
-	log.Println("Shutting down gracefully...")
+	logger.Info("Shutting down gracefully...")
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	if err := server.Shutdown(shutdownCtx); err != nil {
-		log.Fatalf("Server forced to shutdown: %v", err)
+		logger.Error("Server forced to shutdown", "error", err)
+		os.Exit(1)
 	}
-	log.Println("Server stopped cleanly")
+	logger.Info("Server stopped cleanly")
 }
 
 func (cfg *apiConfig) handlerReadiness(w http.ResponseWriter, r *http.Request) {
@@ -155,5 +167,5 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 	fileServer := http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads")))
 	mux.Handle("GET /uploads/", fileServer)
 
-	return middlewareCors(mux)
+	return middlewareCors(middlewareLogger(cfg.Logger, mux))
 }
