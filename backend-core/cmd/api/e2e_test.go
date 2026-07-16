@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -97,6 +98,7 @@ func TestE2EFlow(t *testing.T) {
 	cfg := &apiConfig{
 		DB:       database.New(db),
 		MLClient: mockML,
+		Logger:   slog.New(slog.NewJSONHandler(os.Stdout, nil)),
 	}
 
 	router := cfg.SetupRouter()

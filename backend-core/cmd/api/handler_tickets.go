@@ -3,7 +3,6 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
-	"log"
 	"net/http"
 	"time"
 
@@ -63,7 +62,6 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 	var assignedTo uuid.NullUUID
 	var isAutoRouted bool
 
-	// 1. VIP Routing (Najwyższy priorytet - omija kategorie!)
 	vipRouting, err := cfg.DB.GetVIPRoutingForClient(r.Context(), user.ID)
 	if err == nil {
 		vipUser, errUser := cfg.DB.GetUserById(r.Context(), vipRouting.TechnicianID)
@@ -75,7 +73,6 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	// 2. Kategorialny Routing (Fallback, używany gdy VIP nie istnieje lub jest zajęty)
 	if !isAutoRouted {
 		rules, err := cfg.DB.GetAllRoutingRules(r.Context())
 		if err == nil {
@@ -118,7 +115,7 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		Action:   "TICKET_CREATED",
 	})
 	if errAudit != nil {
-		log.Printf("Warning: Failed to create audit log: %v", errAudit)
+		cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
 	}
 
 	if isAutoRouted {
@@ -128,7 +125,7 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 			Action:   "AUTO_ROUTED",
 		})
 		if errAudit2 != nil {
-			log.Printf("Warning: Failed to create auto-routing audit log: %v", errAudit2)
+			cfg.Logger.Warn("Failed to create auto-routing audit log", "error", errAudit2)
 		}
 	}
 
@@ -193,7 +190,7 @@ func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Reques
 		Action:   "TICKET_ASSIGNED",
 	})
 	if errAudit != nil {
-		log.Printf("Warning: Failed to create audit log: %v", errAudit)
+		cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
 	}
 
 	respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
@@ -220,7 +217,7 @@ func (cfg *apiConfig) handlerTicketsSuspend(w http.ResponseWriter, r *http.Reque
 		Action:   "TICKET_SUSPENDED",
 	})
 	if errAudit != nil {
-		log.Printf("Warning: Failed to create audit log: %v", errAudit)
+		cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
 	}
 
 	respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
@@ -255,7 +252,7 @@ func (cfg *apiConfig) handlerTicketsUnassign(w http.ResponseWriter, r *http.Requ
 		Action:   "TICKET_UNASSIGNED",
 	})
 	if errAudit != nil {
-		log.Printf("Warning: Failed to create audit log: %v", errAudit)
+		cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
 	}
 
 	respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
@@ -314,7 +311,7 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 		Action:   "TICKET_FORCE_ASSIGNED",
 	})
 	if errAudit != nil {
-		log.Printf("Warning: Failed to create audit log: %v", errAudit)
+		cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
 	}
 
 	respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
