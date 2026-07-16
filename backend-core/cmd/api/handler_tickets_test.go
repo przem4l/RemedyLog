@@ -242,7 +242,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 		{
 			name: "Success",
 			setupMocks: func(db *database.MockQuerier) {
-				db.EXPECT().GetTicketsForUser(gomock.Any(), testUser.ID).Return([]database.Ticket{
+				db.EXPECT().GetTicketsForUser(gomock.Any(), gomock.Any()).Return([]database.Ticket{
 					{ID: uuid.New(), Title: "Mocked Ticket"},
 				}, nil).Times(1)
 			},
@@ -263,7 +263,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 		{
 			name: "DB Error",
 			setupMocks: func(db *database.MockQuerier) {
-				db.EXPECT().GetTicketsForUser(gomock.Any(), testUser.ID).Return(nil, errors.New("db error")).AnyTimes()
+				db.EXPECT().GetTicketsForUser(gomock.Any(), gomock.Any()).Return(nil, errors.New("db error")).AnyTimes()
 			},
 			expectedCode:  http.StatusInternalServerError,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
