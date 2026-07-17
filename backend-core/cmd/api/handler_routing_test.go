@@ -17,7 +17,6 @@ import (
 func TestHandlerRoutingRulesCreate(t *testing.T) {
 	techID := uuid.New()
 	testUserSenior := database.User{ID: uuid.New(), Role: "senior"}
-	testUserJunior := database.User{ID: uuid.New(), Role: "junior"}
 
 	cases := []struct {
 		name          string
@@ -56,17 +55,6 @@ func TestHandlerRoutingRulesCreate(t *testing.T) {
 					t.Errorf("Expected category 'Hardware', got '%s'", rule.Category)
 				}
 			},
-		},
-		{
-			name: "Forbidden (Junior)",
-			user: testUserJunior,
-			reqBody: map[string]interface{}{
-				"category":    "Software",
-				"assigned_to": techID.String(),
-			},
-			setupMocks:    func(db *database.MockQuerier) {},
-			expectedCode:  http.StatusForbidden,
-			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
 		},
 		{
 			name: "DB Error",

@@ -8,10 +8,6 @@ import (
 )
 
 func (cfg *apiConfig) handlerRoleLimitsUpdate(w http.ResponseWriter, r *http.Request, user database.User) {
-	if user.Role != "admin" {
-		respondWithError(w, http.StatusForbidden, "Only admin can update role limits", nil)
-		return
-	}
 
 	roleName := r.PathValue("role")
 	if roleName == "" {

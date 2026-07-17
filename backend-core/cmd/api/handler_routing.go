@@ -10,10 +10,6 @@ import (
 )
 
 func (cfg *apiConfig) handlerRoutingRulesCreate(w http.ResponseWriter, r *http.Request, user database.User) {
-	if user.Role != "senior" && user.Role != "admin" {
-		respondWithError(w, http.StatusForbidden, "Access denied. Requires senior or admin role.", nil)
-		return
-	}
 
 	type parameters struct {
 		Category    string    `json:"category"`

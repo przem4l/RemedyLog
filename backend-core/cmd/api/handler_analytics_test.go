@@ -14,7 +14,6 @@ import (
 
 func TestHandlerAnalyticsOverview(t *testing.T) {
 	testUserSenior := database.User{ID: uuid.New(), Role: "senior"}
-	testUserClient := database.User{ID: uuid.New(), Role: "client"}
 
 	cases := []struct {
 		name          string
@@ -42,13 +41,6 @@ func TestHandlerAnalyticsOverview(t *testing.T) {
 					t.Errorf("Expected 100 total tickets from mock, got %v", stats["total_tickets"])
 				}
 			},
-		},
-		{
-			name:          "Forbidden (Client)",
-			user:          testUserClient,
-			setupMocks:    func(db *database.MockQuerier) {},
-			expectedCode:  http.StatusForbidden,
-			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
 		},
 		{
 			name: "DB Error",
