@@ -146,10 +146,10 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 
 	mux.HandleFunc("PUT /api/sla/{priority}", cfg.middlewareRequireRole("senior", cfg.handlerUpdateSLA))
 
-	mux.HandleFunc("GET /api/analytics/overview", cfg.middlewareAuth(cfg.handlerAnalyticsOverview))
+	mux.HandleFunc("GET /api/analytics/overview", cfg.middlewareRequireRole("senior", cfg.handlerAnalyticsOverview))
 	mux.HandleFunc("GET /api/analytics/technician/{id}", cfg.middlewareAuth(cfg.handlerAnalyticsTechnician))
 
-	mux.HandleFunc("POST /api/routing-rules", cfg.middlewareAuth(cfg.handlerRoutingRulesCreate))
+	mux.HandleFunc("POST /api/routing-rules", cfg.middlewareRequireRole("senior", cfg.handlerRoutingRulesCreate))
 	mux.HandleFunc("GET /api/routing-rules", cfg.middlewareAuth(cfg.handlerRoutingRulesGet))
 
 	mux.HandleFunc("POST /api/vip-routing", cfg.middlewareRequireRole("admin", cfg.handlerVIPRoutingCreate))
@@ -157,7 +157,7 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 	mux.HandleFunc("DELETE /api/vip-routing/{id}", cfg.middlewareRequireRole("admin", cfg.handlerVIPRoutingDelete))
 
 	mux.HandleFunc("GET /api/role-limits", cfg.middlewareAuth(cfg.handlerRoleLimitsGet))
-	mux.HandleFunc("PUT /api/role-limits/{role}", cfg.middlewareAuth(cfg.handlerRoleLimitsUpdate))
+	mux.HandleFunc("PUT /api/role-limits/{role}", cfg.middlewareRequireRole("admin", cfg.handlerRoleLimitsUpdate))
 
 	mux.HandleFunc("GET /api/handovers/pending", cfg.middlewareAuth(cfg.handlerHandoversPending))
 	mux.HandleFunc("GET /api/handovers/all", cfg.middlewareRequireRole("senior", cfg.handlerHandoversGetAllPending))

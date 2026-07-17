@@ -31,11 +31,6 @@ func (cfg *apiConfig) handlerAnalyticsTechnician(w http.ResponseWriter, r *http.
 }
 
 func (cfg *apiConfig) handlerAnalyticsOverview(w http.ResponseWriter, r *http.Request, user database.User) {
-	if user.Role != "senior" && user.Role != "admin" {
-		respondWithError(w, http.StatusForbidden, "Only senior staff can view analytics", nil)
-		return
-	}
-
 	stats, err := cfg.DB.GetTeamStats(r.Context())
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Couldn't fetch team stats", err)

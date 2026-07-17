@@ -17,9 +17,6 @@ func TestRoleLimitsUpdate(t *testing.T) {
 	testUserAdmin := database.User{
 		Role: "admin",
 	}
-	testUserSenior := database.User{
-		Role: "senior",
-	}
 
 	cases := []struct {
 		name          string
@@ -57,17 +54,6 @@ func TestRoleLimitsUpdate(t *testing.T) {
 					t.Errorf("Expected limit 15, got %d", setting.MaxConcurrentTickets)
 				}
 			},
-		},
-		{
-			name:      "Forbidden (Senior)",
-			user:      testUserSenior,
-			roleParam: "junior",
-			reqBody: map[string]interface{}{
-				"limit": 5,
-			},
-			setupMocks:    func(db *database.MockQuerier) {},
-			expectedCode:  http.StatusForbidden,
-			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
 		},
 		{
 			name:      "Invalid Limit (Zero)",

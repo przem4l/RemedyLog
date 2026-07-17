@@ -358,7 +358,7 @@ func (cfg *apiConfig) handlerTicketsResume(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	respondWithJSON(w, http.StatusOK, ticket)
+	respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
 }
 
 func (cfg *apiConfig) handlerTicketsSuggestCategory(w http.ResponseWriter, r *http.Request, user database.User) {
