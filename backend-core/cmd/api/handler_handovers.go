@@ -119,24 +119,22 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 			return
 		}
 
-		_, err = cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+		_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
 			TicketID: handover.TicketID,
 			UserID:   user.ID,
 			Action:   "TICKET_HANDOVER_ACCEPTED",
 		})
-		if err != nil {
-			respondWithError(w, http.StatusInternalServerError, "Couldn't create audit log", err)
-			return
+		if errAudit != nil {
+			cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
 		}
 	case "Rejected":
-		_, err := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+		_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
 			TicketID: handover.TicketID,
 			UserID:   user.ID,
 			Action:   "TICKET_HANDOVER_REJECTED",
 		})
-		if err != nil {
-			respondWithError(w, http.StatusInternalServerError, "Couldn't create audit log", err)
-			return
+		if errAudit != nil {
+			cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
 		}
 	default:
 		respondWithError(w, http.StatusBadRequest, "Status must be Accepted or Rejected", nil)
@@ -203,11 +201,14 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 			return
 		}
 
-		_, _ = cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+		_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
 			TicketID: handover.TicketID,
 			UserID:   user.ID,
 			Action:   "HANDOVER_ADMIN_CANCELLED",
 		})
+		if errAudit != nil {
+			cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
+		}
 		respondWithJSON(w, http.StatusOK, updatedHandover)
 
 	case "accept":
@@ -228,11 +229,14 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 			return
 		}
 
-		_, _ = cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+		_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
 			TicketID: handover.TicketID,
 			UserID:   user.ID,
 			Action:   "HANDOVER_ADMIN_ACCEPTED",
 		})
+		if errAudit != nil {
+			cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
+		}
 		respondWithJSON(w, http.StatusOK, updatedHandover)
 
 	case "reassign":
@@ -259,11 +263,14 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 			return
 		}
 
-		_, _ = cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+		_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
 			TicketID: handover.TicketID,
 			UserID:   user.ID,
 			Action:   "HANDOVER_ADMIN_REASSIGNED",
 		})
+		if errAudit != nil {
+			cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
+		}
 		respondWithJSON(w, http.StatusOK, updatedHandover)
 
 	default:

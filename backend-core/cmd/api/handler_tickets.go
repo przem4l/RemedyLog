@@ -354,8 +354,7 @@ func (cfg *apiConfig) handlerTicketsResume(w http.ResponseWriter, r *http.Reques
 		Action:   "TICKET_RESUMED",
 	})
 	if errAudit != nil {
-		respondWithError(w, http.StatusInternalServerError, "Couldn't create audit log", errAudit)
-		return
+		cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
 	}
 
 	respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))

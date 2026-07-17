@@ -50,11 +50,14 @@ func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	_, _ = cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+	_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
 		TicketID: ticketID,
 		UserID:   user.ID,
 		Action:   "COMMENT_ADDED",
 	})
+	if errAudit != nil {
+		cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
+	}
 
 	respondWithJSON(w, http.StatusCreated, comment)
 }
