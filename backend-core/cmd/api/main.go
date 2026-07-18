@@ -25,7 +25,15 @@ type apiConfig struct {
 }
 
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	opts := &slog.HandlerOptions{
+		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+			if a.Key == "password" || a.Key == "api_key" || a.Key == "old_password" || a.Key == "new_password" {
+				return slog.String(a.Key, "***MASKED***")
+			}
+			return a
+		},
+	}
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, opts))
 	slog.SetDefault(logger)
 
 	if err := godotenv.Load(".env", "../.env"); err != nil {

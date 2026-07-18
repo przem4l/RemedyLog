@@ -27,12 +27,22 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		respondWithError(w, http.StatusBadRequest, "Invalid JSON payload", err)
 		return
 	}
+
 	if params.Title == "" || params.Description == "" {
 		respondWithError(w, http.StatusBadRequest, "Title and description are required", nil)
 		return
 	}
 	if params.Category == "" {
 		respondWithError(w, http.StatusBadRequest, "Category is required. Use /api/tickets/suggest-category if needed.", nil)
+		return
+	}
+
+	if len(params.Title) > 255 {
+		respondWithError(w, http.StatusBadRequest, "Title is too long (max 255 chars)", nil)
+		return
+	}
+	if len(params.Description) > 10000 {
+		respondWithError(w, http.StatusBadRequest, "Description is too long (max 10000 chars)", nil)
 		return
 	}
 
