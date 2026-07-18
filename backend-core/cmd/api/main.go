@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/signal"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -19,11 +18,10 @@ import (
 )
 
 type apiConfig struct {
-	FileserverHits atomic.Int32
-	DB             database.Querier
-	MLClient       mlclient.MLClient
-	sqlDB          *sql.DB
-	Logger         *slog.Logger
+	DB       database.Querier
+	MLClient mlclient.MLClient
+	sqlDB    *sql.DB
+	Logger   *slog.Logger
 }
 
 func main() {
@@ -59,11 +57,10 @@ func main() {
 	mlClient := mlclient.NewClient(mlURL)
 
 	cfg := apiConfig{
-		FileserverHits: atomic.Int32{},
-		DB:             dbQueries,
-		MLClient:       mlClient,
-		sqlDB:          db,
-		Logger:         logger,
+		DB:       dbQueries,
+		MLClient: mlClient,
+		sqlDB:    db,
+		Logger:   logger,
 	}
 
 	mux := cfg.SetupRouter()
