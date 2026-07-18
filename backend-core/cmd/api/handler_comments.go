@@ -40,6 +40,11 @@ func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	if len(params.Content) > 5000 {
+		respondWithError(w, http.StatusBadRequest, "Comment content is too long (max 5000 chars)", nil)
+		return
+	}
+
 	comment, err := cfg.DB.CreateComment(r.Context(), database.CreateCommentParams{
 		TicketID: ticketID,
 		UserID:   user.ID,
