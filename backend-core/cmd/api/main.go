@@ -18,10 +18,11 @@ import (
 )
 
 type apiConfig struct {
-	DB       database.Querier
-	MLClient mlclient.MLClient
-	sqlDB    *sql.DB
-	Logger   *slog.Logger
+	DB        database.Querier
+	MLClient  mlclient.MLClient
+	sqlDB     *sql.DB
+	Logger    *slog.Logger
+	JWTSecret string
 }
 
 func main() {
@@ -53,6 +54,12 @@ func main() {
 		os.Exit(1)
 	}
 
+	jwtSecret := os.Getenv("JWT_SECRET")
+	if jwtSecret == "" {
+		logger.Error("JWT_SECRET environment variable is not set")
+		os.Exit(1)
+	}
+
 	db, err := sql.Open("postgres", dbURL)
 	if err != nil {
 		logger.Error("Cannot connect to database", "error", err)
@@ -65,10 +72,11 @@ func main() {
 	mlClient := mlclient.NewClient(mlURL)
 
 	cfg := apiConfig{
-		DB:       dbQueries,
-		MLClient: mlClient,
-		sqlDB:    db,
-		Logger:   logger,
+		DB:        dbQueries,
+		MLClient:  mlClient,
+		sqlDB:     db,
+		Logger:    logger,
+		JWTSecret: jwtSecret,
 	}
 
 	mux := cfg.SetupRouter()
@@ -131,6 +139,8 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 	mux.HandleFunc("POST /api/users/change-password", cfg.handlerChangeInitialPassword)
 
 	mux.HandleFunc("POST /api/login", cfg.handlerLogin)
+	mux.HandleFunc("POST /api/refresh", cfg.handlerRefresh)
+	mux.HandleFunc("POST /api/revoke", cfg.handlerRevoke)
 
 	mux.HandleFunc("POST /api/tickets", cfg.middlewareAuth(cfg.handlerTicketsCreate))
 	mux.HandleFunc("GET /api/tickets", cfg.middlewareAuth(cfg.handlerTicketsGet))
