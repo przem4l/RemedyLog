@@ -28,7 +28,7 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
 
-	if err := godotenv.Load("../.env"); err != nil {
+	if err := godotenv.Load(".env", "../.env"); err != nil {
 		logger.Warn(".env file not found, relying on environment variables")
 	}
 	port := os.Getenv("PORT")

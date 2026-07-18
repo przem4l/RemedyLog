@@ -20,10 +20,11 @@ jobs:
 
       - name: Build & Push Backend Core
         run: |
-          docker build -t ${{ secrets.DOCKER_USERNAME }}/remedylog-backend:latest ./backend-core
-          docker push ${{ secrets.DOCKER_USERNAME }}/remedylog-backend:latest
+          docker build -t ${{ secrets.DOCKER_USERNAME }}/remedylog-backend:latest -t ${{ secrets.DOCKER_USERNAME }}/remedylog-backend:${{ github.sha }} ./backend-core
+          docker push --all-tags ${{ secrets.DOCKER_USERNAME }}/remedylog-backend
 
       - name: Build & Push ML Service
         run: |
-          docker build -t ${{ secrets.DOCKER_USERNAME }}/remedylog-ml:latest ./service-ml
-          docker push ${{ secrets.DOCKER_USERNAME }}/remedylog-ml:latest
+          docker build -t ${{ secrets.DOCKER_USERNAME }}/remedylog-ml:latest -t ${{ secrets.DOCKER_USERNAME }}/remedylog-ml:${{ github.sha }} ./service-ml
+          docker push --all-tags ${{ secrets.DOCKER_USERNAME }}/remedylog-ml
+
