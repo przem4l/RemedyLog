@@ -11,13 +11,19 @@ type authedHandler func(http.ResponseWriter, *http.Request, database.User)
 
 func (cfg *apiConfig) middlewareAuth(handler authedHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		apiKey, err := auth.GetAPIKey(r.Header)
+		token, err := auth.GetBearerToken(r.Header)
 		if err != nil {
-			respondWithError(w, http.StatusUnauthorized, "Couldn't find api key", err)
+			respondWithError(w, http.StatusUnauthorized, "Couldn't find JWT", err)
 			return
 		}
 
-		user, err := cfg.DB.GetUserByApiKey(r.Context(), apiKey)
+		userID, err := auth.ValidateJWT(token, cfg.JWTSecret)
+		if err != nil {
+			respondWithError(w, http.StatusUnauthorized, "Invalid or expired JWT", err)
+			return
+		}
+
+		user, err := cfg.DB.GetUserById(r.Context(), userID)
 		if err != nil {
 			respondWithError(w, http.StatusNotFound, "Couldn't get user", err)
 			return

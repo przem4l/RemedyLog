@@ -25,6 +25,15 @@ type GlobalSetting struct {
 	UpdatedAt time.Time
 }
 
+type RefreshToken struct {
+	Token     string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	UserID    uuid.UUID
+	ExpiresAt time.Time
+	RevokedAt sql.NullTime
+}
+
 type RoleSetting struct {
 	RoleName             string
 	MaxConcurrentTickets int32

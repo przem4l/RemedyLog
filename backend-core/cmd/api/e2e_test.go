@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/przem4l/remedylog/internal/auth"
 	"github.com/przem4l/remedylog/internal/database"
 	"github.com/przem4l/remedylog/internal/mlclient"
 	"github.com/testcontainers/testcontainers-go"
@@ -96,9 +97,10 @@ func TestE2EFlow(t *testing.T) {
 	}, nil).AnyTimes()
 
 	cfg := &apiConfig{
-		DB:       database.New(db),
-		MLClient: mockML,
-		Logger:   slog.New(slog.NewJSONHandler(os.Stdout, nil)),
+		DB:        database.New(db),
+		MLClient:  mockML,
+		Logger:    slog.New(slog.NewJSONHandler(os.Stdout, nil)),
+		JWTSecret: "test-secret",
 	}
 
 	router := cfg.SetupRouter()
@@ -107,9 +109,10 @@ func TestE2EFlow(t *testing.T) {
 
 	client := &http.Client{Timeout: 5 * time.Second}
 
-	adminKey := "admin-api-key-test"
+	adminID := uuid.New()
+	adminToken, _ := auth.MakeJWT(adminID, cfg.JWTSecret, time.Hour)
 	_, err = db.Exec(`INSERT INTO users (id, created_at, updated_at, email, hashed_password, api_key, role, requires_password_change) 
-		VALUES ($1, NOW(), NOW(), 'admin@test.com', 'xyz', $2, 'admin', false)`, uuid.New(), adminKey)
+		VALUES ($1, NOW(), NOW(), 'admin@test.com', 'xyz', 'dummy_key', 'admin', false)`, adminID)
 	if err != nil {
 		t.Fatalf("Failed to insert admin: %v", err)
 	}
@@ -122,7 +125,7 @@ func TestE2EFlow(t *testing.T) {
 	userJSON, _ := json.Marshal(userReqBody)
 	req1, _ := http.NewRequest("POST", srv.URL+"/api/users", bytes.NewBuffer(userJSON))
 	req1.Header.Set("Content-Type", "application/json")
-	req1.Header.Set("Authorization", "ApiKey "+adminKey)
+	req1.Header.Set("Authorization", "Bearer "+adminToken)
 
 	res1, err := client.Do(req1)
 	if err != nil {
@@ -135,16 +138,36 @@ func TestE2EFlow(t *testing.T) {
 	}
 
 	var userRes struct {
-		ID     string `json:"id"`
-		Email  string `json:"email"`
-		ApiKey string `json:"api_key"`
+		ID    string `json:"id"`
+		Email string `json:"email"`
 	}
 	if err := json.NewDecoder(res1.Body).Decode(&userRes); err != nil {
 		t.Fatalf("Failed to decode user response: %v", err)
 	}
 
-	if userRes.ApiKey == "" {
-		t.Fatalf("Expected valid ApiKey, got empty string")
+	loginBody := map[string]string{
+		"email":        "e2e@test.com",
+		"old_password": "secretpassword123",
+		"new_password": "newsecretpassword123",
+	}
+	loginJSON, _ := json.Marshal(loginBody)
+	reqLogin, _ := http.NewRequest("POST", srv.URL+"/api/users/change-password", bytes.NewBuffer(loginJSON))
+	reqLogin.Header.Set("Content-Type", "application/json")
+	resLogin, err := client.Do(reqLogin)
+	if err != nil {
+		t.Fatalf("Error making POST /api/users/change-password request: %v", err)
+	}
+	defer resLogin.Body.Close()
+
+	var loginRes struct {
+		Token string `json:"token"`
+	}
+	if err := json.NewDecoder(resLogin.Body).Decode(&loginRes); err != nil {
+		t.Fatalf("Failed to decode login response: %v", err)
+	}
+
+	if loginRes.Token == "" {
+		t.Fatalf("Expected valid Token from change-password, got empty string")
 	}
 
 	_, err = db.Exec(`INSERT INTO routing_rules (id, category, subcategory, assigned_to) VALUES ($1, $2, $3, $4)`, uuid.New(), "Software", "System Crash", userRes.ID)
@@ -159,7 +182,7 @@ func TestE2EFlow(t *testing.T) {
 	suggestJSON, _ := json.Marshal(suggestBody)
 	reqSuggest, _ := http.NewRequest("POST", srv.URL+"/api/tickets/suggest-category", bytes.NewBuffer(suggestJSON))
 	reqSuggest.Header.Set("Content-Type", "application/json")
-	reqSuggest.Header.Set("Authorization", "ApiKey "+userRes.ApiKey)
+	reqSuggest.Header.Set("Authorization", "Bearer "+loginRes.Token)
 
 	resSuggest, err := client.Do(reqSuggest)
 	if err != nil {
@@ -182,7 +205,7 @@ func TestE2EFlow(t *testing.T) {
 	ticketJSON, _ := json.Marshal(ticketReqBody)
 	req2, _ := http.NewRequest("POST", srv.URL+"/api/tickets", bytes.NewBuffer(ticketJSON))
 	req2.Header.Set("Content-Type", "application/json")
-	req2.Header.Set("Authorization", "ApiKey "+userRes.ApiKey)
+	req2.Header.Set("Authorization", "Bearer "+loginRes.Token)
 
 	res2, err := client.Do(req2)
 	if err != nil {
