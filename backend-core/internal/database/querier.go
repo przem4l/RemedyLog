@@ -43,7 +43,6 @@ type Querier interface {
 	GetTechnicianPerformance(ctx context.Context, assignedTo uuid.NullUUID) (GetTechnicianPerformanceRow, error)
 	GetTicketById(ctx context.Context, id uuid.UUID) (Ticket, error)
 	GetTicketsForUser(ctx context.Context, arg GetTicketsForUserParams) ([]Ticket, error)
-	GetUserByApiKey(ctx context.Context, apiKey string) (User, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserById(ctx context.Context, id uuid.UUID) (User, error)
 	GetUserFromRefreshToken(ctx context.Context, token string) (User, error)
