@@ -41,26 +41,6 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 	return i, err
 }
 
-const getUserByApiKey = `-- name: GetUserByApiKey :one
-SELECT id, created_at, updated_at, email, hashed_password, api_key, role, requires_password_change FROM users WHERE api_key = $1
-`
-
-func (q *Queries) GetUserByApiKey(ctx context.Context, apiKey string) (User, error) {
-	row := q.db.QueryRowContext(ctx, getUserByApiKey, apiKey)
-	var i User
-	err := row.Scan(
-		&i.ID,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.Email,
-		&i.HashedPassword,
-		&i.ApiKey,
-		&i.Role,
-		&i.RequiresPasswordChange,
-	)
-	return i, err
-}
-
 const getUserByEmail = `-- name: GetUserByEmail :one
 SELECT id, created_at, updated_at, email, hashed_password, api_key, role, requires_password_change FROM users WHERE email = $1
 `
