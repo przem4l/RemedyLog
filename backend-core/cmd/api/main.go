@@ -13,6 +13,7 @@ import (
 
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/przem4l/remedylog/internal/database"
 	"github.com/przem4l/remedylog/internal/mlclient"
 )
@@ -79,6 +80,13 @@ func main() {
 		JWTSecret: jwtSecret,
 	}
 
+	activeTicketsCount, err := dbQueries.GetGlobalActiveTicketsCount(context.Background())
+	if err == nil {
+		activeTicketsGauge.Set(float64(activeTicketsCount))
+	} else {
+		logger.Error("Failed to fetch initial active tickets count", "error", err)
+	}
+
 	mux := cfg.SetupRouter()
 
 	server := &http.Server{
@@ -132,6 +140,8 @@ func (cfg *apiConfig) handlerReadiness(w http.ResponseWriter, r *http.Request) {
 func (cfg *apiConfig) SetupRouter() http.Handler {
 	mux := http.NewServeMux()
 
+	mux.Handle("GET /metrics", promhttp.Handler())
+
 	mux.HandleFunc("GET /api/healthz", cfg.handlerReadiness)
 
 	mux.HandleFunc("POST /api/users", cfg.middlewareRequireRole("admin", cfg.handlerUsersCreate))
@@ -182,5 +192,5 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 	fileServer := http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads")))
 	mux.Handle("GET /uploads/", fileServer)
 
-	return middlewareCors(middlewareLogger(cfg.Logger, mux))
+	return middlewareCors(middlewareMetrics(middlewareLogger(cfg.Logger, mux)))
 }

@@ -87,3 +87,6 @@ SET sla_deadline = created_at + make_interval(hours => sqlc.arg(hours)::int),
 WHERE priority = sqlc.arg(priority) 
   AND assigned_to IS NULL 
   AND status NOT IN ('Solved', 'Closed');
+
+-- name: GetGlobalActiveTicketsCount :one
+SELECT COUNT(*) FROM tickets WHERE status NOT IN ('Solved', 'Closed');

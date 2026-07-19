@@ -140,6 +140,8 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
+	activeTicketsGauge.Inc()
+
 	respondWithJSON(w, http.StatusCreated, databaseTicketToTicket(ticket))
 }
 

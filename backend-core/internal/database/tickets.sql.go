@@ -192,6 +192,17 @@ func (q *Queries) GetAllTickets(ctx context.Context) ([]Ticket, error) {
 	return items, nil
 }
 
+const getGlobalActiveTicketsCount = `-- name: GetGlobalActiveTicketsCount :one
+SELECT COUNT(*) FROM tickets WHERE status NOT IN ('Solved', 'Closed')
+`
+
+func (q *Queries) GetGlobalActiveTicketsCount(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getGlobalActiveTicketsCount)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const getRoleLimit = `-- name: GetRoleLimit :one
 SELECT max_concurrent_tickets 
 FROM role_settings 

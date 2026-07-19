@@ -370,6 +370,21 @@ func (mr *MockQuerierMockRecorder) GetCommentsForTicket(ctx, ticketID any) *gomo
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetCommentsForTicket", reflect.TypeOf((*MockQuerier)(nil).GetCommentsForTicket), ctx, ticketID)
 }
 
+// GetGlobalActiveTicketsCount mocks base method.
+func (m *MockQuerier) GetGlobalActiveTicketsCount(ctx context.Context) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetGlobalActiveTicketsCount", ctx)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetGlobalActiveTicketsCount indicates an expected call of GetGlobalActiveTicketsCount.
+func (mr *MockQuerierMockRecorder) GetGlobalActiveTicketsCount(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetGlobalActiveTicketsCount", reflect.TypeOf((*MockQuerier)(nil).GetGlobalActiveTicketsCount), ctx)
+}
+
 // GetGlobalSetting mocks base method.
 func (m *MockQuerier) GetGlobalSetting(ctx context.Context, key string) (string, error) {
 	m.ctrl.T.Helper()

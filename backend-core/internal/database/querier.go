@@ -33,6 +33,7 @@ type Querier interface {
 	GetAuditLogsForTicket(ctx context.Context, ticketID uuid.UUID) ([]AuditLog, error)
 	GetCategoryBottlenecks(ctx context.Context) ([]GetCategoryBottlenecksRow, error)
 	GetCommentsForTicket(ctx context.Context, ticketID uuid.UUID) ([]TicketComment, error)
+	GetGlobalActiveTicketsCount(ctx context.Context) (int64, error)
 	GetGlobalSetting(ctx context.Context, key string) (string, error)
 	GetHandover(ctx context.Context, id uuid.UUID) (TicketHandover, error)
 	GetPendingHandoversForUser(ctx context.Context, toUser uuid.UUID) ([]TicketHandover, error)
