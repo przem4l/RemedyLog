@@ -75,7 +75,7 @@ RETURNING *;
 -- name: GetActiveTicketsCount :one
 SELECT COUNT(*) 
 FROM tickets 
-WHERE assigned_to = $1 AND status IN ('Open', 'In Progress');
+WHERE assigned_to = $1 AND status NOT IN ('Solved', 'Client Approved', 'Closed');
 
 -- name: GetTicketById :one
 SELECT * FROM tickets WHERE id = $1;
@@ -86,7 +86,25 @@ SET sla_deadline = created_at + make_interval(hours => sqlc.arg(hours)::int),
     updated_at = NOW()
 WHERE priority = sqlc.arg(priority) 
   AND assigned_to IS NULL 
-  AND status NOT IN ('Solved', 'Closed');
+  AND status NOT IN ('Solved', 'Client Approved', 'Closed');
 
 -- name: GetGlobalActiveTicketsCount :one
-SELECT COUNT(*) FROM tickets WHERE status NOT IN ('Solved', 'Closed');
+SELECT COUNT(*) FROM tickets WHERE status NOT IN ('Solved', 'Client Approved', 'Closed');
+
+-- name: ResolveTicket :one
+UPDATE tickets 
+SET status = 'Solved', updated_at = NOW() 
+WHERE id = $1 AND assigned_to = $2 AND status NOT IN ('Solved', 'Closed')
+RETURNING *;
+
+-- name: ClientApproveTicket :one
+UPDATE tickets 
+SET status = 'Client Approved', updated_at = NOW() 
+WHERE id = $1 AND user_id = $2 AND status = 'Solved'
+RETURNING *;
+
+-- name: CloseTicket :one
+UPDATE tickets 
+SET status = 'Closed', updated_at = NOW() 
+WHERE id = $1
+RETURNING *;

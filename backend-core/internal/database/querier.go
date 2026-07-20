@@ -12,6 +12,8 @@ import (
 
 type Querier interface {
 	AssignTicket(ctx context.Context, arg AssignTicketParams) (Ticket, error)
+	ClientApproveTicket(ctx context.Context, arg ClientApproveTicketParams) (Ticket, error)
+	CloseTicket(ctx context.Context, id uuid.UUID) (Ticket, error)
 	CreateAttachment(ctx context.Context, arg CreateAttachmentParams) (TicketAttachment, error)
 	CreateAuditLog(ctx context.Context, arg CreateAuditLogParams) (AuditLog, error)
 	CreateComment(ctx context.Context, arg CreateCommentParams) (TicketComment, error)
@@ -49,6 +51,7 @@ type Querier interface {
 	GetUserFromRefreshToken(ctx context.Context, token string) (User, error)
 	GetVIPRoutingForClient(ctx context.Context, clientID uuid.UUID) (VipRouting, error)
 	GetWorkloadDistribution(ctx context.Context) ([]GetWorkloadDistributionRow, error)
+	ResolveTicket(ctx context.Context, arg ResolveTicketParams) (Ticket, error)
 	ResumeTicket(ctx context.Context, arg ResumeTicketParams) (Ticket, error)
 	RevokeRefreshToken(ctx context.Context, token string) error
 	SuspendTicket(ctx context.Context, arg SuspendTicketParams) (Ticket, error)

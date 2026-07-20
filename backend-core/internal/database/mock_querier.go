@@ -56,6 +56,36 @@ func (mr *MockQuerierMockRecorder) AssignTicket(ctx, arg any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AssignTicket", reflect.TypeOf((*MockQuerier)(nil).AssignTicket), ctx, arg)
 }
 
+// ClientApproveTicket mocks base method.
+func (m *MockQuerier) ClientApproveTicket(ctx context.Context, arg ClientApproveTicketParams) (Ticket, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ClientApproveTicket", ctx, arg)
+	ret0, _ := ret[0].(Ticket)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ClientApproveTicket indicates an expected call of ClientApproveTicket.
+func (mr *MockQuerierMockRecorder) ClientApproveTicket(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ClientApproveTicket", reflect.TypeOf((*MockQuerier)(nil).ClientApproveTicket), ctx, arg)
+}
+
+// CloseTicket mocks base method.
+func (m *MockQuerier) CloseTicket(ctx context.Context, id uuid.UUID) (Ticket, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CloseTicket", ctx, id)
+	ret0, _ := ret[0].(Ticket)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CloseTicket indicates an expected call of CloseTicket.
+func (mr *MockQuerierMockRecorder) CloseTicket(ctx, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CloseTicket", reflect.TypeOf((*MockQuerier)(nil).CloseTicket), ctx, id)
+}
+
 // CreateAttachment mocks base method.
 func (m *MockQuerier) CreateAttachment(ctx context.Context, arg CreateAttachmentParams) (TicketAttachment, error) {
 	m.ctrl.T.Helper()
@@ -608,6 +638,21 @@ func (m *MockQuerier) GetWorkloadDistribution(ctx context.Context) ([]GetWorkloa
 func (mr *MockQuerierMockRecorder) GetWorkloadDistribution(ctx any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetWorkloadDistribution", reflect.TypeOf((*MockQuerier)(nil).GetWorkloadDistribution), ctx)
+}
+
+// ResolveTicket mocks base method.
+func (m *MockQuerier) ResolveTicket(ctx context.Context, arg ResolveTicketParams) (Ticket, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ResolveTicket", ctx, arg)
+	ret0, _ := ret[0].(Ticket)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ResolveTicket indicates an expected call of ResolveTicket.
+func (mr *MockQuerierMockRecorder) ResolveTicket(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ResolveTicket", reflect.TypeOf((*MockQuerier)(nil).ResolveTicket), ctx, arg)
 }
 
 // ResumeTicket mocks base method.

@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 from .model import classifier
 from typing import Optional
+from pydantic import BaseModel, Field
 
 app = FastAPI(
     title="RemedyLog ML Service",
@@ -11,8 +12,8 @@ app = FastAPI(
 
 
 class TicketRequest(BaseModel):
-    title: str
-    description: str
+    title: str = Field(min_length=1)
+    description: str = Field(min_length=1)
 
 
 class TicketResponse(BaseModel):
