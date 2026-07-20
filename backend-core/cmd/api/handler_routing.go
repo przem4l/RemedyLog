@@ -2,7 +2,6 @@ package main
 
 import (
 	"database/sql"
-	"encoding/json"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -17,10 +16,8 @@ func (cfg *apiConfig) handlerRoutingRulesCreate(w http.ResponseWriter, r *http.R
 		AssignedTo  uuid.UUID `json:"assigned_to"`
 	}
 
-	decoder := json.NewDecoder(r.Body)
 	params := parameters{}
-	if err := decoder.Decode(&params); err != nil {
-		respondWithError(w, http.StatusBadRequest, "Invalid JSON", err)
+	if err := decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
 

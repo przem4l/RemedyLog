@@ -1,9 +1,9 @@
 package main
 
 import (
-	"encoding/json"
-	"github.com/przem4l/remedylog/internal/database"
 	"net/http"
+
+	"github.com/przem4l/remedylog/internal/database"
 )
 
 type parametersUpdateSLA struct {
@@ -17,9 +17,8 @@ func (cfg *apiConfig) handlerUpdateSLA(w http.ResponseWriter, r *http.Request, u
 		return
 	}
 
-	decoder := json.NewDecoder(r.Body)
 	params := parametersUpdateSLA{}
-	err := decoder.Decode(&params)
+	err := decodeJSONBody(w, r, &params)
 	if err != nil {
 		respondWithError(w, http.StatusBadRequest, "Invalid JSON payload", err)
 		return

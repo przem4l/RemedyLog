@@ -25,9 +25,6 @@ jobs:
       - name: Run unit tests with coverage
         run: go test -cover ./...
 
-      - name: Run Go vet
-        run: go vet ./...
-
       - name: Install Gosec scanner
         run: go install github.com/securego/gosec/v2/cmd/gosec@latest
 
@@ -52,6 +49,9 @@ jobs:
 
       - name: Verify code formatting
         run: test -z $(go fmt ./...)
+
+      - name: Run Go vet
+        run: go vet ./...
 
       - name: Install Staticcheck linter
         run: go install honnef.co/go/tools/cmd/staticcheck@latest
