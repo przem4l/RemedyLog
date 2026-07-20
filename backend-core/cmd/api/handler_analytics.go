@@ -13,7 +13,7 @@ func (cfg *apiConfig) handlerAnalyticsTechnician(w http.ResponseWriter, r *http.
 		return
 	}
 
-	if user.ID != targetID && user.Role != "senior" && user.Role != "admin" {
+	if user.ID != targetID && getRoleLevel(user.Role) < getRoleLevel("senior") {
 		respondWithError(w, http.StatusForbidden, "Access denied. Cannot view other technicians' stats.", nil)
 		return
 	}

@@ -46,6 +46,69 @@ func (q *Queries) AssignTicket(ctx context.Context, arg AssignTicketParams) (Tic
 	return i, err
 }
 
+const clientApproveTicket = `-- name: ClientApproveTicket :one
+UPDATE tickets 
+SET status = 'Client Approved', updated_at = NOW() 
+WHERE id = $1 AND user_id = $2 AND status = 'Solved'
+RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
+`
+
+type ClientApproveTicketParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) ClientApproveTicket(ctx context.Context, arg ClientApproveTicketParams) (Ticket, error) {
+	row := q.db.QueryRowContext(ctx, clientApproveTicket, arg.ID, arg.UserID)
+	var i Ticket
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Title,
+		&i.Description,
+		&i.Status,
+		&i.UserID,
+		&i.Category,
+		&i.Subcategory,
+		&i.Priority,
+		&i.SlaDeadline,
+		&i.AssignedTo,
+		&i.IsSuspended,
+		&i.SuspendedAt,
+	)
+	return i, err
+}
+
+const closeTicket = `-- name: CloseTicket :one
+UPDATE tickets 
+SET status = 'Closed', updated_at = NOW() 
+WHERE id = $1
+RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
+`
+
+func (q *Queries) CloseTicket(ctx context.Context, id uuid.UUID) (Ticket, error) {
+	row := q.db.QueryRowContext(ctx, closeTicket, id)
+	var i Ticket
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Title,
+		&i.Description,
+		&i.Status,
+		&i.UserID,
+		&i.Category,
+		&i.Subcategory,
+		&i.Priority,
+		&i.SlaDeadline,
+		&i.AssignedTo,
+		&i.IsSuspended,
+		&i.SuspendedAt,
+	)
+	return i, err
+}
+
 const createTicket = `-- name: CreateTicket :one
 INSERT INTO tickets (
     id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to
@@ -139,7 +202,7 @@ func (q *Queries) ForceAssignTicket(ctx context.Context, arg ForceAssignTicketPa
 const getActiveTicketsCount = `-- name: GetActiveTicketsCount :one
 SELECT COUNT(*) 
 FROM tickets 
-WHERE assigned_to = $1 AND status IN ('Open', 'In Progress')
+WHERE assigned_to = $1 AND status NOT IN ('Solved', 'Client Approved', 'Closed')
 `
 
 func (q *Queries) GetActiveTicketsCount(ctx context.Context, assignedTo uuid.NullUUID) (int64, error) {
@@ -193,7 +256,7 @@ func (q *Queries) GetAllTickets(ctx context.Context) ([]Ticket, error) {
 }
 
 const getGlobalActiveTicketsCount = `-- name: GetGlobalActiveTicketsCount :one
-SELECT COUNT(*) FROM tickets WHERE status NOT IN ('Solved', 'Closed')
+SELECT COUNT(*) FROM tickets WHERE status NOT IN ('Solved', 'Client Approved', 'Closed')
 `
 
 func (q *Queries) GetGlobalActiveTicketsCount(ctx context.Context) (int64, error) {
@@ -291,6 +354,40 @@ func (q *Queries) GetTicketsForUser(ctx context.Context, arg GetTicketsForUserPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const resolveTicket = `-- name: ResolveTicket :one
+UPDATE tickets 
+SET status = 'Solved', updated_at = NOW() 
+WHERE id = $1 AND assigned_to = $2 AND status NOT IN ('Solved', 'Closed')
+RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
+`
+
+type ResolveTicketParams struct {
+	ID         uuid.UUID
+	AssignedTo uuid.NullUUID
+}
+
+func (q *Queries) ResolveTicket(ctx context.Context, arg ResolveTicketParams) (Ticket, error) {
+	row := q.db.QueryRowContext(ctx, resolveTicket, arg.ID, arg.AssignedTo)
+	var i Ticket
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Title,
+		&i.Description,
+		&i.Status,
+		&i.UserID,
+		&i.Category,
+		&i.Subcategory,
+		&i.Priority,
+		&i.SlaDeadline,
+		&i.AssignedTo,
+		&i.IsSuspended,
+		&i.SuspendedAt,
+	)
+	return i, err
 }
 
 const resumeTicket = `-- name: ResumeTicket :one
@@ -441,7 +538,7 @@ SET sla_deadline = created_at + make_interval(hours => $1::int),
     updated_at = NOW()
 WHERE priority = $2 
   AND assigned_to IS NULL 
-  AND status NOT IN ('Solved', 'Closed')
+  AND status NOT IN ('Solved', 'Client Approved', 'Closed')
 `
 
 type UpdateUnassignedTicketSLAsParams struct {

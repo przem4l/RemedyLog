@@ -392,3 +392,65 @@ func (cfg *apiConfig) handlerTicketsSuggestCategory(w http.ResponseWriter, r *ht
 
 	respondWithJSON(w, http.StatusOK, mlResponse)
 }
+
+func (cfg *apiConfig) handlerTicketsResolve(w http.ResponseWriter, r *http.Request, user database.User) {
+	ticketID, ok := parseUUIDParam(w, r, "id", "Invalid ticket ID")
+	if !ok {
+		return
+	}
+
+	ticket, err := cfg.DB.ResolveTicket(r.Context(), database.ResolveTicketParams{
+		ID:         ticketID,
+		AssignedTo: uuid.NullUUID{UUID: user.ID, Valid: true},
+	})
+	if err != nil {
+		respondWithError(w, http.StatusForbidden, "Cannot resolve this ticket. It might be closed or you are not the assignee", err)
+		return
+	}
+
+	activeTicketsGauge.Dec()
+	respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
+}
+
+func (cfg *apiConfig) handlerTicketsClientApprove(w http.ResponseWriter, r *http.Request, user database.User) {
+	ticketID, ok := parseUUIDParam(w, r, "id", "Invalid ticket ID")
+	if !ok {
+		return
+	}
+
+	ticket, err := cfg.DB.ClientApproveTicket(r.Context(), database.ClientApproveTicketParams{
+		ID:     ticketID,
+		UserID: user.ID,
+	})
+	if err != nil {
+		respondWithError(w, http.StatusForbidden, "Cannot approve this ticket. You might not be the owner or it is not solved.", err)
+		return
+	}
+
+	respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
+}
+
+func (cfg *apiConfig) handlerTicketsClose(w http.ResponseWriter, r *http.Request, user database.User) {
+	ticketID, ok := parseUUIDParam(w, r, "id", "Invalid ticket ID")
+	if !ok {
+		return
+	}
+
+	ticketBefore, err := cfg.DB.GetTicketById(r.Context(), ticketID)
+	if err != nil {
+		respondWithError(w, http.StatusNotFound, "Ticket not found", err)
+		return
+	}
+
+	ticket, err := cfg.DB.CloseTicket(r.Context(), ticketID)
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Cannot close this ticket.", err)
+		return
+	}
+
+	if ticketBefore.Status != "Solved" && ticketBefore.Status != "Client Approved" && ticketBefore.Status != "Closed" {
+		activeTicketsGauge.Dec()
+	}
+
+	respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
+}

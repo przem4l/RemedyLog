@@ -166,6 +166,9 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 	mux.HandleFunc("GET /api/tickets/{id}/attachments", cfg.middlewareAuth(cfg.handlerAttachmentsGet))
 	mux.HandleFunc("POST /api/tickets/{id}/handover", cfg.middlewareAuth(cfg.handlerHandoversCreate))
 	mux.HandleFunc("PUT /api/tickets/{id}/resume", cfg.middlewareRequireRole("junior", cfg.handlerTicketsResume))
+	mux.HandleFunc("PUT /api/tickets/{id}/resolve", cfg.middlewareAuth(cfg.handlerTicketsResolve))
+	mux.HandleFunc("PUT /api/tickets/{id}/client_approve", cfg.middlewareAuth(cfg.handlerTicketsClientApprove))
+	mux.HandleFunc("PUT /api/tickets/{id}/close", cfg.middlewareRequireRole("senior", cfg.handlerTicketsClose))
 
 	mux.HandleFunc("PUT /api/settings/{key}", cfg.middlewareRequireRole("senior", cfg.handlerUpdateGlobalSetting))
 
