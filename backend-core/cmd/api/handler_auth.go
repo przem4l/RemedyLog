@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"net/http"
 	"time"
 
@@ -16,10 +15,8 @@ func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 	}
 
-	decoder := json.NewDecoder(r.Body)
 	params := parameters{}
-	if err := decoder.Decode(&params); err != nil {
-		respondWithError(w, http.StatusBadRequest, "Invalid JSON payload", err)
+	if err := decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
 
@@ -80,10 +77,8 @@ func (cfg *apiConfig) handlerChangeInitialPassword(w http.ResponseWriter, r *htt
 		NewPassword string `json:"new_password"`
 	}
 
-	decoder := json.NewDecoder(r.Body)
 	params := parameters{}
-	if err := decoder.Decode(&params); err != nil {
-		respondWithError(w, http.StatusBadRequest, "Invalid JSON payload", err)
+	if err := decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
 

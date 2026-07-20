@@ -2,7 +2,6 @@ package main
 
 import (
 	"database/sql"
-	"encoding/json"
 	"net/http"
 	"strconv"
 	"time"
@@ -20,9 +19,8 @@ type parametersCreateTicket struct {
 }
 
 func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Request, user database.User) {
-	decoder := json.NewDecoder(r.Body)
 	params := parametersCreateTicket{}
-	err := decoder.Decode(&params)
+	err := decodeJSONBody(w, r, &params)
 	if err != nil {
 		respondWithError(w, http.StatusBadRequest, "Invalid JSON payload", err)
 		return
@@ -296,10 +294,8 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	decoder := json.NewDecoder(r.Body)
 	params := parametersForceAssign{}
-	if err := decoder.Decode(&params); err != nil {
-		respondWithError(w, http.StatusBadRequest, "Invalid JSON payload", err)
+	if err := decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
 
@@ -378,10 +374,8 @@ func (cfg *apiConfig) handlerTicketsSuggestCategory(w http.ResponseWriter, r *ht
 		Description string `json:"description"`
 	}
 
-	decoder := json.NewDecoder(r.Body)
 	params := parameters{}
-	if err := decoder.Decode(&params); err != nil {
-		respondWithError(w, http.StatusBadRequest, "Invalid JSON payload", err)
+	if err := decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
 

@@ -2,7 +2,6 @@ package main
 
 import (
 	"database/sql"
-	"encoding/json"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -20,10 +19,8 @@ func (cfg *apiConfig) handlerHandoversCreate(w http.ResponseWriter, r *http.Requ
 		Reason string    `json:"reason"`
 	}
 
-	decoder := json.NewDecoder(r.Body)
 	params := parameters{}
-	if err := decoder.Decode(&params); err != nil {
-		respondWithError(w, http.StatusBadRequest, "Invalid JSON", err)
+	if err := decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
 
@@ -86,10 +83,8 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 	type parameters struct {
 		Status string `json:"status"`
 	}
-	decoder := json.NewDecoder(r.Body)
 	params := parameters{}
-	if err := decoder.Decode(&params); err != nil {
-		respondWithError(w, http.StatusBadRequest, "Invalid JSON", err)
+	if err := decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
 
@@ -173,10 +168,8 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 		return
 	}
 
-	decoder := json.NewDecoder(r.Body)
 	params := parametersAdminResolve{}
-	if err := decoder.Decode(&params); err != nil {
-		respondWithError(w, http.StatusBadRequest, "Invalid JSON payload", err)
+	if err := decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
 

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"net/http"
 
 	"github.com/przem4l/remedylog/internal/database"
@@ -18,10 +17,8 @@ func (cfg *apiConfig) handlerUpdateGlobalSetting(w http.ResponseWriter, r *http.
 		return
 	}
 
-	decoder := json.NewDecoder(r.Body)
 	params := parametersUpdateSetting{}
-	if err := decoder.Decode(&params); err != nil {
-		respondWithError(w, http.StatusBadRequest, "Invalid JSON payload", err)
+	if err := decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
 

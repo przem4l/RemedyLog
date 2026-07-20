@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 
@@ -45,4 +46,24 @@ func parseUUIDParam(w http.ResponseWriter, r *http.Request, paramName string, er
 	}
 
 	return id, true
+}
+
+func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst interface{}) error {
+	maxBytes := 1_048_576
+	r.Body = http.MaxBytesReader(w, r.Body, int64(maxBytes))
+
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+
+	if err := decoder.Decode(dst); err != nil {
+		var maxBytesError *http.MaxBytesError
+		if errors.As(err, &maxBytesError) {
+			respondWithError(w, http.StatusRequestEntityTooLarge, "Payload is too large. Max size is 1MB", err)
+			return err
+		}
+		respondWithError(w, http.StatusBadRequest, "Invalid JSON payload", err)
+		return err
+	}
+
+	return nil
 }
