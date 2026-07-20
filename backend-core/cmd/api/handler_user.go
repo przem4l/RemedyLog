@@ -32,6 +32,28 @@ func (cfg *apiConfig) handlerUsersCreate(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
+	if len(params.Password) < 8 {
+		respondWithError(w, http.StatusBadRequest, "Password must be at least 8 characters long", nil)
+		return
+	}
+
+	var hasUpper, hasNumber, hasSpecial bool
+	for _, char := range params.Password {
+		switch {
+		case char >= 'A' && char <= 'Z':
+			hasUpper = true
+		case char >= '0' && char <= '9':
+			hasNumber = true
+		case char >= '!' && char <= '/' || char >= ':' && char <= '@' || char >= '[' && char <= '`' || char >= '{' && char <= '~':
+			hasSpecial = true
+		}
+	}
+
+	if !hasUpper || !hasNumber || !hasSpecial {
+		respondWithError(w, http.StatusBadRequest, "Password must contain at least one uppercase letter, one number, and one special character", nil)
+		return
+	}
+
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(params.Password), bcrypt.DefaultCost)
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Couldn't hash password", err)

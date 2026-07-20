@@ -25,7 +25,7 @@ func TestHandlerUsersCreate(t *testing.T) {
 			name: "Success",
 			reqBody: map[string]string{
 				"email":    "test@example.com",
-				"password": "password",
+				"password": "StrongPassword1!",
 				"role":     "client",
 			},
 			setupMocks: func(db *database.MockQuerier) {
@@ -51,7 +51,7 @@ func TestHandlerUsersCreate(t *testing.T) {
 			name: "DB Error",
 			reqBody: map[string]string{
 				"email":    "test@example.com",
-				"password": "password",
+				"password": "StrongPassword1!",
 				"role":     "client",
 			},
 			setupMocks: func(db *database.MockQuerier) {

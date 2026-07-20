@@ -119,7 +119,7 @@ func TestE2EFlow(t *testing.T) {
 
 	userReqBody := map[string]string{
 		"email":    "e2e@test.com",
-		"password": "secretpassword123",
+		"password": "Secretpassword123!",
 		"role":     "client",
 	}
 	userJSON, _ := json.Marshal(userReqBody)
@@ -147,8 +147,8 @@ func TestE2EFlow(t *testing.T) {
 
 	loginBody := map[string]string{
 		"email":        "e2e@test.com",
-		"old_password": "secretpassword123",
-		"new_password": "newsecretpassword123",
+		"old_password": "Secretpassword123!",
+		"new_password": "Newsecretpassword123!",
 	}
 	loginJSON, _ := json.Marshal(loginBody)
 	reqLogin, _ := http.NewRequest("POST", srv.URL+"/api/users/change-password", bytes.NewBuffer(loginJSON))
