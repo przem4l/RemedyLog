@@ -3,6 +3,9 @@ package auth
 import (
 	"net/http"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
 )
 
 func TestGetBearerToken(t *testing.T) {
@@ -51,5 +54,60 @@ func TestGetBearerToken(t *testing.T) {
 				t.Errorf("Expected token %q, got %q", tc.wantToken, token)
 			}
 		})
+	}
+}
+
+func TestJWT(t *testing.T) {
+	secret := "secret-key"
+	userID := uuid.New()
+	duration := time.Hour
+
+	tokenString, err := MakeJWT(userID, secret, duration)
+	if err != nil {
+		t.Fatalf("MakeJWT failed: %v", err)
+	}
+	if tokenString == "" {
+		t.Fatalf("MakeJWT returned empty string")
+	}
+
+	parsedID, err := ValidateJWT(tokenString, secret)
+	if err != nil {
+		t.Errorf("ValidateJWT failed for valid token: %v", err)
+	}
+	if parsedID != userID {
+		t.Errorf("ValidateJWT returned wrong user ID. Expected %v, got %v", userID, parsedID)
+	}
+
+	_, err = ValidateJWT(tokenString, "wrong-secret")
+	if err == nil {
+		t.Errorf("ValidateJWT should fail with wrong secret")
+	}
+
+	expiredToken, _ := MakeJWT(userID, secret, -time.Hour)
+	_, err = ValidateJWT(expiredToken, secret)
+	if err == nil {
+		t.Errorf("ValidateJWT should fail with expired token")
+	}
+}
+
+func TestMakeRefreshToken(t *testing.T) {
+	token1, err := MakeRefreshToken()
+	if err != nil {
+		t.Fatalf("MakeRefreshToken failed: %v", err)
+	}
+	if token1 == "" {
+		t.Fatalf("MakeRefreshToken returned empty string")
+	}
+	if len(token1) != 64 {
+		t.Errorf("Expected token length 64, got %d", len(token1))
+	}
+
+	token2, err := MakeRefreshToken()
+	if err != nil {
+		t.Fatalf("MakeRefreshToken failed: %v", err)
+	}
+
+	if token1 == token2 {
+		t.Errorf("MakeRefreshToken should generate unique tokens")
 	}
 }
