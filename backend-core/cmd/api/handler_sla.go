@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/przem4l/remedylog/internal/database"
 )
@@ -17,7 +18,8 @@ func (cfg *apiConfig) handlerUpdateSLA(w http.ResponseWriter, r *http.Request, u
 		return
 	}
 
-	if priorityLevel != "low" && priorityLevel != "medium" && priorityLevel != "high" && priorityLevel != "critical" {
+	priorityLower := strings.ToLower(priorityLevel)
+	if priorityLower != "low" && priorityLower != "medium" && priorityLower != "high" && priorityLower != "critical" {
 		respondWithError(w, http.StatusBadRequest, "Invalid priority level", nil)
 		return
 	}
