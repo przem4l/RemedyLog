@@ -146,6 +146,9 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 	offset := 0
 
 	if l, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && l > 0 {
+		if l > 100 {
+			l = 100
+		}
 		limit = l
 	}
 	if o, err := strconv.Atoi(r.URL.Query().Get("offset")); err == nil && o >= 0 {
