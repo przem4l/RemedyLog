@@ -17,10 +17,18 @@ func (cfg *apiConfig) handlerUpdateSLA(w http.ResponseWriter, r *http.Request, u
 		return
 	}
 
+	if priorityLevel != "low" && priorityLevel != "medium" && priorityLevel != "high" && priorityLevel != "critical" {
+		respondWithError(w, http.StatusBadRequest, "Invalid priority level", nil)
+		return
+	}
+
 	params := parametersUpdateSLA{}
-	err := decodeJSONBody(w, r, &params)
-	if err != nil {
-		respondWithError(w, http.StatusBadRequest, "Invalid JSON payload", err)
+	if err := decodeJSONBody(w, r, &params); err != nil {
+		return
+	}
+
+	if params.DeadlineHours < 1 {
+		respondWithError(w, http.StatusBadRequest, "Deadline hours must be at least 1", nil)
 		return
 	}
 

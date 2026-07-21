@@ -1,8 +1,7 @@
 from fastapi import FastAPI
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from .model import classifier
 from typing import Optional
-from pydantic import BaseModel, Field
 
 app = FastAPI(
     title="RemedyLog ML Service",
@@ -21,7 +20,11 @@ class TicketResponse(BaseModel):
     subcategory: Optional[str] = None
 
 
-@app.get("/api/healthz")
+class HealthResponse(BaseModel):
+    status: str
+
+
+@app.get("/api/healthz", response_model=HealthResponse)
 def healthz():
     return {"status": "ok"}
 

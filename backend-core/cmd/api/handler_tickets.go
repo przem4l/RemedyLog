@@ -20,9 +20,7 @@ type parametersCreateTicket struct {
 
 func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Request, user database.User) {
 	params := parametersCreateTicket{}
-	err := decodeJSONBody(w, r, &params)
-	if err != nil {
-		respondWithError(w, http.StatusBadRequest, "Invalid JSON payload", err)
+	if err := decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
 
