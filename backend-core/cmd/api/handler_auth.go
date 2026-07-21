@@ -42,7 +42,7 @@ func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 
 	accessToken, refreshToken, err := cfg.issueTokens(r.Context(), user.ID)
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, err.Error(), err)
+		respondWithError(w, http.StatusInternalServerError, "Couldn't create session", err)
 		return
 	}
 
@@ -103,7 +103,7 @@ func (cfg *apiConfig) handlerChangeInitialPassword(w http.ResponseWriter, r *htt
 
 	accessToken, refreshToken, err := cfg.issueTokens(r.Context(), updatedUser.ID)
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, err.Error(), err)
+		respondWithError(w, http.StatusInternalServerError, "Couldn't create session", err)
 		return
 	}
 
