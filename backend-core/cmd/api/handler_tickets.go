@@ -408,6 +408,15 @@ func (cfg *apiConfig) handlerTicketsResolve(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+		TicketID: ticket.ID,
+		UserID:   user.ID,
+		Action:   "TICKET_RESOLVED",
+	})
+	if errAudit != nil {
+		cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
+	}
+
 	activeTicketsGauge.Dec()
 	respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
 }
@@ -425,6 +434,15 @@ func (cfg *apiConfig) handlerTicketsClientApprove(w http.ResponseWriter, r *http
 	if err != nil {
 		respondWithError(w, http.StatusForbidden, "Cannot approve this ticket. You might not be the owner or it is not solved.", err)
 		return
+	}
+
+	_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+		TicketID: ticket.ID,
+		UserID:   user.ID,
+		Action:   "TICKET_CLIENT_APPROVED",
+	})
+	if errAudit != nil {
+		cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
 	}
 
 	respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
@@ -450,6 +468,15 @@ func (cfg *apiConfig) handlerTicketsClose(w http.ResponseWriter, r *http.Request
 
 	if ticketBefore.Status != "Solved" && ticketBefore.Status != "Client Approved" && ticketBefore.Status != "Closed" {
 		activeTicketsGauge.Dec()
+	}
+
+	_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+		TicketID: ticket.ID,
+		UserID:   user.ID,
+		Action:   "TICKET_CLOSED",
+	})
+	if errAudit != nil {
+		cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
 	}
 
 	respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
