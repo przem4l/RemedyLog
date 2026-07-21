@@ -111,3 +111,46 @@ func TestMakeRefreshToken(t *testing.T) {
 		t.Errorf("MakeRefreshToken should generate unique tokens")
 	}
 }
+
+func TestValidatePassword(t *testing.T) {
+	tests := []struct {
+		name        string
+		password    string
+		expectError bool
+	}{
+		{
+			name:        "valid password",
+			password:    "Valid1!Password",
+			expectError: false,
+		},
+		{
+			name:        "too short",
+			password:    "Val1!",
+			expectError: true,
+		},
+		{
+			name:        "no uppercase",
+			password:    "valid1!password",
+			expectError: true,
+		},
+		{
+			name:        "no number",
+			password:    "Valid!Password",
+			expectError: true,
+		},
+		{
+			name:        "no special character",
+			password:    "Valid1Password",
+			expectError: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := ValidatePassword(tt.password)
+			if (err != nil) != tt.expectError {
+				t.Errorf("ValidatePassword() error = %v, expectError %v", err, tt.expectError)
+			}
+		})
+	}
+}

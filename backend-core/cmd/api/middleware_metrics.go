@@ -2,9 +2,12 @@ package main
 
 import (
 	"net/http"
+	"regexp"
 	"strconv"
 	"time"
 )
+
+var uuidRegex = regexp.MustCompile(`[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`)
 
 func middlewareMetrics(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -20,7 +23,9 @@ func middlewareMetrics(next http.Handler) http.Handler {
 		duration := time.Since(start).Seconds()
 		status := strconv.Itoa(wrapper.statusCode)
 
-		httpRequestsTotal.WithLabelValues(r.Method, r.URL.Path, status).Inc()
-		httpRequestDurationSeconds.WithLabelValues(r.Method, r.URL.Path).Observe(duration)
+		normalizedPath := uuidRegex.ReplaceAllString(r.URL.Path, "{id}")
+
+		httpRequestsTotal.WithLabelValues(r.Method, normalizedPath, status).Inc()
+		httpRequestDurationSeconds.WithLabelValues(r.Method, normalizedPath).Observe(duration)
 	})
 }
