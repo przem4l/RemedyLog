@@ -59,13 +59,23 @@ func (cfg *apiConfig) handlerAnalyticsOverview(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	respondWithJSON(w, http.StatusOK, map[string]interface{}{
-		"total_tickets":       stats.TotalTickets,
-		"open_tickets":        stats.OpenTickets,
-		"resolved_tickets":    stats.ResolvedTickets,
-		"in_progress_tickets": stats.InProgressTickets,
-		"sla_breach_rate":     breachPercentage,
-		"workload":            workload,
-		"bottlenecks":         bottlenecks,
+	type analyticsOverviewResponse struct {
+		TotalTickets      int64                                 `json:"total_tickets"`
+		OpenTickets       int64                                 `json:"open_tickets"`
+		ResolvedTickets   int64                                 `json:"resolved_tickets"`
+		InProgressTickets int64                                 `json:"in_progress_tickets"`
+		SLABreachRate     float64                               `json:"sla_breach_rate"`
+		Workload          []database.GetWorkloadDistributionRow `json:"workload"`
+		Bottlenecks       []database.GetCategoryBottlenecksRow  `json:"bottlenecks"`
+	}
+
+	respondWithJSON(w, http.StatusOK, analyticsOverviewResponse{
+		TotalTickets:      stats.TotalTickets,
+		OpenTickets:       stats.OpenTickets,
+		ResolvedTickets:   stats.ResolvedTickets,
+		InProgressTickets: stats.InProgressTickets,
+		SLABreachRate:     breachPercentage,
+		Workload:          workload,
+		Bottlenecks:       bottlenecks,
 	})
 }
