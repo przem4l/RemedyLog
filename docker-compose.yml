@@ -9,6 +9,9 @@ services:
       - "8080:8080"
     env_file:
       - .env
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: "jaeger:4317"
+      OTEL_EXPORTER_OTLP_INSECURE: "true"
     depends_on:
       db:
         condition: service_healthy
@@ -21,6 +24,11 @@ services:
     restart: unless-stopped
     ports:
       - "8000:8000"
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: "jaeger:4317"
+      OTEL_EXPORTER_OTLP_INSECURE: "true"
+    depends_on:
+      - jaeger
 
   db:
     image: postgres:15
@@ -57,6 +65,15 @@ services:
       - "3000:3000"
     depends_on:
       - prometheus
+
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    container_name: remedylog-jaeger
+    restart: unless-stopped
+    ports:
+      - "16686:16686"
+      - "4317:4317"
+      - "4318:4318"
 
 volumes:
   remedylog_db_data:

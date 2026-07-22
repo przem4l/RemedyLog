@@ -16,6 +16,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/przem4l/remedylog/internal/database"
 	"github.com/przem4l/remedylog/internal/mlclient"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 type apiConfig struct {
@@ -37,6 +38,17 @@ func main() {
 	}
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, opts))
 	slog.SetDefault(logger)
+
+	shutdownTracing, err := initTracing(context.Background())
+	if err != nil {
+		logger.Warn("Failed to initialize OpenTelemetry tracing", "error", err)
+	} else {
+		defer func() {
+			if err := shutdownTracing(context.Background()); err != nil {
+				logger.Warn("Failed to shutdown tracing provider", "error", err)
+			}
+		}()
+	}
 
 	if err := godotenv.Load(".env", "../.env"); err != nil {
 		logger.Warn(".env file not found, relying on environment variables")
@@ -196,5 +208,5 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 	fileServer := http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads")))
 	mux.Handle("GET /uploads/", fileServer)
 
-	return middlewareCors(middlewareMetrics(middlewareLogger(cfg.Logger, mux)))
+	return otelhttp.NewHandler(middlewareCors(middlewareMetrics(middlewareLogger(cfg.Logger, mux))), "remedylog-api")
 }
