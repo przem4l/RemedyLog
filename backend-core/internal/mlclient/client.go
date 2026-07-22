@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"net/http"
 	"time"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
 )
 
 //go:generate mockgen -source=client.go -destination=mock_mlclient.go -package=mlclient
@@ -55,6 +58,7 @@ func (c *Client) CategorizeTicket(ctx context.Context, title, description string
 		return CategorizeResponse{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	otel.GetTextMapPropagator().Inject(ctx, propagation.HeaderCarrier(req.Header))
 
 	res, err := c.httpClient.Do(req)
 	if err != nil {
