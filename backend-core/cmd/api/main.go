@@ -137,6 +137,7 @@ func (cfg *apiConfig) handlerReadiness(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte("OK"))
 }
 
+// SetupRouter registers all HTTP routes, middlewares, and returns the top-level http.Handler.
 func (cfg *apiConfig) SetupRouter() http.Handler {
 	mux := http.NewServeMux()
 
