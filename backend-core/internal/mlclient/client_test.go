@@ -1,6 +1,7 @@
 package mlclient
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -25,7 +26,7 @@ func TestCategorizeTicket(t *testing.T) {
 
 	client := NewClient(mockServer.URL)
 
-	response, err := client.CategorizeTicket("Printer is broken", "Help")
+	response, err := client.CategorizeTicket(context.Background(), "Printer is broken", "Help")
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
@@ -46,7 +47,7 @@ func TestCategorizeTicket_ServerError(t *testing.T) {
 
 	client := NewClient(mockServer.URL)
 
-	_, err := client.CategorizeTicket("Test", "Test")
+	_, err := client.CategorizeTicket(context.Background(), "Test", "Test")
 	if err == nil {
 		t.Fatal("Expected an error due to 500 status, got none")
 	}

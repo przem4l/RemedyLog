@@ -1,5 +1,6 @@
 import csv
 import os
+import pickle
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import make_pipeline
@@ -7,10 +8,17 @@ from sklearn.pipeline import make_pipeline
 
 class TicketClassifier:
     def __init__(self):
-        self.model = make_pipeline(
-            TfidfVectorizer(stop_words="english"), MultinomialNB()
-        )
-        self._load_and_train()
+        current_dir = os.path.dirname(__file__)
+        model_path = os.path.join(current_dir, "model.pkl")
+
+        if os.path.exists(model_path):
+            with open(model_path, "rb") as f:
+                self.model = pickle.load(f)
+        else:
+            self.model = make_pipeline(
+                TfidfVectorizer(stop_words="english"), MultinomialNB()
+            )
+            self._load_and_train()
 
     def _load_and_train(self):
         training_texts = []
