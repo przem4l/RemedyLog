@@ -14,6 +14,11 @@ func (cfg *apiConfig) handlerRoleLimitsUpdate(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	if getRoleLevel(roleName) == 0 {
+		respondWithError(w, http.StatusBadRequest, "Invalid role provided", nil)
+		return
+	}
+
 	type parameters struct {
 		Limit int32 `json:"limit"`
 	}
