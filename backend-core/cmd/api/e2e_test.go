@@ -91,7 +91,7 @@ func TestE2EFlow(t *testing.T) {
 	defer ctrl.Finish()
 	mockML := mlclient.NewMockMLClient(ctrl)
 	subcat := "System Crash"
-	mockML.EXPECT().CategorizeTicket(gomock.Any(), gomock.Any()).Return(mlclient.CategorizeResponse{
+	mockML.EXPECT().CategorizeTicket(gomock.Any(), gomock.Any(), gomock.Any()).Return(mlclient.CategorizeResponse{
 		Category:    "Software",
 		Subcategory: &subcat,
 	}, nil).AnyTimes()

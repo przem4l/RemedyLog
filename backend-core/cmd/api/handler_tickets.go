@@ -385,7 +385,7 @@ func (cfg *apiConfig) handlerTicketsSuggestCategory(w http.ResponseWriter, r *ht
 		return
 	}
 
-	mlResponse, err := cfg.MLClient.CategorizeTicket(params.Title, params.Description)
+	mlResponse, err := cfg.MLClient.CategorizeTicket(r.Context(), params.Title, params.Description)
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "ML prediction failed", err)
 		return

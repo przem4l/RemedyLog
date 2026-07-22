@@ -2,6 +2,7 @@ package mlclient
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -11,7 +12,7 @@ import (
 //go:generate mockgen -source=client.go -destination=mock_mlclient.go -package=mlclient
 
 type MLClient interface {
-	CategorizeTicket(title, description string) (CategorizeResponse, error)
+	CategorizeTicket(ctx context.Context, title, description string) (CategorizeResponse, error)
 }
 
 type Client struct {
@@ -40,7 +41,7 @@ type CategorizeResponse struct {
 }
 
 // CategorizeTicket sends the ticket title and description to the ML service to predict category and subcategory.
-func (c *Client) CategorizeTicket(title, description string) (CategorizeResponse, error) {
+func (c *Client) CategorizeTicket(ctx context.Context, title, description string) (CategorizeResponse, error) {
 	reqBody := categorizeRequest{
 		Title:       title,
 		Description: description,
@@ -49,7 +50,7 @@ func (c *Client) CategorizeTicket(title, description string) (CategorizeResponse
 	if err != nil {
 		return CategorizeResponse{}, err
 	}
-	req, err := http.NewRequest("POST", c.baseURL+"/api/ml/categorize", bytes.NewBuffer(jsonBody))
+	req, err := http.NewRequestWithContext(ctx, "POST", c.baseURL+"/api/ml/categorize", bytes.NewBuffer(jsonBody))
 	if err != nil {
 		return CategorizeResponse{}, err
 	}

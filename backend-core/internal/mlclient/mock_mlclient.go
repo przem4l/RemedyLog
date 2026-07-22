@@ -10,6 +10,7 @@
 package mlclient
 
 import (
+	"context"
 	reflect "reflect"
 
 	gomock "go.uber.org/mock/gomock"
@@ -40,16 +41,16 @@ func (m *MockMLClient) EXPECT() *MockMLClientMockRecorder {
 }
 
 // CategorizeTicket mocks base method.
-func (m *MockMLClient) CategorizeTicket(title, description string) (CategorizeResponse, error) {
+func (m *MockMLClient) CategorizeTicket(ctx context.Context, title, description string) (CategorizeResponse, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "CategorizeTicket", title, description)
+	ret := m.ctrl.Call(m, "CategorizeTicket", ctx, title, description)
 	ret0, _ := ret[0].(CategorizeResponse)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // CategorizeTicket indicates an expected call of CategorizeTicket.
-func (mr *MockMLClientMockRecorder) CategorizeTicket(title, description any) *gomock.Call {
+func (mr *MockMLClientMockRecorder) CategorizeTicket(ctx, title, description any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CategorizeTicket", reflect.TypeOf((*MockMLClient)(nil).CategorizeTicket), title, description)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CategorizeTicket", reflect.TypeOf((*MockMLClient)(nil).CategorizeTicket), ctx, title, description)
 }

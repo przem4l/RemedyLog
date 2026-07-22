@@ -60,3 +60,20 @@ def test_categorize_unknown_fallback():
     data = response.json()
     assert data["category"] == "Other"
     assert "subcategory" not in data
+
+
+def test_categorize_empty_payload_validation():
+    response = client.post("/api/ml/categorize", json={})
+    assert response.status_code == 422
+
+
+def test_categorize_missing_description_validation():
+    payload = {"title": "Test Title"}
+    response = client.post("/api/ml/categorize", json=payload)
+    assert response.status_code == 422
+
+
+def test_categorize_empty_title_validation():
+    payload = {"title": "", "description": "Valid description"}
+    response = client.post("/api/ml/categorize", json=payload)
+    assert response.status_code == 422
