@@ -22,6 +22,11 @@ func (cfg *apiConfig) handlerUpdateGlobalSetting(w http.ResponseWriter, r *http.
 		return
 	}
 
+	if params.Value == "" {
+		respondWithError(w, http.StatusBadRequest, "Setting value is required", nil)
+		return
+	}
+
 	setting, err := cfg.DB.UpdateGlobalSetting(r.Context(), database.UpdateGlobalSettingParams{
 		Key:   key,
 		Value: params.Value,

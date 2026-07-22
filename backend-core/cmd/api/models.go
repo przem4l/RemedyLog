@@ -75,7 +75,7 @@ func databaseTicketToTicket(dbTicket database.Ticket) Ticket {
 }
 
 func databaseTicketsToTickets(dbTickets []database.Ticket) []Ticket {
-	tickets := []Ticket{}
+	tickets := make([]Ticket, 0, len(dbTickets))
 	for _, dbTicket := range dbTickets {
 		tickets = append(tickets, databaseTicketToTicket(dbTicket))
 	}

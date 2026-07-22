@@ -19,6 +19,7 @@ type Client struct {
 	baseURL    string
 }
 
+// NewClient initializes a new HTTP client for communicating with the Python ML categorization service.
 func NewClient(baseURL string) *Client {
 	return &Client{
 		httpClient: &http.Client{
@@ -38,6 +39,7 @@ type CategorizeResponse struct {
 	Subcategory *string `json:"subcategory"`
 }
 
+// CategorizeTicket sends the ticket title and description to the ML service to predict category and subcategory.
 func (c *Client) CategorizeTicket(title, description string) (CategorizeResponse, error) {
 	reqBody := categorizeRequest{
 		Title:       title,
