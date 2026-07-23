@@ -15,6 +15,11 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8080/api/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
 
   ml:
     build:
@@ -29,6 +34,11 @@ services:
       OTEL_EXPORTER_OTLP_INSECURE: "true"
     depends_on:
       - jaeger
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/api/healthz')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 3
 
   db:
     image: postgres:15

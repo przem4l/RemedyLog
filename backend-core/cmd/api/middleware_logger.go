@@ -8,7 +8,17 @@ import (
 
 type responseWriterWrapper struct {
 	http.ResponseWriter
-	statusCode int
+	statusCode   int
+	bytesWritten int
+}
+
+func (w *responseWriterWrapper) Write(p []byte) (int, error) {
+	if w.statusCode == 0 {
+		w.statusCode = http.StatusOK
+	}
+	n, err := w.ResponseWriter.Write(p)
+	w.bytesWritten += n
+	return n, err
 }
 
 func (w *responseWriterWrapper) WriteHeader(statusCode int) {

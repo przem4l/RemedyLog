@@ -44,7 +44,9 @@ func main() {
 		logger.Warn("Failed to initialize OpenTelemetry tracing", "error", err)
 	} else {
 		defer func() {
-			if err := shutdownTracing(context.Background()); err != nil {
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := shutdownTracing(shutdownCtx); err != nil {
 				logger.Warn("Failed to shutdown tracing provider", "error", err)
 			}
 		}()
