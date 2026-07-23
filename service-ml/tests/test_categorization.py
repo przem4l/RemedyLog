@@ -52,7 +52,8 @@ def test_categorize_software_word():
 def test_categorize_unknown_fallback():
     payload = {
         "title": "Requesting financial audit report for Q3",
-        "description": "Please provide the latest financial statements and budget forecasts for the next quarter.",
+        "description": "Please provide the latest financial statements "
+        "and budget forecasts for the next quarter.",
     }
     response = client.post("/api/ml/categorize", json=payload)
 
