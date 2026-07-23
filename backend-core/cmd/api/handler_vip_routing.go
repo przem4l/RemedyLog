@@ -14,7 +14,7 @@ func (cfg *apiConfig) handlerVIPRoutingCreate(w http.ResponseWriter, r *http.Req
 	}
 
 	params := parameters{}
-	if err := decodeJSONBody(w, r, &params); err != nil {
+	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
 
@@ -23,32 +23,32 @@ func (cfg *apiConfig) handlerVIPRoutingCreate(w http.ResponseWriter, r *http.Req
 		TechnicianID: params.TechnicianID,
 	})
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Couldn't create VIP routing rule", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't create VIP routing rule", err)
 		return
 	}
 
-	respondWithJSON(w, http.StatusCreated, vipRouting)
+	cfg.respondWithJSON(w, http.StatusCreated, vipRouting)
 }
 
 func (cfg *apiConfig) handlerVIPRoutingGetAll(w http.ResponseWriter, r *http.Request, user database.User) {
 	routings, err := cfg.DB.GetAllVIPRoutings(r.Context())
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Couldn't fetch VIP routings", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't fetch VIP routings", err)
 		return
 	}
 
-	respondWithJSON(w, http.StatusOK, routings)
+	cfg.respondWithJSON(w, http.StatusOK, routings)
 }
 
 func (cfg *apiConfig) handlerVIPRoutingDelete(w http.ResponseWriter, r *http.Request, user database.User) {
-	id, ok := parseUUIDParam(w, r, "id", "Invalid VIP routing ID")
+	id, ok := cfg.parseUUIDParam(w, r, "id", "Invalid VIP routing ID")
 	if !ok {
 		return
 	}
 
 	err := cfg.DB.DeleteVIPRouting(r.Context(), id)
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Couldn't delete VIP routing", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't delete VIP routing", err)
 		return
 	}
 

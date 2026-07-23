@@ -10,12 +10,12 @@ func (cfg *apiConfig) handlerRoleLimitsUpdate(w http.ResponseWriter, r *http.Req
 
 	roleName := r.PathValue("role")
 	if roleName == "" {
-		respondWithError(w, http.StatusBadRequest, "Role is required", nil)
+		cfg.respondWithError(w, http.StatusBadRequest, "Role is required", nil)
 		return
 	}
 
 	if getRoleLevel(roleName) == 0 {
-		respondWithError(w, http.StatusBadRequest, "Invalid role provided", nil)
+		cfg.respondWithError(w, http.StatusBadRequest, "Invalid role provided", nil)
 		return
 	}
 
@@ -24,12 +24,12 @@ func (cfg *apiConfig) handlerRoleLimitsUpdate(w http.ResponseWriter, r *http.Req
 	}
 
 	params := parameters{}
-	if err := decodeJSONBody(w, r, &params); err != nil {
+	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
 
 	if params.Limit < 1 {
-		respondWithError(w, http.StatusBadRequest, "Limit must be at least 1", nil)
+		cfg.respondWithError(w, http.StatusBadRequest, "Limit must be at least 1", nil)
 		return
 	}
 
@@ -38,19 +38,19 @@ func (cfg *apiConfig) handlerRoleLimitsUpdate(w http.ResponseWriter, r *http.Req
 		MaxConcurrentTickets: params.Limit,
 	})
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Couldn't update role limit", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't update role limit", err)
 		return
 	}
 
-	respondWithJSON(w, http.StatusOK, setting)
+	cfg.respondWithJSON(w, http.StatusOK, setting)
 }
 
 func (cfg *apiConfig) handlerRoleLimitsGet(w http.ResponseWriter, r *http.Request, user database.User) {
 	limits, err := cfg.DB.GetAllRoleLimits(r.Context())
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Couldn't fetch role limits", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't fetch role limits", err)
 		return
 	}
 
-	respondWithJSON(w, http.StatusOK, limits)
+	cfg.respondWithJSON(w, http.StatusOK, limits)
 }

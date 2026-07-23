@@ -13,19 +13,19 @@ import (
 )
 
 func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Request, user database.User) {
-	ticketID, ok := parseUUIDParam(w, r, "id", "Invalid ticket ID")
+	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
 		return
 	}
 
 	ticket, err := cfg.DB.GetTicketById(r.Context(), ticketID)
 	if err != nil {
-		respondWithError(w, http.StatusNotFound, "Couldn't find ticket", err)
+		cfg.respondWithError(w, http.StatusNotFound, "Couldn't find ticket", err)
 		return
 	}
 
 	if !hasTicketAccess(user, ticket) {
-		respondWithError(w, http.StatusForbidden, "You don't have access to this ticket", nil)
+		cfg.respondWithError(w, http.StatusForbidden, "You don't have access to this ticket", nil)
 		return
 	}
 
@@ -42,44 +42,44 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 
 	err = r.ParseMultipartForm(10 << 20)
 	if err != nil {
-		respondWithError(w, http.StatusBadRequest, fmt.Sprintf("File too large or malformed. Max size is %d bytes", maxBytes), err)
+		cfg.respondWithError(w, http.StatusBadRequest, fmt.Sprintf("File too large or malformed. Max size is %d bytes", maxBytes), err)
 		return
 	}
 
 	file, header, err := r.FormFile("attachment")
 	if err != nil {
-		respondWithError(w, http.StatusBadRequest, "Couldn't read attachment field", err)
+		cfg.respondWithError(w, http.StatusBadRequest, "Couldn't read attachment field", err)
 		return
 	}
 	defer file.Close()
 
 	if header.Size > maxBytes {
-		respondWithError(w, http.StatusBadRequest, fmt.Sprintf("File too large. Max size is %d bytes", maxBytes), nil)
+		cfg.respondWithError(w, http.StatusBadRequest, fmt.Sprintf("File too large. Max size is %d bytes", maxBytes), nil)
 		return
 	}
 
 	buff := make([]byte, 512)
 	_, err = file.Read(buff)
 	if err != nil && err != io.EOF {
-		respondWithError(w, http.StatusInternalServerError, "Error reading file", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Error reading file", err)
 		return
 	}
 
 	fileType := http.DetectContentType(buff)
 	if fileType != "image/jpeg" && fileType != "image/png" && fileType != "image/webp" {
-		respondWithError(w, http.StatusUnsupportedMediaType, "Only JPEG, PNG and WEBP images are allowed", nil)
+		cfg.respondWithError(w, http.StatusUnsupportedMediaType, "Only JPEG, PNG and WEBP images are allowed", nil)
 		return
 	}
 
 	_, err = file.Seek(0, io.SeekStart)
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Error seeking file", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Error seeking file", err)
 		return
 	}
 
 	err = os.MkdirAll("./uploads", 0750)
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Error creating upload directory", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Error creating upload directory", err)
 		return
 	}
 
@@ -92,7 +92,7 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 	case "image/webp":
 		ext = ".webp"
 	default:
-		respondWithError(w, http.StatusUnsupportedMediaType, "Unsupported file type", nil)
+		cfg.respondWithError(w, http.StatusUnsupportedMediaType, "Unsupported file type", nil)
 		return
 	}
 	newFileName := uuid.New().String() + ext
@@ -100,13 +100,13 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 	filePath := filepath.Clean(filepath.Join(".", "uploads", newFileName))
 	dst, err := os.Create(filePath)
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Error creating local file", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Error creating local file", err)
 		return
 	}
 	defer dst.Close()
 
 	if _, err := io.Copy(dst, file); err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Error saving file", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Error saving file", err)
 		return
 	}
 
@@ -120,7 +120,7 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 		SizeBytes: header.Size,
 	})
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Couldn't save attachment to database", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't save attachment to database", err)
 		return
 	}
 
@@ -133,31 +133,31 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 		cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
 	}
 
-	respondWithJSON(w, http.StatusCreated, attachment)
+	cfg.respondWithJSON(w, http.StatusCreated, attachment)
 }
 
 func (cfg *apiConfig) handlerAttachmentsGet(w http.ResponseWriter, r *http.Request, user database.User) {
-	ticketID, ok := parseUUIDParam(w, r, "id", "Invalid ticket ID")
+	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
 		return
 	}
 
 	ticket, err := cfg.DB.GetTicketById(r.Context(), ticketID)
 	if err != nil {
-		respondWithError(w, http.StatusNotFound, "Couldn't find ticket", err)
+		cfg.respondWithError(w, http.StatusNotFound, "Couldn't find ticket", err)
 		return
 	}
 
 	if !hasTicketAccess(user, ticket) {
-		respondWithError(w, http.StatusForbidden, "You don't have access to this ticket", nil)
+		cfg.respondWithError(w, http.StatusForbidden, "You don't have access to this ticket", nil)
 		return
 	}
 
 	attachments, err := cfg.DB.GetAttachmentsForTicket(r.Context(), ticketID)
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Couldn't fetch attachments", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't fetch attachments", err)
 		return
 	}
 
-	respondWithJSON(w, http.StatusOK, attachments)
+	cfg.respondWithJSON(w, http.StatusOK, attachments)
 }

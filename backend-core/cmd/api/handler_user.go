@@ -17,33 +17,33 @@ func (cfg *apiConfig) handlerUsersCreate(w http.ResponseWriter, r *http.Request,
 	}
 
 	params := parameters{}
-	if err := decodeJSONBody(w, r, &params); err != nil {
+	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
 
 	if params.Role == "" {
-		respondWithError(w, http.StatusBadRequest, "Role is required", nil)
+		cfg.respondWithError(w, http.StatusBadRequest, "Role is required", nil)
 		return
 	}
 
 	if getRoleLevel(params.Role) == 0 {
-		respondWithError(w, http.StatusBadRequest, "Invalid role provided", nil)
+		cfg.respondWithError(w, http.StatusBadRequest, "Invalid role provided", nil)
 		return
 	}
 
 	if !strings.Contains(params.Email, "@") || !strings.Contains(params.Email, ".") {
-		respondWithError(w, http.StatusBadRequest, "Invalid email format", nil)
+		cfg.respondWithError(w, http.StatusBadRequest, "Invalid email format", nil)
 		return
 	}
 
 	if err := auth.ValidatePassword(params.Password); err != nil {
-		respondWithError(w, http.StatusBadRequest, err.Error(), nil)
+		cfg.respondWithError(w, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
 
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(params.Password), bcrypt.DefaultCost)
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Couldn't hash password", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't hash password", err)
 		return
 	}
 
@@ -53,13 +53,13 @@ func (cfg *apiConfig) handlerUsersCreate(w http.ResponseWriter, r *http.Request,
 		Role:           params.Role,
 	})
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Couldn't create user", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't create user", err)
 		return
 	}
 
-	respondWithJSON(w, http.StatusCreated, databaseUserToUser(newUser))
+	cfg.respondWithJSON(w, http.StatusCreated, databaseUserToUser(newUser))
 }
 
 func (cfg *apiConfig) handlerUsersGet(w http.ResponseWriter, r *http.Request, user database.User) {
-	respondWithJSON(w, http.StatusOK, databaseUserToUser(user))
+	cfg.respondWithJSON(w, http.StatusOK, databaseUserToUser(user))
 }

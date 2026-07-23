@@ -9,7 +9,7 @@ import (
 )
 
 func (cfg *apiConfig) handlerHandoversCreate(w http.ResponseWriter, r *http.Request, user database.User) {
-	ticketID, ok := parseUUIDParam(w, r, "id", "Invalid ticket ID")
+	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
 		return
 	}
@@ -20,28 +20,28 @@ func (cfg *apiConfig) handlerHandoversCreate(w http.ResponseWriter, r *http.Requ
 	}
 
 	params := parameters{}
-	if err := decodeJSONBody(w, r, &params); err != nil {
+	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
 
 	ticket, err := cfg.DB.GetTicketById(r.Context(), ticketID)
 	if err != nil {
-		respondWithError(w, http.StatusNotFound, "Ticket not found", err)
+		cfg.respondWithError(w, http.StatusNotFound, "Ticket not found", err)
 		return
 	}
 	if !ticket.AssignedTo.Valid || ticket.AssignedTo.UUID != user.ID {
-		respondWithError(w, http.StatusForbidden, "You do not own this ticket", nil)
+		cfg.respondWithError(w, http.StatusForbidden, "You do not own this ticket", nil)
 		return
 	}
 
 	targetUser, err := cfg.DB.GetUserById(r.Context(), params.ToUser)
 	if err != nil {
-		respondWithError(w, http.StatusNotFound, "Target user not found", err)
+		cfg.respondWithError(w, http.StatusNotFound, "Target user not found", err)
 		return
 	}
 
 	if err := cfg.checkUserLimit(r.Context(), targetUser); err != nil {
-		respondWithError(w, http.StatusBadRequest, err.Error(), nil)
+		cfg.respondWithError(w, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
 
@@ -58,24 +58,24 @@ func (cfg *apiConfig) handlerHandoversCreate(w http.ResponseWriter, r *http.Requ
 		Reason:   dbReason,
 	})
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Couldn't create handover request", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't create handover request", err)
 		return
 	}
 
-	respondWithJSON(w, http.StatusCreated, handover)
+	cfg.respondWithJSON(w, http.StatusCreated, handover)
 }
 
 func (cfg *apiConfig) handlerHandoversPending(w http.ResponseWriter, r *http.Request, user database.User) {
 	handovers, err := cfg.DB.GetPendingHandoversForUser(r.Context(), user.ID)
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Couldn't fetch handovers", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't fetch handovers", err)
 		return
 	}
-	respondWithJSON(w, http.StatusOK, handovers)
+	cfg.respondWithJSON(w, http.StatusOK, handovers)
 }
 
 func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Request, user database.User) {
-	handoverID, ok := parseUUIDParam(w, r, "id", "Invalid handover ID")
+	handoverID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid handover ID")
 	if !ok {
 		return
 	}
@@ -84,24 +84,24 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 		Status string `json:"status"`
 	}
 	params := parameters{}
-	if err := decodeJSONBody(w, r, &params); err != nil {
+	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
 
 	handover, err := cfg.DB.GetHandover(r.Context(), handoverID)
 	if err != nil {
-		respondWithError(w, http.StatusNotFound, "Handover not found", err)
+		cfg.respondWithError(w, http.StatusNotFound, "Handover not found", err)
 		return
 	}
 	if handover.ToUser != user.ID || handover.Status != "Pending" {
-		respondWithError(w, http.StatusForbidden, "Cannot respond to this handover", nil)
+		cfg.respondWithError(w, http.StatusForbidden, "Cannot respond to this handover", nil)
 		return
 	}
 
 	switch params.Status {
 	case "Accepted":
 		if err := cfg.checkUserLimit(r.Context(), user); err != nil {
-			respondWithError(w, http.StatusBadRequest, err.Error(), nil)
+			cfg.respondWithError(w, http.StatusBadRequest, err.Error(), nil)
 			return
 		}
 
@@ -110,7 +110,7 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 			ID:         handover.TicketID,
 		})
 		if err != nil {
-			respondWithError(w, http.StatusInternalServerError, "Couldn't assign ticket", err)
+			cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't assign ticket", err)
 			return
 		}
 
@@ -132,7 +132,7 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 			cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
 		}
 	default:
-		respondWithError(w, http.StatusBadRequest, "Status must be Accepted or Rejected", nil)
+		cfg.respondWithError(w, http.StatusBadRequest, "Status must be Accepted or Rejected", nil)
 		return
 	}
 
@@ -141,20 +141,20 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 		Status: params.Status,
 	})
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Couldn't update handover status", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't update handover status", err)
 		return
 	}
 
-	respondWithJSON(w, http.StatusOK, updatedHandover)
+	cfg.respondWithJSON(w, http.StatusOK, updatedHandover)
 }
 
 func (cfg *apiConfig) handlerHandoversGetAllPending(w http.ResponseWriter, r *http.Request, user database.User) {
 	handovers, err := cfg.DB.GetAllPendingHandovers(r.Context())
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Couldn't fetch pending handovers", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't fetch pending handovers", err)
 		return
 	}
-	respondWithJSON(w, http.StatusOK, handovers)
+	cfg.respondWithJSON(w, http.StatusOK, handovers)
 }
 
 type parametersAdminResolve struct {
@@ -163,23 +163,23 @@ type parametersAdminResolve struct {
 }
 
 func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *http.Request, user database.User) {
-	handoverID, ok := parseUUIDParam(w, r, "id", "Invalid handover ID")
+	handoverID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid handover ID")
 	if !ok {
 		return
 	}
 
 	params := parametersAdminResolve{}
-	if err := decodeJSONBody(w, r, &params); err != nil {
+	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
 
 	handover, err := cfg.DB.GetHandover(r.Context(), handoverID)
 	if err != nil {
-		respondWithError(w, http.StatusNotFound, "Handover not found", err)
+		cfg.respondWithError(w, http.StatusNotFound, "Handover not found", err)
 		return
 	}
 	if handover.Status != "Pending" {
-		respondWithError(w, http.StatusBadRequest, "Handover is not pending", nil)
+		cfg.respondWithError(w, http.StatusBadRequest, "Handover is not pending", nil)
 		return
 	}
 
@@ -190,7 +190,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 			ID:     handoverID,
 		})
 		if err != nil {
-			respondWithError(w, http.StatusInternalServerError, "Couldn't cancel handover", err)
+			cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't cancel handover", err)
 			return
 		}
 
@@ -202,7 +202,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 		if errAudit != nil {
 			cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
 		}
-		respondWithJSON(w, http.StatusOK, updatedHandover)
+		cfg.respondWithJSON(w, http.StatusOK, updatedHandover)
 
 	case "accept":
 		updatedHandover, err := cfg.DB.UpdateHandoverStatusAdmin(r.Context(), database.UpdateHandoverStatusAdminParams{
@@ -210,7 +210,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 			ID:     handoverID,
 		})
 		if err != nil {
-			respondWithError(w, http.StatusInternalServerError, "Couldn't update handover status", err)
+			cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't update handover status", err)
 			return
 		}
 		_, err = cfg.DB.AssignTicket(r.Context(), database.AssignTicketParams{
@@ -218,7 +218,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 			ID:         handover.TicketID,
 		})
 		if err != nil {
-			respondWithError(w, http.StatusInternalServerError, "Handover accepted but couldn't assign ticket", err)
+			cfg.respondWithError(w, http.StatusInternalServerError, "Handover accepted but couldn't assign ticket", err)
 			return
 		}
 
@@ -230,11 +230,11 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 		if errAudit != nil {
 			cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
 		}
-		respondWithJSON(w, http.StatusOK, updatedHandover)
+		cfg.respondWithJSON(w, http.StatusOK, updatedHandover)
 
 	case "reassign":
 		if params.TargetUserID == nil {
-			respondWithError(w, http.StatusBadRequest, "Target user ID is required for reassign", nil)
+			cfg.respondWithError(w, http.StatusBadRequest, "Target user ID is required for reassign", nil)
 			return
 		}
 
@@ -243,7 +243,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 			ID:     handoverID,
 		})
 		if err != nil {
-			respondWithError(w, http.StatusInternalServerError, "Couldn't update handover status", err)
+			cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't update handover status", err)
 			return
 		}
 
@@ -252,7 +252,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 			ID:         handover.TicketID,
 		})
 		if err != nil {
-			respondWithError(w, http.StatusInternalServerError, "Handover cancelled but couldn't force assign ticket", err)
+			cfg.respondWithError(w, http.StatusInternalServerError, "Handover cancelled but couldn't force assign ticket", err)
 			return
 		}
 
@@ -264,9 +264,9 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 		if errAudit != nil {
 			cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
 		}
-		respondWithJSON(w, http.StatusOK, updatedHandover)
+		cfg.respondWithJSON(w, http.StatusOK, updatedHandover)
 
 	default:
-		respondWithError(w, http.StatusBadRequest, "Invalid action. Must be 'accept', 'cancel', or 'reassign'", nil)
+		cfg.respondWithError(w, http.StatusBadRequest, "Invalid action. Must be 'accept', 'cancel', or 'reassign'", nil)
 	}
 }
