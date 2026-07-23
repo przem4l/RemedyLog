@@ -1,6 +1,7 @@
 .git
+.github
+tests
+*test.go
+.venv
+__pycache__
 .env
-*.md
-sql/
-*_test.go
-cmd/api/api
