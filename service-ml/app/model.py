@@ -35,7 +35,7 @@ class TicketClassifier:
 
         self.model.fit(training_texts, training_labels)
 
-    def predict(self, text: str) -> dict:
+    def predict(self, text: str) -> dict[str, str]:
         probs = self.model.predict_proba([text])[0]
         classes = self.model.classes_
         category_probs = {}
