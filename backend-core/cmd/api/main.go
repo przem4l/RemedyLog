@@ -36,7 +36,7 @@ func main() {
 			return a
 		},
 	}
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, opts))
+	logger := slog.New(slog.NewJSONHandler(os.Stderr, opts))
 	slog.SetDefault(logger)
 
 	shutdownTracing, err := initTracing(context.Background())
@@ -142,7 +142,7 @@ func main() {
 
 func (cfg *apiConfig) handlerReadiness(w http.ResponseWriter, r *http.Request) {
 	if err := cfg.sqlDB.PingContext(r.Context()); err != nil {
-		respondWithError(w, http.StatusServiceUnavailable, "database unreachable", err)
+		cfg.respondWithError(w, http.StatusServiceUnavailable, "database unreachable", err)
 		return
 	}
 

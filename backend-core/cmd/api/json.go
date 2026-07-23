@@ -9,26 +9,36 @@ import (
 	"github.com/google/uuid"
 )
 
-func respondWithError(w http.ResponseWriter, code int, msg string, err error) {
+func (cfg *apiConfig) respondWithError(w http.ResponseWriter, code int, msg string, err error) {
+	logger := cfg.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+
 	if err != nil {
-		slog.Error("Error processing request", "error", err)
+		logger.Error("Error processing request", "error", err)
 	}
 	if code > 499 {
-		slog.Error("Responding with 5XX error", "msg", msg)
+		logger.Error("Responding with 5XX error", "msg", msg)
 	}
 	type errorResponse struct {
 		Error string `json:"error"`
 	}
-	respondWithJSON(w, code, errorResponse{
+	cfg.respondWithJSON(w, code, errorResponse{
 		Error: msg,
 	})
 }
 
-func respondWithJSON(w http.ResponseWriter, code int, payload any) {
+func (cfg *apiConfig) respondWithJSON(w http.ResponseWriter, code int, payload any) {
+	logger := cfg.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	dat, err := json.Marshal(payload)
 	if err != nil {
-		slog.Error("Error marshalling JSON", "error", err)
+		logger.Error("Error marshalling JSON", "error", err)
 		w.WriteHeader(500)
 		return
 	}
@@ -36,19 +46,19 @@ func respondWithJSON(w http.ResponseWriter, code int, payload any) {
 	_, _ = w.Write(dat)
 }
 
-func parseUUIDParam(w http.ResponseWriter, r *http.Request, paramName string, errMsg string) (uuid.UUID, bool) {
+func (cfg *apiConfig) parseUUIDParam(w http.ResponseWriter, r *http.Request, paramName string, errMsg string) (uuid.UUID, bool) {
 	idStr := r.PathValue(paramName)
 	id, err := uuid.Parse(idStr)
 
 	if err != nil {
-		respondWithError(w, http.StatusBadRequest, errMsg, err)
+		cfg.respondWithError(w, http.StatusBadRequest, errMsg, err)
 		return uuid.Nil, false
 	}
 
 	return id, true
 }
 
-func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any) error {
+func (cfg *apiConfig) decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any) error {
 	maxBytes := 1_048_576
 	r.Body = http.MaxBytesReader(w, r.Body, int64(maxBytes))
 
@@ -58,10 +68,10 @@ func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any) error {
 	if err := decoder.Decode(dst); err != nil {
 		var maxBytesError *http.MaxBytesError
 		if errors.As(err, &maxBytesError) {
-			respondWithError(w, http.StatusRequestEntityTooLarge, "Payload is too large. Max size is 1MB", err)
+			cfg.respondWithError(w, http.StatusRequestEntityTooLarge, "Payload is too large. Max size is 1MB", err)
 			return err
 		}
-		respondWithError(w, http.StatusBadRequest, "Invalid JSON payload", err)
+		cfg.respondWithError(w, http.StatusBadRequest, "Invalid JSON payload", err)
 		return err
 	}
 

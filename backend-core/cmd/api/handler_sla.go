@@ -14,23 +14,23 @@ type parametersUpdateSLA struct {
 func (cfg *apiConfig) handlerUpdateSLA(w http.ResponseWriter, r *http.Request, user database.User) {
 	priorityLevel := r.PathValue("priority")
 	if priorityLevel == "" {
-		respondWithError(w, http.StatusBadRequest, "Priority level is required", nil)
+		cfg.respondWithError(w, http.StatusBadRequest, "Priority level is required", nil)
 		return
 	}
 
 	priorityLower := strings.ToLower(priorityLevel)
 	if priorityLower != "low" && priorityLower != "medium" && priorityLower != "high" && priorityLower != "critical" {
-		respondWithError(w, http.StatusBadRequest, "Invalid priority level", nil)
+		cfg.respondWithError(w, http.StatusBadRequest, "Invalid priority level", nil)
 		return
 	}
 
 	params := parametersUpdateSLA{}
-	if err := decodeJSONBody(w, r, &params); err != nil {
+	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
 
 	if params.DeadlineHours < 1 {
-		respondWithError(w, http.StatusBadRequest, "Deadline hours must be at least 1", nil)
+		cfg.respondWithError(w, http.StatusBadRequest, "Deadline hours must be at least 1", nil)
 		return
 	}
 
@@ -39,7 +39,7 @@ func (cfg *apiConfig) handlerUpdateSLA(w http.ResponseWriter, r *http.Request, u
 		DeadlineHours: params.DeadlineHours,
 	})
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Couldn't update SLA setting", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't update SLA setting", err)
 		return
 	}
 
@@ -48,9 +48,9 @@ func (cfg *apiConfig) handlerUpdateSLA(w http.ResponseWriter, r *http.Request, u
 		Priority: priorityLevel,
 	})
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Updated SLA but couldn't recalculate pending tickets", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Updated SLA but couldn't recalculate pending tickets", err)
 		return
 	}
 
-	respondWithJSON(w, http.StatusOK, setting)
+	cfg.respondWithJSON(w, http.StatusOK, setting)
 }

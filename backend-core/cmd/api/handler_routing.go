@@ -17,12 +17,12 @@ func (cfg *apiConfig) handlerRoutingRulesCreate(w http.ResponseWriter, r *http.R
 	}
 
 	params := parameters{}
-	if err := decodeJSONBody(w, r, &params); err != nil {
+	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
 
 	if params.Category == "" {
-		respondWithError(w, http.StatusBadRequest, "Category cannot be empty", nil)
+		cfg.respondWithError(w, http.StatusBadRequest, "Category cannot be empty", nil)
 		return
 	}
 
@@ -41,19 +41,19 @@ func (cfg *apiConfig) handlerRoutingRulesCreate(w http.ResponseWriter, r *http.R
 		AssignedTo:  params.AssignedTo,
 	})
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Couldn't create routing rule", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't create routing rule", err)
 		return
 	}
 
-	respondWithJSON(w, http.StatusCreated, rule)
+	cfg.respondWithJSON(w, http.StatusCreated, rule)
 }
 
 func (cfg *apiConfig) handlerRoutingRulesGet(w http.ResponseWriter, r *http.Request, user database.User) {
 	rules, err := cfg.DB.GetAllRoutingRules(r.Context())
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Couldn't fetch routing rules", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't fetch routing rules", err)
 		return
 	}
 
-	respondWithJSON(w, http.StatusOK, rules)
+	cfg.respondWithJSON(w, http.StatusOK, rules)
 }

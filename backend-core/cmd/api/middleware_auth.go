@@ -13,19 +13,19 @@ func (cfg *apiConfig) middlewareAuth(handler authedHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token, err := auth.GetBearerToken(r.Header)
 		if err != nil {
-			respondWithError(w, http.StatusUnauthorized, "Couldn't find JWT", err)
+			cfg.respondWithError(w, http.StatusUnauthorized, "Couldn't find JWT", err)
 			return
 		}
 
 		userID, err := auth.ValidateJWT(token, cfg.JWTSecret)
 		if err != nil {
-			respondWithError(w, http.StatusUnauthorized, "Invalid or expired JWT", err)
+			cfg.respondWithError(w, http.StatusUnauthorized, "Invalid or expired JWT", err)
 			return
 		}
 
 		user, err := cfg.DB.GetUserById(r.Context(), userID)
 		if err != nil {
-			respondWithError(w, http.StatusNotFound, "Couldn't get user", err)
+			cfg.respondWithError(w, http.StatusNotFound, "Couldn't get user", err)
 			return
 		}
 
@@ -56,7 +56,7 @@ func (cfg *apiConfig) middlewareRequireRole(requiredRole string, handler authedH
 			userLevel := getRoleLevel(user.Role)
 			requiredLevel := getRoleLevel(requiredRole)
 			if userLevel < requiredLevel {
-				respondWithError(w, http.StatusForbidden, "Access denied: insufficient permissions", nil)
+				cfg.respondWithError(w, http.StatusForbidden, "Access denied: insufficient permissions", nil)
 				return
 			}
 

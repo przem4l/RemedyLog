@@ -11,34 +11,34 @@ type parametersCreateComment struct {
 }
 
 func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Request, user database.User) {
-	ticketID, ok := parseUUIDParam(w, r, "id", "Invalid ticket ID")
+	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
 		return
 	}
 
 	ticket, err := cfg.DB.GetTicketById(r.Context(), ticketID)
 	if err != nil {
-		respondWithError(w, http.StatusNotFound, "Couldn't find ticket", err)
+		cfg.respondWithError(w, http.StatusNotFound, "Couldn't find ticket", err)
 		return
 	}
 
 	if !hasTicketAccess(user, ticket) {
-		respondWithError(w, http.StatusForbidden, "You don't have access to this ticket", nil)
+		cfg.respondWithError(w, http.StatusForbidden, "You don't have access to this ticket", nil)
 		return
 	}
 
 	params := parametersCreateComment{}
-	if err := decodeJSONBody(w, r, &params); err != nil {
+	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
 
 	if params.Content == "" {
-		respondWithError(w, http.StatusBadRequest, "Comment content cannot be empty", nil)
+		cfg.respondWithError(w, http.StatusBadRequest, "Comment content cannot be empty", nil)
 		return
 	}
 
 	if len(params.Content) > 5000 {
-		respondWithError(w, http.StatusBadRequest, "Comment content is too long (max 5000 chars)", nil)
+		cfg.respondWithError(w, http.StatusBadRequest, "Comment content is too long (max 5000 chars)", nil)
 		return
 	}
 
@@ -48,7 +48,7 @@ func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Reque
 		Content:  params.Content,
 	})
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Couldn't create comment", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't create comment", err)
 		return
 	}
 
@@ -61,31 +61,31 @@ func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Reque
 		cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
 	}
 
-	respondWithJSON(w, http.StatusCreated, comment)
+	cfg.respondWithJSON(w, http.StatusCreated, comment)
 }
 
 func (cfg *apiConfig) handlerCommentsGet(w http.ResponseWriter, r *http.Request, user database.User) {
-	ticketID, ok := parseUUIDParam(w, r, "id", "Invalid ticket ID")
+	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
 		return
 	}
 
 	ticket, err := cfg.DB.GetTicketById(r.Context(), ticketID)
 	if err != nil {
-		respondWithError(w, http.StatusNotFound, "Couldn't find ticket", err)
+		cfg.respondWithError(w, http.StatusNotFound, "Couldn't find ticket", err)
 		return
 	}
 
 	if !hasTicketAccess(user, ticket) {
-		respondWithError(w, http.StatusForbidden, "You don't have access to this ticket", nil)
+		cfg.respondWithError(w, http.StatusForbidden, "You don't have access to this ticket", nil)
 		return
 	}
 
 	comments, err := cfg.DB.GetCommentsForTicket(r.Context(), ticketID)
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Couldn't fetch comments", err)
+		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't fetch comments", err)
 		return
 	}
 
-	respondWithJSON(w, http.StatusOK, comments)
+	cfg.respondWithJSON(w, http.StatusOK, comments)
 }
