@@ -1,43 +1,83 @@
-# RemedyLog
+<h1 align="center">RemedyLog</h1>
 
-RemedyLog is an intelligent helpdesk and IT Service Management (ITSM) system designed with a microservices architecture. The platform features a high-performance, concurrent business core built in Go and an analytical machine learning service powered by Python. The entire ecosystem is orchestrated natively inside a Kubernetes cluster to ensure enterprise-grade scalability, observability, and robust deployment pipelines.
+<p align="center">
+  <em>An intelligent, microservice-based Helpdesk and ITSM system powered by Go and Python ML.</em>
+</p>
 
-## Tech Stack
+## Description
 
-- **Backend Core:** Go
-- **AI/ML Service:** Python
-- **Database:** PostgreSQL
-- **Orchestration & DevOps:** Kubernetes, Docker, GitHub Actions
-- **Observability:** OpenTelemetry, Prometheus, Grafana, Jaeger
+RemedyLog is a robust IT Service Management (ITSM) platform designed to handle support tickets efficiently. It features a high-performance, concurrent business core built in Go and an analytical machine learning service in Python, seamlessly orchestrated with Docker.
 
-## Project Structure
+## Motivation
 
-```text
-remedylog/
-├── .github/
-│   └── workflows/
-│       └── ci.yml             # GitHub Actions CI workflow for TDD
-├── backend-core/              # Go Microservice
-│   ├── cmd/
-│   │   └── api/
-│   │       └── main.go        # Go application entry point
-│   ├── internal/              # Private application and business logic
-│   │   ├── db/                # Auto-generated SQLC database code
-│   │   └── ticket/            # Ticket domain logic and TDD tests
-│   ├── sql/
-│   │   ├── schema/            # Database migration files (.sql)
-│   │   └── queries/           # SQL queries for SQLC (.sql)
-│   ├── go.mod
-│   └── sqlc.yaml              # SQLC configuration file
-├── service-ml/                # Python FastAPI Microservice
-│   ├── app/
-│   │   ├── main.py            # FastAPI entry point
-│   │   └── models/            # ML models and prediction logic
-│   ├── tests/                 # Python tests
-│   └── requirements.txt
-├── k8s/                       # Kubernetes Manifests
-│   ├── base/                  # Shared ConfigMaps and Secrets
-│   ├── backend-core/          # K8s Deployment & Service for Go
-│   └── service-ml/            # K8s Deployment & Service for Python
-├── docker-compose.yml         # Local database and infrastructure helper
-└── README.md
+Managing a flood of IT support tickets is a chaotic experience for many teams. Often, tickets are miscategorized, SLAs (Service Level Agreements) are breached, and individual technicians get overwhelmed with too much work. I built RemedyLog to solve this. 
+
+By integrating a custom machine learning model to automatically categorize tickets, implementing regex-based auto-routing, and enforcing strict workload limits for technicians, RemedyLog ensures that every issue is organized, prioritized, and routed to the right person instantly. 
+
+## Quick Start
+
+The easiest way to get RemedyLog running locally is by using Docker Compose.
+
+### 1. Clone the repository
+```bash
+git clone https://github.com/przem4l/remedylog.git
+cd remedylog
+```
+
+### 2. Start the services
+```bash
+docker-compose up --build -d
+```
+This single command spins up the Go Backend API (port `8080`), the Python ML Service (port `8000`), a PostgreSQL database (port `5433`), Prometheus, and Grafana.
+
+### 3. Verify it's running
+```bash
+curl http://localhost:8080/api/healthz
+```
+
+## Usage & Features
+
+RemedyLog goes beyond simple CRUD operations and offers advanced ITSM functionality:
+
+- **AI-Assisted Categorization:** The Python microservice uses `scikit-learn` (TF-IDF Vectorizer + Naive Bayes) to analyze ticket descriptions and suggest accurate categories.
+- **Smart Auto-Routing & VIPs:** Automatically assign tickets to technicians based on regex rules or strict VIP client-to-technician mappings.
+- **Dynamic SLA Tracking:** Calculates service deadlines based on priority and configurable business hours. The timer intelligently pauses when tickets are suspended.
+- **Workload Limits & RBAC:** Features 5 hierarchical roles (`client`, `junior`, `mid`, `senior`, `admin`), each with customizable concurrency limits to prevent technician burnout.
+- **Formal Ticket Handovers:** A structured process for transferring tickets between technicians, with required accept/reject flows and admin overrides.
+- **Immutable Audit Logs:** Every action taken on a ticket is permanently recorded to ensure full traceability and accountability.
+
+## Contributing & Local Development
+
+If you'd like to contribute, run the services locally for development, or run the test suites:
+
+### Go Backend (Core)
+```bash
+cd backend-core
+
+# Run the test suite with coverage
+go test -cover ./...
+
+# Build the compiled binary
+go build -o api ./cmd/api
+```
+
+### Python ML Service
+```bash
+cd service-ml
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Run the test suite
+python -m pytest
+
+# Run the formatting and linting
+black --check app/ tests/
+flake8 app/ tests/ --count --select=E9,F63,F7,F82 --show-source --statistics
+```
+
+If you'd like to contribute, please fork the repository and open a pull request to the `main` branch.
+
+## License
+
+This project is licensed under the MIT License.
