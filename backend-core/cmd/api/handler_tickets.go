@@ -161,7 +161,6 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 		Offset: int32(offset),
 	})
 	if err != nil {
-		cfg.Logger.Error("Couldn't fetch tickets", "error", err)
 		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't fetch tickets", err)
 		return
 	}
