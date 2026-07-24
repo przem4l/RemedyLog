@@ -14,6 +14,7 @@ import (
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"github.com/przem4l/remedylog/internal/build"
 	"github.com/przem4l/remedylog/internal/database"
 	"github.com/przem4l/remedylog/internal/mlclient"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
@@ -37,6 +38,19 @@ func main() {
 		},
 	}
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, opts))
+
+	env := os.Getenv("ENV")
+	if env == "" {
+		env = "development"
+	}
+	hostname, _ := os.Hostname()
+
+	logger = logger.With(
+		slog.String("git_sha", build.GitSHA),
+		slog.String("build_time", build.BuildTime),
+		slog.String("env", env),
+		slog.String("hostname", hostname),
+	)
 	slog.SetDefault(logger)
 
 	shutdownTracing, err := initTracing(context.Background())
