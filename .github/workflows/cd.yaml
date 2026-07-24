@@ -24,7 +24,7 @@ jobs:
 
       - name: Build & Push Backend Core
         run: |
-          docker build -t ${{ secrets.DOCKER_USERNAME }}/remedylog-backend:latest -t ${{ secrets.DOCKER_USERNAME }}/remedylog-backend:${{ github.sha }} ./backend-core
+          docker build --build-arg GIT_SHA=${{ github.sha }} --build-arg BUILD_TIME=$(date -u +'%Y-%m-%dT%H:%M:%SZ') -t ${{ secrets.DOCKER_USERNAME }}/remedylog-backend:latest -t ${{ secrets.DOCKER_USERNAME }}/remedylog-backend:${{ github.sha }} ./backend-core
           docker push --all-tags ${{ secrets.DOCKER_USERNAME }}/remedylog-backend
 
       - name: Build & Push ML Service
