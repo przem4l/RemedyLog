@@ -21,11 +21,12 @@ import (
 )
 
 type apiConfig struct {
-	DB        database.Querier
-	MLClient  mlclient.MLClient
-	sqlDB     *sql.DB
-	Logger    *slog.Logger
-	JWTSecret string
+	DB         database.Querier
+	MLClient   mlclient.MLClient
+	sqlDB      *sql.DB
+	Logger     *slog.Logger
+	JWTSecret  string
+	CorsOrigin string
 }
 
 func main() {
@@ -100,12 +101,18 @@ func main() {
 
 	mlClient := mlclient.NewClient(mlURL)
 
+	corsOrigin := os.Getenv("CORS_ORIGIN")
+	if corsOrigin == "" {
+		corsOrigin = "*"
+	}
+
 	cfg := apiConfig{
-		DB:        dbQueries,
-		MLClient:  mlClient,
-		sqlDB:     db,
-		Logger:    logger,
-		JWTSecret: jwtSecret,
+		DB:         dbQueries,
+		MLClient:   mlClient,
+		sqlDB:      db,
+		Logger:     logger,
+		JWTSecret:  jwtSecret,
+		CorsOrigin: corsOrigin,
 	}
 
 	activeTicketsCount, err := dbQueries.GetGlobalActiveTicketsCount(context.Background())
@@ -156,7 +163,7 @@ func main() {
 
 func (cfg *apiConfig) handlerReadiness(w http.ResponseWriter, r *http.Request) {
 	if err := cfg.sqlDB.PingContext(r.Context()); err != nil {
-		cfg.respondWithError(w, http.StatusServiceUnavailable, "database unreachable", err)
+		cfg.respondWithError(w, r, http.StatusServiceUnavailable, "database unreachable", err)
 		return
 	}
 
@@ -224,5 +231,5 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 	fileServer := http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads")))
 	mux.Handle("GET /uploads/", fileServer)
 
-	return otelhttp.NewHandler(middlewareCors(middlewareRequestID(middlewareMetrics(middlewareLogger(cfg.Logger, mux)))), "remedylog-api")
+	return otelhttp.NewHandler(cfg.middlewareCors(middlewareRequestID(middlewareMetrics(middlewareLogger(cfg.Logger, mux)))), "remedylog-api")
 }

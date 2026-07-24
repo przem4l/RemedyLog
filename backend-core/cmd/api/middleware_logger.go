@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"net/http"
@@ -8,6 +9,16 @@ import (
 
 	"github.com/google/uuid"
 )
+
+type contextKey string
+
+const logContextKey contextKey = "log_context"
+
+type LogContext struct {
+	UserID   uuid.UUID
+	Username string
+	Error    error
+}
 
 type responseWriterWrapper struct {
 	http.ResponseWriter
@@ -44,6 +55,11 @@ func middlewareLogger(logger *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 
+		logCtx := &LogContext{}
+		ctx := r.Context()
+		ctx = context.WithValue(ctx, logContextKey, logCtx)
+		r = r.WithContext(ctx)
+
 		reqSpy := &spyReadCloser{
 			ReadCloser: r.Body,
 		}
@@ -55,16 +71,32 @@ func middlewareLogger(logger *slog.Logger, next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(wrapper, r)
 
-		logger.Info("Served request",
+		args := []any{
 			"method", r.Method,
 			"path", r.URL.Path,
 			"response_status", wrapper.statusCode,
-			"duration", time.Since(start).String(),
+			"duration_ms", time.Since(start).Milliseconds(),
 			"client_ip", r.RemoteAddr,
 			"request_body_bytes", reqSpy.bytesRead,
 			"response_body_bytes", wrapper.bytesWritten,
 			"request_id", r.Header.Get("X-Request-ID"),
-		)
+		}
+
+		if logCtx.Username != "" {
+			args = append(args, "username", logCtx.Username)
+		}
+		if logCtx.UserID != uuid.Nil {
+			args = append(args, "user_id", logCtx.UserID.String())
+		}
+		if logCtx.Error != nil {
+			args = append(args, "error", logCtx.Error.Error())
+		}
+
+		if wrapper.statusCode >= 500 {
+			logger.Error("Server error processing request", args...)
+		} else {
+			logger.Info("Served request", args...)
+		}
 	})
 }
 

@@ -22,7 +22,7 @@ func (cfg *apiConfig) handlerRoutingRulesCreate(w http.ResponseWriter, r *http.R
 	}
 
 	if params.Category == "" {
-		cfg.respondWithError(w, http.StatusBadRequest, "Category cannot be empty", nil)
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Category cannot be empty", nil)
 		return
 	}
 
@@ -41,7 +41,7 @@ func (cfg *apiConfig) handlerRoutingRulesCreate(w http.ResponseWriter, r *http.R
 		AssignedTo:  params.AssignedTo,
 	})
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't create routing rule", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't create routing rule", err)
 		return
 	}
 
@@ -51,7 +51,7 @@ func (cfg *apiConfig) handlerRoutingRulesCreate(w http.ResponseWriter, r *http.R
 func (cfg *apiConfig) handlerRoutingRulesGet(w http.ResponseWriter, r *http.Request, user database.User) {
 	rules, err := cfg.DB.GetAllRoutingRules(r.Context())
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't fetch routing rules", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch routing rules", err)
 		return
 	}
 

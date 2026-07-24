@@ -18,12 +18,12 @@ func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Reque
 
 	ticket, err := cfg.DB.GetTicketById(r.Context(), ticketID)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusNotFound, "Couldn't find ticket", err)
+		cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't find ticket", err)
 		return
 	}
 
 	if !hasTicketAccess(user, ticket) {
-		cfg.respondWithError(w, http.StatusForbidden, "You don't have access to this ticket", nil)
+		cfg.respondWithError(w, r, http.StatusForbidden, "You don't have access to this ticket", nil)
 		return
 	}
 
@@ -33,12 +33,12 @@ func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Reque
 	}
 
 	if params.Content == "" {
-		cfg.respondWithError(w, http.StatusBadRequest, "Comment content cannot be empty", nil)
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Comment content cannot be empty", nil)
 		return
 	}
 
 	if len(params.Content) > 5000 {
-		cfg.respondWithError(w, http.StatusBadRequest, "Comment content is too long (max 5000 chars)", nil)
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Comment content is too long (max 5000 chars)", nil)
 		return
 	}
 
@@ -48,7 +48,7 @@ func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Reque
 		Content:  params.Content,
 	})
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't create comment", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't create comment", err)
 		return
 	}
 
@@ -58,7 +58,7 @@ func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Reque
 		Action:   "COMMENT_ADDED",
 	})
 	if errAudit != nil {
-		cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
+		cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", ticketID, "action", "COMMENT_ADDED")
 	}
 
 	cfg.respondWithJSON(w, http.StatusCreated, comment)
@@ -72,18 +72,18 @@ func (cfg *apiConfig) handlerCommentsGet(w http.ResponseWriter, r *http.Request,
 
 	ticket, err := cfg.DB.GetTicketById(r.Context(), ticketID)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusNotFound, "Couldn't find ticket", err)
+		cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't find ticket", err)
 		return
 	}
 
 	if !hasTicketAccess(user, ticket) {
-		cfg.respondWithError(w, http.StatusForbidden, "You don't have access to this ticket", nil)
+		cfg.respondWithError(w, r, http.StatusForbidden, "You don't have access to this ticket", nil)
 		return
 	}
 
 	comments, err := cfg.DB.GetCommentsForTicket(r.Context(), ticketID)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't fetch comments", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch comments", err)
 		return
 	}
 

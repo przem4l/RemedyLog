@@ -158,8 +158,8 @@ func TestHandlerTicketsCreate(t *testing.T) {
 				}, nil).Times(1)
 
 				db.EXPECT().GetUserById(gomock.Any(), targetUUID).Return(database.User{ID: targetUUID, Role: "senior"}, nil).AnyTimes()
-				db.EXPECT().GetAllRoleLimits(gomock.Any()).Return([]database.RoleSetting{
-					{RoleName: "senior", MaxConcurrentTickets: 10},
+				db.EXPECT().GetRoleLimitByRole(gomock.Any(), gomock.Any()).Return(database.RoleSetting{
+					MaxConcurrentTickets: 10,
 				}, nil).AnyTimes()
 				db.EXPECT().GetActiveTicketsCount(gomock.Any(), gomock.Any()).Return(int64(0), nil).AnyTimes()
 

@@ -475,6 +475,21 @@ func (mr *MockQuerierMockRecorder) GetRoleLimit(ctx, roleName any) *gomock.Call 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetRoleLimit", reflect.TypeOf((*MockQuerier)(nil).GetRoleLimit), ctx, roleName)
 }
 
+// GetRoleLimitByRole mocks base method.
+func (m *MockQuerier) GetRoleLimitByRole(ctx context.Context, roleName string) (RoleSetting, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetRoleLimitByRole", ctx, roleName)
+	ret0, _ := ret[0].(RoleSetting)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetRoleLimitByRole indicates an expected call of GetRoleLimitByRole.
+func (mr *MockQuerierMockRecorder) GetRoleLimitByRole(ctx, roleName any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetRoleLimitByRole", reflect.TypeOf((*MockQuerier)(nil).GetRoleLimitByRole), ctx, roleName)
+}
+
 // GetSLABreachRate mocks base method.
 func (m *MockQuerier) GetSLABreachRate(ctx context.Context) (GetSLABreachRateRow, error) {
 	m.ctrl.T.Helper()

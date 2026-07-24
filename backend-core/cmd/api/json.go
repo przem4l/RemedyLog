@@ -9,18 +9,13 @@ import (
 	"github.com/google/uuid"
 )
 
-func (cfg *apiConfig) respondWithError(w http.ResponseWriter, code int, msg string, err error) {
-	logger := cfg.Logger
-	if logger == nil {
-		logger = slog.Default()
+func (cfg *apiConfig) respondWithError(w http.ResponseWriter, r *http.Request, code int, msg string, err error) {
+	if r != nil {
+		if logCtx, ok := r.Context().Value(logContextKey).(*LogContext); ok {
+			logCtx.Error = err
+		}
 	}
 
-	if err != nil {
-		logger.Error("Error processing request", "error", err)
-	}
-	if code > 499 {
-		logger.Error("Responding with 5XX error", "msg", msg)
-	}
 	type errorResponse struct {
 		Error string `json:"error"`
 	}
@@ -51,7 +46,7 @@ func (cfg *apiConfig) parseUUIDParam(w http.ResponseWriter, r *http.Request, par
 	id, err := uuid.Parse(idStr)
 
 	if err != nil {
-		cfg.respondWithError(w, http.StatusBadRequest, errMsg, err)
+		cfg.respondWithError(w, r, http.StatusBadRequest, errMsg, err)
 		return uuid.Nil, false
 	}
 
@@ -68,10 +63,10 @@ func (cfg *apiConfig) decodeJSONBody(w http.ResponseWriter, r *http.Request, dst
 	if err := decoder.Decode(dst); err != nil {
 		var maxBytesError *http.MaxBytesError
 		if errors.As(err, &maxBytesError) {
-			cfg.respondWithError(w, http.StatusRequestEntityTooLarge, "Payload is too large. Max size is 1MB", err)
+			cfg.respondWithError(w, r, http.StatusRequestEntityTooLarge, "Payload is too large. Max size is 1MB", err)
 			return err
 		}
-		cfg.respondWithError(w, http.StatusBadRequest, "Invalid JSON payload", err)
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Invalid JSON payload", err)
 		return err
 	}
 

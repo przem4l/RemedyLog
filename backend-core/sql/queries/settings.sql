@@ -27,3 +27,6 @@ RETURNING *;
 
 -- name: GetAllRoleLimits :many
 SELECT * FROM role_settings;
+
+-- name: GetRoleLimitByRole :one
+SELECT * FROM role_settings WHERE role_name = $1;

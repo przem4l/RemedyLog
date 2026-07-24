@@ -14,7 +14,7 @@ func (cfg *apiConfig) handlerAnalyticsTechnician(w http.ResponseWriter, r *http.
 	}
 
 	if user.ID != targetID && getRoleLevel(user.Role) < getRoleLevel("senior") {
-		cfg.respondWithError(w, http.StatusForbidden, "Access denied. Cannot view other technicians' stats.", nil)
+		cfg.respondWithError(w, r, http.StatusForbidden, "Access denied. Cannot view other technicians' stats.", nil)
 		return
 	}
 
@@ -24,7 +24,7 @@ func (cfg *apiConfig) handlerAnalyticsTechnician(w http.ResponseWriter, r *http.
 	}
 	stats, err := cfg.DB.GetTechnicianPerformance(r.Context(), targetNullUUID)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't fetch technician stats", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch technician stats", err)
 		return
 	}
 	cfg.respondWithJSON(w, http.StatusOK, stats)
@@ -33,13 +33,13 @@ func (cfg *apiConfig) handlerAnalyticsTechnician(w http.ResponseWriter, r *http.
 func (cfg *apiConfig) handlerAnalyticsOverview(w http.ResponseWriter, r *http.Request, user database.User) {
 	stats, err := cfg.DB.GetTeamStats(r.Context())
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't fetch team stats", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch team stats", err)
 		return
 	}
 
 	sla, err := cfg.DB.GetSLABreachRate(r.Context())
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't fetch SLA stats", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch SLA stats", err)
 		return
 	}
 	breachPercentage := 0.0
@@ -49,13 +49,13 @@ func (cfg *apiConfig) handlerAnalyticsOverview(w http.ResponseWriter, r *http.Re
 
 	workload, err := cfg.DB.GetWorkloadDistribution(r.Context())
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't fetch workload distribution", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch workload distribution", err)
 		return
 	}
 
 	bottlenecks, err := cfg.DB.GetCategoryBottlenecks(r.Context())
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't fetch bottlenecks", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch bottlenecks", err)
 		return
 	}
 

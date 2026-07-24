@@ -11,7 +11,11 @@ func TestMiddlewareCors(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 
-	handlerToTest := middlewareCors(nextHandler)
+	cfg := apiConfig{
+		CorsOrigin: "*",
+	}
+
+	handlerToTest := cfg.middlewareCors(nextHandler)
 
 	req := httptest.NewRequest(http.MethodOptions, "http://testing", nil)
 	w := httptest.NewRecorder()

@@ -48,6 +48,17 @@ func (q *Queries) GetGlobalSetting(ctx context.Context, key string) (string, err
 	return value, err
 }
 
+const getRoleLimitByRole = `-- name: GetRoleLimitByRole :one
+SELECT role_name, max_concurrent_tickets, updated_at FROM role_settings WHERE role_name = $1
+`
+
+func (q *Queries) GetRoleLimitByRole(ctx context.Context, roleName string) (RoleSetting, error) {
+	row := q.db.QueryRowContext(ctx, getRoleLimitByRole, roleName)
+	var i RoleSetting
+	err := row.Scan(&i.RoleName, &i.MaxConcurrentTickets, &i.UpdatedAt)
+	return i, err
+}
+
 const getSLAHours = `-- name: GetSLAHours :one
 SELECT deadline_hours 
 FROM sla_settings 

@@ -10,18 +10,14 @@ import (
 )
 
 func (cfg *apiConfig) checkUserLimit(ctx context.Context, user database.User) error {
-	limits, err := cfg.DB.GetAllRoleLimits(ctx)
+	limit, err := cfg.DB.GetRoleLimitByRole(ctx, user.Role)
 	if err != nil {
-		return fmt.Errorf("couldn't fetch role limits: %w", err)
-	}
-
-	var maxLimit int32 = 999
-	for _, l := range limits {
-		if l.RoleName == user.Role {
-			maxLimit = l.MaxConcurrentTickets
-			break
+		limit = database.RoleSetting{
+			MaxConcurrentTickets: 999,
 		}
 	}
+
+	maxLimit := limit.MaxConcurrentTickets
 
 	activeCount, err := cfg.DB.GetActiveTicketsCount(ctx, uuid.NullUUID{UUID: user.ID, Valid: true})
 	if err != nil {
