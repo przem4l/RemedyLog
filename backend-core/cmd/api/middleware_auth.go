@@ -15,40 +15,54 @@ func (cfg *apiConfig) middlewareAuth(handler authedHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token, err := auth.GetBearerToken(r.Header)
 		if err != nil {
-			cfg.respondWithError(w, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), fmt.Errorf("couldn't find JWT: %w", err))
+			cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), fmt.Errorf("couldn't find JWT: %w", err))
 			return
 		}
 
 		userID, err := auth.ValidateJWT(token, cfg.JWTSecret)
 		if err != nil {
-			cfg.respondWithError(w, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), fmt.Errorf("invalid or expired JWT: %w", err))
+			cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), fmt.Errorf("invalid or expired JWT: %w", err))
 			return
 		}
 
 		user, err := cfg.DB.GetUserById(r.Context(), userID)
 		if err != nil {
-			cfg.respondWithError(w, http.StatusNotFound, "Couldn't get user", err)
+			cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't get user", err)
 			return
+		}
+
+		if logCtx, ok := r.Context().Value(logContextKey).(*LogContext); ok {
+			logCtx.UserID = user.ID
+			logCtx.Username = user.Email
 		}
 
 		handler(w, r, user)
 	}
 }
 
+const (
+	roleLevelAdmin  = 50
+	roleLevelSenior = 40
+	roleLevelMid    = 30
+	roleLevelJunior = 20
+	roleLevelClient = 10
+	roleLevelNone   = 0
+)
+
 func getRoleLevel(role string) int {
 	switch role {
 	case "admin":
-		return 50
+		return roleLevelAdmin
 	case "senior":
-		return 40
+		return roleLevelSenior
 	case "mid":
-		return 30
+		return roleLevelMid
 	case "junior":
-		return 20
+		return roleLevelJunior
 	case "client":
-		return 10
+		return roleLevelClient
 	default:
-		return 0
+		return roleLevelNone
 	}
 }
 
@@ -58,7 +72,7 @@ func (cfg *apiConfig) middlewareRequireRole(requiredRole string, handler authedH
 			userLevel := getRoleLevel(user.Role)
 			requiredLevel := getRoleLevel(requiredRole)
 			if userLevel < requiredLevel {
-				cfg.respondWithError(w, http.StatusForbidden, http.StatusText(http.StatusForbidden), errors.New("access denied: insufficient permissions"))
+				cfg.respondWithError(w, r, http.StatusForbidden, http.StatusText(http.StatusForbidden), errors.New("access denied: insufficient permissions"))
 				return
 			}
 

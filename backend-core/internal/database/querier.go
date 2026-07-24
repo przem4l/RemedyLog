@@ -40,6 +40,7 @@ type Querier interface {
 	GetHandover(ctx context.Context, id uuid.UUID) (TicketHandover, error)
 	GetPendingHandoversForUser(ctx context.Context, toUser uuid.UUID) ([]TicketHandover, error)
 	GetRoleLimit(ctx context.Context, roleName string) (int32, error)
+	GetRoleLimitByRole(ctx context.Context, roleName string) (RoleSetting, error)
 	GetSLABreachRate(ctx context.Context) (GetSLABreachRateRow, error)
 	GetSLAHours(ctx context.Context, priorityLevel string) (int32, error)
 	GetTeamStats(ctx context.Context) (GetTeamStatsRow, error)

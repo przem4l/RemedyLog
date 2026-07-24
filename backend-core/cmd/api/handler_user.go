@@ -22,28 +22,28 @@ func (cfg *apiConfig) handlerUsersCreate(w http.ResponseWriter, r *http.Request,
 	}
 
 	if params.Role == "" {
-		cfg.respondWithError(w, http.StatusBadRequest, "Role is required", nil)
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Role is required", nil)
 		return
 	}
 
 	if getRoleLevel(params.Role) == 0 {
-		cfg.respondWithError(w, http.StatusBadRequest, "Invalid role provided", nil)
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Invalid role provided", nil)
 		return
 	}
 
 	if !strings.Contains(params.Email, "@") || !strings.Contains(params.Email, ".") {
-		cfg.respondWithError(w, http.StatusBadRequest, "Invalid email format", nil)
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Invalid email format", nil)
 		return
 	}
 
 	if err := auth.ValidatePassword(params.Password); err != nil {
-		cfg.respondWithError(w, http.StatusBadRequest, err.Error(), nil)
+		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
 
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(params.Password), bcrypt.DefaultCost)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't hash password", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't hash password", err)
 		return
 	}
 
@@ -53,7 +53,7 @@ func (cfg *apiConfig) handlerUsersCreate(w http.ResponseWriter, r *http.Request,
 		Role:           params.Role,
 	})
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't create user", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't create user", err)
 		return
 	}
 

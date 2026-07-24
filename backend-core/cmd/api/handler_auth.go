@@ -26,24 +26,24 @@ func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 
 	user, err := cfg.DB.GetUserByEmail(r.Context(), params.Email)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), errors.New("invalid email or password"))
+		cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), errors.New("invalid email or password"))
 		return
 	}
 
 	err = bcrypt.CompareHashAndPassword([]byte(user.HashedPassword), []byte(params.Password))
 	if err != nil {
-		cfg.respondWithError(w, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), errors.New("invalid email or password"))
+		cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), errors.New("invalid email or password"))
 		return
 	}
 
 	if user.RequiresPasswordChange {
-		cfg.respondWithError(w, http.StatusForbidden, http.StatusText(http.StatusForbidden), errors.New("PASSWORD_CHANGE_REQUIRED"))
+		cfg.respondWithError(w, r, http.StatusForbidden, http.StatusText(http.StatusForbidden), errors.New("PASSWORD_CHANGE_REQUIRED"))
 		return
 	}
 
 	accessToken, refreshToken, err := cfg.issueTokens(r.Context(), user.ID)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't create session: %w", err))
+		cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't create session: %w", err))
 		return
 	}
 
@@ -73,24 +73,24 @@ func (cfg *apiConfig) handlerChangeInitialPassword(w http.ResponseWriter, r *htt
 
 	user, err := cfg.DB.GetUserByEmail(r.Context(), params.Email)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusNotFound, "User not found", nil)
+		cfg.respondWithError(w, r, http.StatusNotFound, "User not found", nil)
 		return
 	}
 
 	err = bcrypt.CompareHashAndPassword([]byte(user.HashedPassword), []byte(params.OldPassword))
 	if err != nil {
-		cfg.respondWithError(w, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), errors.New("invalid old password"))
+		cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), errors.New("invalid old password"))
 		return
 	}
 
 	if err := auth.ValidatePassword(params.NewPassword); err != nil {
-		cfg.respondWithError(w, http.StatusBadRequest, err.Error(), nil)
+		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
 
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(params.NewPassword), bcrypt.DefaultCost)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't hash new password: %w", err))
+		cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't hash new password: %w", err))
 		return
 	}
 
@@ -99,13 +99,13 @@ func (cfg *apiConfig) handlerChangeInitialPassword(w http.ResponseWriter, r *htt
 		ID:             user.ID,
 	})
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't update password: %w", err))
+		cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't update password: %w", err))
 		return
 	}
 
 	accessToken, refreshToken, err := cfg.issueTokens(r.Context(), updatedUser.ID)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't create session: %w", err))
+		cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't create session: %w", err))
 		return
 	}
 
@@ -124,19 +124,19 @@ func (cfg *apiConfig) handlerChangeInitialPassword(w http.ResponseWriter, r *htt
 func (cfg *apiConfig) handlerRefresh(w http.ResponseWriter, r *http.Request) {
 	refreshToken, err := auth.GetBearerToken(r.Header)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusBadRequest, "Couldn't find token", err)
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Couldn't find token", err)
 		return
 	}
 
 	user, err := cfg.DB.GetUserFromRefreshToken(r.Context(), refreshToken)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), fmt.Errorf("couldn't get user for refresh token: %w", err))
+		cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), fmt.Errorf("couldn't get user for refresh token: %w", err))
 		return
 	}
 
 	accessToken, err := auth.MakeJWT(user.ID, cfg.JWTSecret, time.Hour)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't create access token: %w", err))
+		cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't create access token: %w", err))
 		return
 	}
 
@@ -151,13 +151,13 @@ func (cfg *apiConfig) handlerRefresh(w http.ResponseWriter, r *http.Request) {
 func (cfg *apiConfig) handlerRevoke(w http.ResponseWriter, r *http.Request) {
 	refreshToken, err := auth.GetBearerToken(r.Header)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusBadRequest, "Couldn't find token", err)
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Couldn't find token", err)
 		return
 	}
 
 	err = cfg.DB.RevokeRefreshToken(r.Context(), refreshToken)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't revoke session: %w", err))
+		cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't revoke session: %w", err))
 		return
 	}
 

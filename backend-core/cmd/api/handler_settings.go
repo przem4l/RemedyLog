@@ -13,7 +13,7 @@ type parametersUpdateSetting struct {
 func (cfg *apiConfig) handlerUpdateGlobalSetting(w http.ResponseWriter, r *http.Request, user database.User) {
 	key := r.PathValue("key")
 	if key == "" {
-		cfg.respondWithError(w, http.StatusBadRequest, "Setting key is required", nil)
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Setting key is required", nil)
 		return
 	}
 
@@ -23,7 +23,7 @@ func (cfg *apiConfig) handlerUpdateGlobalSetting(w http.ResponseWriter, r *http.
 	}
 
 	if params.Value == "" {
-		cfg.respondWithError(w, http.StatusBadRequest, "Setting value is required", nil)
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Setting value is required", nil)
 		return
 	}
 
@@ -32,7 +32,7 @@ func (cfg *apiConfig) handlerUpdateGlobalSetting(w http.ResponseWriter, r *http.
 		Value: params.Value,
 	})
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't update setting", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't update setting", err)
 		return
 	}
 

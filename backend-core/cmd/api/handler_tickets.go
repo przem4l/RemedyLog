@@ -25,20 +25,20 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 	}
 
 	if params.Title == "" || params.Description == "" {
-		cfg.respondWithError(w, http.StatusBadRequest, "Title and description are required", nil)
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Title and description are required", nil)
 		return
 	}
 	if params.Category == "" {
-		cfg.respondWithError(w, http.StatusBadRequest, "Category is required. Use /api/tickets/suggest-category if needed.", nil)
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Category is required. Use /api/tickets/suggest-category if needed.", nil)
 		return
 	}
 
 	if len(params.Title) > 255 {
-		cfg.respondWithError(w, http.StatusBadRequest, "Title is too long (max 255 chars)", nil)
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Title is too long (max 255 chars)", nil)
 		return
 	}
 	if len(params.Description) > 10000 {
-		cfg.respondWithError(w, http.StatusBadRequest, "Description is too long (max 10000 chars)", nil)
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Description is too long (max 10000 chars)", nil)
 		return
 	}
 
@@ -55,13 +55,13 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 	}
 	validPriorities := map[string]bool{"Low": true, "Medium": true, "High": true, "Critical": true}
 	if !validPriorities[priority] {
-		cfg.respondWithError(w, http.StatusBadRequest, "Invalid priority level", nil)
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Invalid priority level", nil)
 		return
 	}
 
 	hours, err := cfg.DB.GetSLAHours(r.Context(), priority)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't fetch SLA settings", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch SLA settings", err)
 		return
 	}
 	deadline := time.Now().Add(time.Duration(hours) * time.Hour)
@@ -112,7 +112,7 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		AssignedTo:  assignedTo,
 	})
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't create ticket", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't create ticket", err)
 		return
 	}
 
@@ -122,7 +122,7 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		Action:   "TICKET_CREATED",
 	})
 	if errAudit != nil {
-		cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
+		cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", ticket.ID, "action", "TICKET_CREATED")
 	}
 
 	if isAutoRouted {
@@ -132,7 +132,7 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 			Action:   "AUTO_ROUTED",
 		})
 		if errAudit2 != nil {
-			cfg.Logger.Warn("Failed to create auto-routing audit log", "error", errAudit2)
+			cfg.Logger.Warn("Failed to create auto-routing audit log", "error", errAudit2, "ticket_id", ticket.ID, "action", "AUTO_ROUTED")
 		}
 	}
 
@@ -161,7 +161,7 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 		Offset: int32(offset),
 	})
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't fetch tickets", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch tickets", err)
 		return
 	}
 
@@ -176,28 +176,28 @@ func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Reques
 
 	ticketToAssign, err := cfg.DB.GetTicketById(r.Context(), ticketID)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusNotFound, "Couldn't find ticket", err)
+		cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't find ticket", err)
 		return
 	}
 	if ticketToAssign.AssignedTo.Valid {
-		cfg.respondWithError(w, http.StatusForbidden, "Ticket is already assigned. Use handover or force-assign.", nil)
+		cfg.respondWithError(w, r, http.StatusForbidden, "Ticket is already assigned. Use handover or force-assign.", nil)
 		return
 	}
 
 	limit, err := cfg.DB.GetRoleLimit(r.Context(), user.Role)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't fetch role limits", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch role limits", err)
 		return
 	}
 
 	count, err := cfg.DB.GetActiveTicketsCount(r.Context(), uuid.NullUUID{UUID: user.ID, Valid: true})
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't count active tickets", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't count active tickets", err)
 		return
 	}
 
 	if count >= int64(limit) {
-		cfg.respondWithError(w, http.StatusForbidden, "You have reached your active ticket limit", nil)
+		cfg.respondWithError(w, r, http.StatusForbidden, "You have reached your active ticket limit", nil)
 		return
 	}
 
@@ -206,7 +206,7 @@ func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Reques
 		ID:         ticketID,
 	})
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't assign ticket", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't assign ticket", err)
 		return
 	}
 
@@ -216,7 +216,7 @@ func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Reques
 		Action:   "TICKET_ASSIGNED",
 	})
 	if errAudit != nil {
-		cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
+		cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", ticket.ID, "action", "TICKET_ASSIGNED")
 	}
 
 	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
@@ -233,7 +233,7 @@ func (cfg *apiConfig) handlerTicketsSuspend(w http.ResponseWriter, r *http.Reque
 		AssignedTo: uuid.NullUUID{UUID: user.ID, Valid: true},
 	})
 	if err != nil {
-		cfg.respondWithError(w, http.StatusForbidden, "Cannot suspend this ticket. You might not be the assignee", err)
+		cfg.respondWithError(w, r, http.StatusForbidden, "Cannot suspend this ticket. You might not be the assignee", err)
 		return
 	}
 
@@ -243,7 +243,7 @@ func (cfg *apiConfig) handlerTicketsSuspend(w http.ResponseWriter, r *http.Reque
 		Action:   "TICKET_SUSPENDED",
 	})
 	if errAudit != nil {
-		cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
+		cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", ticket.ID, "action", "TICKET_SUSPENDED")
 	}
 
 	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
@@ -268,7 +268,7 @@ func (cfg *apiConfig) handlerTicketsUnassign(w http.ResponseWriter, r *http.Requ
 	}
 
 	if dbErr != nil {
-		cfg.respondWithError(w, http.StatusForbidden, "Cannot unassign. You might not be the assignee.", dbErr)
+		cfg.respondWithError(w, r, http.StatusForbidden, "Cannot unassign. You might not be the assignee.", dbErr)
 		return
 	}
 
@@ -278,7 +278,7 @@ func (cfg *apiConfig) handlerTicketsUnassign(w http.ResponseWriter, r *http.Requ
 		Action:   "TICKET_UNASSIGNED",
 	})
 	if errAudit != nil {
-		cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
+		cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", ticket.ID, "action", "TICKET_UNASSIGNED")
 	}
 
 	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
@@ -301,22 +301,22 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 
 	targetUser, err := cfg.DB.GetUserById(r.Context(), params.AssignedTo)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusNotFound, "Target user not found", err)
+		cfg.respondWithError(w, r, http.StatusNotFound, "Target user not found", err)
 		return
 	}
 
 	limit, err := cfg.DB.GetRoleLimit(r.Context(), targetUser.Role)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't fetch role limits", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch role limits", err)
 		return
 	}
 	count, err := cfg.DB.GetActiveTicketsCount(r.Context(), uuid.NullUUID{UUID: targetUser.ID, Valid: true})
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't count active tickets", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't count active tickets", err)
 		return
 	}
 	if count >= int64(limit) {
-		cfg.respondWithError(w, http.StatusForbidden, "Target user has already reached their active ticket limit!", nil)
+		cfg.respondWithError(w, r, http.StatusForbidden, "Target user has already reached their active ticket limit!", nil)
 		return
 	}
 
@@ -325,7 +325,7 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 		ID:         ticketID,
 	})
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't assign ticket", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't assign ticket", err)
 		return
 	}
 
@@ -335,7 +335,7 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 		Action:   "TICKET_FORCE_ASSIGNED",
 	})
 	if errAudit != nil {
-		cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
+		cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", ticket.ID, "action", "TICKET_FORCE_ASSIGNED")
 	}
 
 	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
@@ -352,7 +352,7 @@ func (cfg *apiConfig) handlerTicketsResume(w http.ResponseWriter, r *http.Reques
 		AssignedTo: uuid.NullUUID{UUID: user.ID, Valid: true},
 	})
 	if err != nil {
-		cfg.respondWithError(w, http.StatusForbidden, "Cannot resume this ticket. It might not be suspended or you are not the assignee", err)
+		cfg.respondWithError(w, r, http.StatusForbidden, "Cannot resume this ticket. It might not be suspended or you are not the assignee", err)
 		return
 	}
 
@@ -362,7 +362,7 @@ func (cfg *apiConfig) handlerTicketsResume(w http.ResponseWriter, r *http.Reques
 		Action:   "TICKET_RESUMED",
 	})
 	if errAudit != nil {
-		cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
+		cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", ticket.ID, "action", "TICKET_RESUMED")
 	}
 
 	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
@@ -380,13 +380,13 @@ func (cfg *apiConfig) handlerTicketsSuggestCategory(w http.ResponseWriter, r *ht
 	}
 
 	if params.Title == "" || params.Description == "" {
-		cfg.respondWithError(w, http.StatusBadRequest, "Title and description are required", nil)
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Title and description are required", nil)
 		return
 	}
 
 	mlResponse, err := cfg.MLClient.CategorizeTicket(r.Context(), params.Title, params.Description)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "ML prediction failed", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "ML prediction failed", err)
 		return
 	}
 
@@ -404,7 +404,7 @@ func (cfg *apiConfig) handlerTicketsResolve(w http.ResponseWriter, r *http.Reque
 		AssignedTo: uuid.NullUUID{UUID: user.ID, Valid: true},
 	})
 	if err != nil {
-		cfg.respondWithError(w, http.StatusForbidden, "Cannot resolve this ticket. It might be closed or you are not the assignee", err)
+		cfg.respondWithError(w, r, http.StatusForbidden, "Cannot resolve this ticket. It might be closed or you are not the assignee", err)
 		return
 	}
 
@@ -414,7 +414,7 @@ func (cfg *apiConfig) handlerTicketsResolve(w http.ResponseWriter, r *http.Reque
 		Action:   "TICKET_RESOLVED",
 	})
 	if errAudit != nil {
-		cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
+		cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", ticket.ID, "action", "TICKET_RESOLVED")
 	}
 
 	activeTicketsGauge.Dec()
@@ -432,7 +432,7 @@ func (cfg *apiConfig) handlerTicketsClientApprove(w http.ResponseWriter, r *http
 		UserID: user.ID,
 	})
 	if err != nil {
-		cfg.respondWithError(w, http.StatusForbidden, "Cannot approve this ticket. You might not be the owner or it is not solved.", err)
+		cfg.respondWithError(w, r, http.StatusForbidden, "Cannot approve this ticket. You might not be the owner or it is not solved.", err)
 		return
 	}
 
@@ -442,7 +442,7 @@ func (cfg *apiConfig) handlerTicketsClientApprove(w http.ResponseWriter, r *http
 		Action:   "TICKET_CLIENT_APPROVED",
 	})
 	if errAudit != nil {
-		cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
+		cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", ticket.ID, "action", "TICKET_CLIENT_APPROVED")
 	}
 
 	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
@@ -456,13 +456,13 @@ func (cfg *apiConfig) handlerTicketsClose(w http.ResponseWriter, r *http.Request
 
 	ticketBefore, err := cfg.DB.GetTicketById(r.Context(), ticketID)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusNotFound, "Ticket not found", err)
+		cfg.respondWithError(w, r, http.StatusNotFound, "Ticket not found", err)
 		return
 	}
 
 	ticket, err := cfg.DB.CloseTicket(r.Context(), ticketID)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Cannot close this ticket.", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Cannot close this ticket.", err)
 		return
 	}
 
@@ -476,7 +476,7 @@ func (cfg *apiConfig) handlerTicketsClose(w http.ResponseWriter, r *http.Request
 		Action:   "TICKET_CLOSED",
 	})
 	if errAudit != nil {
-		cfg.Logger.Warn("Failed to create audit log", "error", errAudit)
+		cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", ticket.ID, "action", "TICKET_CLOSED")
 	}
 
 	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))

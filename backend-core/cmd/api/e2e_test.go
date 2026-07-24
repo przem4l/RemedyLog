@@ -120,7 +120,7 @@ func TestE2EFlow(t *testing.T) {
 	userReqBody := map[string]string{
 		"email":    "e2e@test.com",
 		"password": "Secretpassword123!",
-		"role":     "client",
+		"role":     "junior",
 	}
 	userJSON, _ := json.Marshal(userReqBody)
 	req1, _ := http.NewRequest("POST", srv.URL+"/api/users", bytes.NewBuffer(userJSON))
@@ -168,11 +168,6 @@ func TestE2EFlow(t *testing.T) {
 
 	if loginRes.Token == "" {
 		t.Fatalf("Expected valid Token from change-password, got empty string")
-	}
-
-	_, err = db.Exec(`INSERT INTO routing_rules (id, category, subcategory, assigned_to) VALUES ($1, $2, $3, $4)`, uuid.New(), "Software", "System Crash", userRes.ID)
-	if err != nil {
-		t.Fatalf("Failed to insert routing rule: %v", err)
 	}
 
 	suggestBody := map[string]string{
@@ -233,8 +228,32 @@ func TestE2EFlow(t *testing.T) {
 	if ticketRes.Category != "Software" {
 		t.Errorf("Expected ticket category 'Software' (from ML Mock), got '%s'", ticketRes.Category)
 	}
-	if ticketRes.AssignedTo == nil || *ticketRes.AssignedTo != userRes.ID {
-		t.Errorf("Expected ticket to be auto-routed to %s, got %v", userRes.ID, ticketRes.AssignedTo)
+	if ticketRes.AssignedTo != nil {
+		t.Errorf("Expected ticket to be unassigned initially, got %v", ticketRes.AssignedTo)
+	}
+
+	reqAssign, _ := http.NewRequest("PUT", srv.URL+"/api/tickets/"+ticketRes.ID+"/assign", nil)
+	reqAssign.Header.Set("Authorization", "Bearer "+loginRes.Token)
+	resAssign, err := client.Do(reqAssign)
+	if err != nil {
+		t.Fatalf("Error making PUT /api/tickets/{id}/assign request: %v", err)
+	}
+	defer resAssign.Body.Close()
+
+	if resAssign.StatusCode != http.StatusOK {
+		t.Fatalf("Expected status 200 for Ticket assign, got %d", resAssign.StatusCode)
+	}
+
+	reqResolve, _ := http.NewRequest("PUT", srv.URL+"/api/tickets/"+ticketRes.ID+"/resolve", nil)
+	reqResolve.Header.Set("Authorization", "Bearer "+loginRes.Token)
+	resResolve, err := client.Do(reqResolve)
+	if err != nil {
+		t.Fatalf("Error making PUT /api/tickets/{id}/resolve request: %v", err)
+	}
+	defer resResolve.Body.Close()
+
+	if resResolve.StatusCode != http.StatusOK {
+		t.Fatalf("Expected status 200 for Ticket resolve, got %d", resResolve.StatusCode)
 	}
 
 	t.Log("E2E API Test passed perfectly!")

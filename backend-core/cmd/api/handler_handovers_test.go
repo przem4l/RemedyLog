@@ -43,8 +43,8 @@ func TestHandlerHandoversCreate(t *testing.T) {
 					Role: "junior",
 				}, nil).Times(1)
 
-				db.EXPECT().GetAllRoleLimits(gomock.Any()).Return([]database.RoleSetting{
-					{RoleName: "junior", MaxConcurrentTickets: 3},
+				db.EXPECT().GetRoleLimitByRole(gomock.Any(), gomock.Any()).Return(database.RoleSetting{
+					MaxConcurrentTickets: 3,
 				}, nil).Times(1)
 				db.EXPECT().GetActiveTicketsCount(gomock.Any(), gomock.Any()).Return(int64(1), nil).Times(1)
 
@@ -74,8 +74,8 @@ func TestHandlerHandoversCreate(t *testing.T) {
 					Role: "junior",
 				}, nil).Times(1)
 
-				db.EXPECT().GetAllRoleLimits(gomock.Any()).Return([]database.RoleSetting{
-					{RoleName: "junior", MaxConcurrentTickets: 3},
+				db.EXPECT().GetRoleLimitByRole(gomock.Any(), gomock.Any()).Return(database.RoleSetting{
+					MaxConcurrentTickets: 3,
 				}, nil).Times(1)
 				db.EXPECT().GetActiveTicketsCount(gomock.Any(), gomock.Any()).Return(int64(3), nil).Times(1)
 			},

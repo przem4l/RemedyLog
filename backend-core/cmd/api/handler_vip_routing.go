@@ -23,7 +23,7 @@ func (cfg *apiConfig) handlerVIPRoutingCreate(w http.ResponseWriter, r *http.Req
 		TechnicianID: params.TechnicianID,
 	})
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't create VIP routing rule", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't create VIP routing rule", err)
 		return
 	}
 
@@ -33,7 +33,7 @@ func (cfg *apiConfig) handlerVIPRoutingCreate(w http.ResponseWriter, r *http.Req
 func (cfg *apiConfig) handlerVIPRoutingGetAll(w http.ResponseWriter, r *http.Request, user database.User) {
 	routings, err := cfg.DB.GetAllVIPRoutings(r.Context())
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't fetch VIP routings", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch VIP routings", err)
 		return
 	}
 
@@ -48,7 +48,7 @@ func (cfg *apiConfig) handlerVIPRoutingDelete(w http.ResponseWriter, r *http.Req
 
 	err := cfg.DB.DeleteVIPRouting(r.Context(), id)
 	if err != nil {
-		cfg.respondWithError(w, http.StatusInternalServerError, "Couldn't delete VIP routing", err)
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't delete VIP routing", err)
 		return
 	}
 
