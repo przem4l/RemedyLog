@@ -11,6 +11,17 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
+import logging
+import time
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+)
+logger = logging.getLogger(__name__)
+
+logger.info("Starting RemedyLog ML Service")
+
 app = FastAPI(
     title="RemedyLog ML Service",
     description="Machine Learning service for ticket classification",
@@ -54,7 +65,16 @@ def healthz():
     response_model_exclude_none=True,
 )
 def categorize_ticket(ticket: TicketRequest):
-    full_text = f"{ticket.title}. {ticket.description}"
-    prediction = classifier.predict(full_text)
+    start_time = time.time()
+    try:
+        full_text = f"{ticket.title}. {ticket.description}"
+        prediction = classifier.predict(full_text)
 
-    return prediction
+        duration = time.time() - start_time
+        logger.info(
+            f"Categorized ticket in {duration:.4f}s. Result: {prediction['category']}"
+        )
+        return prediction
+    except Exception as e:
+        logger.error(f"Error during prediction: {e}", exc_info=True)
+        raise

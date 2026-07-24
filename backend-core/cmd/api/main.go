@@ -210,5 +210,5 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 	fileServer := http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads")))
 	mux.Handle("GET /uploads/", fileServer)
 
-	return otelhttp.NewHandler(middlewareCors(middlewareMetrics(middlewareLogger(cfg.Logger, mux))), "remedylog-api")
+	return otelhttp.NewHandler(middlewareCors(middlewareRequestID(middlewareMetrics(middlewareLogger(cfg.Logger, mux)))), "remedylog-api")
 }
