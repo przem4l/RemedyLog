@@ -35,7 +35,7 @@ func TestMiddlewareLogger(t *testing.T) {
 	if !strings.Contains(logOutput, `"path":"/api/v1/test"`) {
 		t.Errorf("expected log to contain path:/api/v1/test, got: %s", logOutput)
 	}
-	if !strings.Contains(logOutput, `"status":201`) {
-		t.Errorf("expected log to contain status:201, got: %s", logOutput)
+	if !strings.Contains(logOutput, `"response_status":201`) {
+		t.Errorf("expected log to contain response_status:201, got: %s", logOutput)
 	}
 }

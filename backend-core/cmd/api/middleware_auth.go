@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/przem4l/remedylog/internal/auth"
@@ -13,13 +15,13 @@ func (cfg *apiConfig) middlewareAuth(handler authedHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token, err := auth.GetBearerToken(r.Header)
 		if err != nil {
-			cfg.respondWithError(w, http.StatusUnauthorized, "Couldn't find JWT", err)
+			cfg.respondWithError(w, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), fmt.Errorf("Couldn't find JWT: %w", err))
 			return
 		}
 
 		userID, err := auth.ValidateJWT(token, cfg.JWTSecret)
 		if err != nil {
-			cfg.respondWithError(w, http.StatusUnauthorized, "Invalid or expired JWT", err)
+			cfg.respondWithError(w, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), fmt.Errorf("Invalid or expired JWT: %w", err))
 			return
 		}
 
@@ -56,7 +58,7 @@ func (cfg *apiConfig) middlewareRequireRole(requiredRole string, handler authedH
 			userLevel := getRoleLevel(user.Role)
 			requiredLevel := getRoleLevel(requiredRole)
 			if userLevel < requiredLevel {
-				cfg.respondWithError(w, http.StatusForbidden, "Access denied: insufficient permissions", nil)
+				cfg.respondWithError(w, http.StatusForbidden, http.StatusText(http.StatusForbidden), errors.New("Access denied: insufficient permissions"))
 				return
 			}
 
