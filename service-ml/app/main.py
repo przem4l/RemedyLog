@@ -72,7 +72,8 @@ def categorize_ticket(ticket: TicketRequest):
 
         duration = time.time() - start_time
         logger.info(
-            f"Categorized ticket in {duration:.4f}s. Result: {prediction['category']}"
+            "Categorized ticket",
+            extra={"duration_s": round(duration, 4), "category": prediction["category"]},
         )
         return prediction
     except Exception as e:

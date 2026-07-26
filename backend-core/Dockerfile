@@ -11,9 +11,9 @@ ARG BUILD_TIME=unknown
 
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags "-X github.com/przem4l/remedylog/internal/build.GitSHA=$GIT_SHA -X github.com/przem4l/remedylog/internal/build.BuildTime=$BUILD_TIME" -o /api ./cmd/api
 
-FROM debian:stable-slim
+FROM alpine:latest
 
-RUN apt-get update && apt-get install -y ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apk add --no-cache ca-certificates wget
 WORKDIR /app
 
 COPY --from=builder /api /api

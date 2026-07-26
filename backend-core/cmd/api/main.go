@@ -136,29 +136,33 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	serverErr := make(chan error, 1)
+
 	go func() {
 		cleanPort := strings.ReplaceAll(port, "\n", "")
 		cleanPort = strings.ReplaceAll(cleanPort, "\r", "")
 
 		logger.Info("Starting server", "port", cleanPort)
 
-		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			logger.Error("Server error", "error", err)
-			os.Exit(1)
-		}
+		serverErr <- server.ListenAndServe()
 	}()
 
-	<-ctx.Done()
-	logger.Info("Shutting down gracefully...")
+	select {
+	case err := <-serverErr:
+		if err != nil && err != http.ErrServerClosed {
+			logger.Error("Server error", "error", err)
+		}
+	case <-ctx.Done():
+		logger.Info("Shutting down gracefully...")
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
 
-	if err := server.Shutdown(shutdownCtx); err != nil {
-		logger.Error("Server forced to shutdown", "error", err)
-		os.Exit(1)
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			logger.Error("Server forced to shutdown", "error", err)
+		}
+		logger.Info("Server stopped cleanly")
 	}
-	logger.Info("Server stopped cleanly")
 }
 
 func (cfg *apiConfig) handlerReadiness(w http.ResponseWriter, r *http.Request) {
