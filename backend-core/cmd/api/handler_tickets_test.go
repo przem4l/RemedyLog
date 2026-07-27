@@ -513,7 +513,7 @@ func TestHandlerTicketsForceAssign(t *testing.T) {
 			reqBody: parametersForceAssign{AssignedTo: targetID},
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().GetUserById(gomock.Any(), targetID).Return(database.User{ID: targetID, Role: "junior"}, nil).AnyTimes()
-				db.EXPECT().GetRoleLimit(gomock.Any(), "junior").Return(int32(5), nil).AnyTimes()
+				db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 5}, nil).AnyTimes()
 				db.EXPECT().GetActiveTicketsCount(gomock.Any(), gomock.Any()).Return(int64(0), nil).AnyTimes()
 
 				nullUUID := uuid.NullUUID{UUID: targetID, Valid: true}
@@ -530,7 +530,7 @@ func TestHandlerTicketsForceAssign(t *testing.T) {
 			reqBody: parametersForceAssign{AssignedTo: targetID},
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().GetUserById(gomock.Any(), targetID).Return(database.User{ID: targetID, Role: "junior"}, nil).AnyTimes()
-				db.EXPECT().GetRoleLimit(gomock.Any(), "junior").Return(int32(5), nil).AnyTimes()
+				db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 5}, nil).AnyTimes()
 				db.EXPECT().GetActiveTicketsCount(gomock.Any(), gomock.Any()).Return(int64(5), nil).AnyTimes()
 			},
 			expectedCode: http.StatusForbidden,
