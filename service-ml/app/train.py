@@ -1,6 +1,7 @@
 import csv
 import os
 import pickle
+import logging
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import make_pipeline
@@ -25,7 +26,8 @@ def train_model():
 
     with open(model_path, "wb") as f:
         pickle.dump(model, f)
-    print(f"Model successfully trained and saved to {model_path}")
+    
+    logging.getLogger(__name__).info("Model trained", extra={"path": model_path})
 
 
 if __name__ == "__main__":

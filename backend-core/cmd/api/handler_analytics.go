@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
@@ -22,7 +24,11 @@ func (cfg *apiConfig) handlerAnalyticsTechnician(w http.ResponseWriter, r *http.
 		UUID:  targetID,
 		Valid: true,
 	}
-	stats, err := cfg.DB.GetTechnicianPerformance(r.Context(), targetNullUUID)
+
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	stats, err := cfg.DB.GetTechnicianPerformance(ctx, targetNullUUID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch technician stats", err)
 		return
@@ -31,13 +37,16 @@ func (cfg *apiConfig) handlerAnalyticsTechnician(w http.ResponseWriter, r *http.
 }
 
 func (cfg *apiConfig) handlerAnalyticsOverview(w http.ResponseWriter, r *http.Request, user database.User) {
-	stats, err := cfg.DB.GetTeamStats(r.Context())
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	stats, err := cfg.DB.GetTeamStats(ctx)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch team stats", err)
 		return
 	}
 
-	sla, err := cfg.DB.GetSLABreachRate(r.Context())
+	sla, err := cfg.DB.GetSLABreachRate(ctx)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch SLA stats", err)
 		return
@@ -47,13 +56,13 @@ func (cfg *apiConfig) handlerAnalyticsOverview(w http.ResponseWriter, r *http.Re
 		breachPercentage = (float64(sla.BreachedCount) / float64(sla.TotalResolved)) * 100
 	}
 
-	workload, err := cfg.DB.GetWorkloadDistribution(r.Context())
+	workload, err := cfg.DB.GetWorkloadDistribution(ctx)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch workload distribution", err)
 		return
 	}
 
-	bottlenecks, err := cfg.DB.GetCategoryBottlenecks(r.Context())
+	bottlenecks, err := cfg.DB.GetCategoryBottlenecks(ctx)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch bottlenecks", err)
 		return

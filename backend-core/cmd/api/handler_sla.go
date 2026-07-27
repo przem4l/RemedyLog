@@ -35,7 +35,7 @@ func (cfg *apiConfig) handlerUpdateSLA(w http.ResponseWriter, r *http.Request, u
 	}
 
 	setting, err := cfg.DB.UpdateSLAHours(r.Context(), database.UpdateSLAHoursParams{
-		PriorityLevel: priorityLevel,
+		PriorityLevel: priorityLower,
 		DeadlineHours: params.DeadlineHours,
 	})
 	if err != nil {
@@ -45,7 +45,7 @@ func (cfg *apiConfig) handlerUpdateSLA(w http.ResponseWriter, r *http.Request, u
 
 	err = cfg.DB.UpdateUnassignedTicketSLAs(r.Context(), database.UpdateUnassignedTicketSLAsParams{
 		Hours:    params.DeadlineHours,
-		Priority: priorityLevel,
+		Priority: priorityLower,
 	})
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Updated SLA but couldn't recalculate pending tickets", err)
