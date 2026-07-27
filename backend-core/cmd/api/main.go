@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -34,6 +35,14 @@ func main() {
 		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
 			if a.Key == "password" || a.Key == "api_key" || a.Key == "old_password" || a.Key == "new_password" {
 				return slog.String(a.Key, "***MASKED***")
+			}
+			if a.Value.Kind() == slog.KindString {
+				if parsedURL, err := url.Parse(a.Value.String()); err == nil && parsedURL.User != nil {
+					if _, hasPassword := parsedURL.User.Password(); hasPassword {
+						parsedURL.User = url.UserPassword(parsedURL.User.Username(), "***MASKED***")
+						return slog.String(a.Key, parsedURL.String())
+					}
+				}
 			}
 			return a
 		},

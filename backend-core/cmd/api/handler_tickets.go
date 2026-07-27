@@ -184,20 +184,8 @@ func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	limit, err := cfg.DB.GetRoleLimit(r.Context(), user.Role)
-	if err != nil {
-		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch role limits", err)
-		return
-	}
-
-	count, err := cfg.DB.GetActiveTicketsCount(r.Context(), uuid.NullUUID{UUID: user.ID, Valid: true})
-	if err != nil {
-		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't count active tickets", err)
-		return
-	}
-
-	if count >= int64(limit) {
-		cfg.respondWithError(w, r, http.StatusForbidden, "You have reached your active ticket limit", nil)
+	if err := cfg.checkUserLimit(r.Context(), user); err != nil {
+		cfg.respondWithError(w, r, http.StatusForbidden, err.Error(), nil)
 		return
 	}
 
@@ -305,18 +293,8 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	limit, err := cfg.DB.GetRoleLimit(r.Context(), targetUser.Role)
-	if err != nil {
-		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch role limits", err)
-		return
-	}
-	count, err := cfg.DB.GetActiveTicketsCount(r.Context(), uuid.NullUUID{UUID: targetUser.ID, Valid: true})
-	if err != nil {
-		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't count active tickets", err)
-		return
-	}
-	if count >= int64(limit) {
-		cfg.respondWithError(w, r, http.StatusForbidden, "Target user has already reached their active ticket limit!", nil)
+	if err := cfg.checkUserLimit(r.Context(), targetUser); err != nil {
+		cfg.respondWithError(w, r, http.StatusForbidden, err.Error(), nil)
 		return
 	}
 
