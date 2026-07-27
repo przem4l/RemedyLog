@@ -80,6 +80,8 @@ func middlewareLogger(logger *slog.Logger, next http.Handler) http.Handler {
 			"request_body_bytes", reqSpy.bytesRead,
 			"response_body_bytes", wrapper.bytesWritten,
 			"request_id", r.Header.Get("X-Request-ID"),
+			"user_agent", r.UserAgent(),
+			"content_type", r.Header.Get("Content-Type"),
 		}
 
 		if logCtx.Username != "" {

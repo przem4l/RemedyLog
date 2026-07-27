@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -60,7 +61,7 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 
 	buff := make([]byte, 512)
 	_, err = file.Read(buff)
-	if err != nil && err != io.EOF {
+	if err != nil && !errors.Is(err, io.EOF) {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Error reading file", err)
 		return
 	}
