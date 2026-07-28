@@ -136,7 +136,9 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	activeTicketsGauge.Inc()
+	if cfg.ActiveTicketsGauge != nil {
+		cfg.ActiveTicketsGauge.Inc()
+	}
 
 	cfg.respondWithJSON(w, http.StatusCreated, databaseTicketToTicket(ticket))
 }
@@ -395,7 +397,9 @@ func (cfg *apiConfig) handlerTicketsResolve(w http.ResponseWriter, r *http.Reque
 		cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", ticket.ID, "action", "TICKET_RESOLVED")
 	}
 
-	activeTicketsGauge.Dec()
+	if cfg.ActiveTicketsGauge != nil {
+		cfg.ActiveTicketsGauge.Dec()
+	}
 	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
 }
 
@@ -445,7 +449,9 @@ func (cfg *apiConfig) handlerTicketsClose(w http.ResponseWriter, r *http.Request
 	}
 
 	if ticketBefore.Status != "Solved" && ticketBefore.Status != "Client Approved" && ticketBefore.Status != "Closed" {
-		activeTicketsGauge.Dec()
+		if cfg.ActiveTicketsGauge != nil {
+			cfg.ActiveTicketsGauge.Dec()
+		}
 	}
 
 	_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{

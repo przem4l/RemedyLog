@@ -14,6 +14,8 @@ import (
 
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/przem4l/remedylog/internal/build"
 	"github.com/przem4l/remedylog/internal/database"
@@ -22,12 +24,13 @@ import (
 )
 
 type apiConfig struct {
-	DB         database.Querier
-	MLClient   mlclient.MLClient
-	sqlDB      *sql.DB
-	Logger     *slog.Logger
-	JWTSecret  string
-	CorsOrigin string
+	DB                 database.Querier
+	MLClient           mlclient.MLClient
+	sqlDB              *sql.DB
+	Logger             *slog.Logger
+	JWTSecret          string
+	CorsOrigin         string
+	ActiveTicketsGauge prometheus.Gauge
 }
 
 func main() {
@@ -42,6 +45,14 @@ func main() {
 						parsedURL.User = url.UserPassword(parsedURL.User.Username(), "***MASKED***")
 						return slog.String(a.Key, parsedURL.String())
 					}
+				}
+			}
+			if a.Key == "error" {
+				if err, ok := a.Value.Any().(error); ok {
+					return slog.Group("error", slog.String("msg", err.Error()))
+				}
+				if a.Value.Kind() == slog.KindString {
+					return slog.Group("error", slog.String("msg", a.Value.String()))
 				}
 			}
 			return a
@@ -116,17 +127,18 @@ func main() {
 	}
 
 	cfg := apiConfig{
-		DB:         dbQueries,
-		MLClient:   mlClient,
-		sqlDB:      db,
-		Logger:     logger,
-		JWTSecret:  jwtSecret,
-		CorsOrigin: corsOrigin,
+		DB:                 dbQueries,
+		MLClient:           mlClient,
+		sqlDB:              db,
+		Logger:             logger,
+		JWTSecret:          jwtSecret,
+		CorsOrigin:         corsOrigin,
+		ActiveTicketsGauge: promauto.NewGauge(prometheus.GaugeOpts{Name: "active_tickets_gauge", Help: "Current number of active tickets"}),
 	}
 
 	activeTicketsCount, err := dbQueries.GetGlobalActiveTicketsCount(context.Background())
 	if err == nil {
-		activeTicketsGauge.Set(float64(activeTicketsCount))
+		cfg.ActiveTicketsGauge.Set(float64(activeTicketsCount))
 	} else {
 		logger.Error("Failed to fetch initial active tickets count", "error", err)
 	}
