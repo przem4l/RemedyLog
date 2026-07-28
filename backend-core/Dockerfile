@@ -20,4 +20,6 @@ COPY --from=builder /api /api
 
 EXPOSE 8080
 
+HEALTHCHECK CMD wget --no-verbose --tries=1 --spider http://localhost:8080/healthz || exit 1
+
 CMD ["/api"]
