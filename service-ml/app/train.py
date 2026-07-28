@@ -26,7 +26,7 @@ def train_model():
 
     with open(model_path, "wb") as f:
         pickle.dump(model, f)
-    
+
     logging.getLogger(__name__).info("Model trained", extra={"path": model_path})
 
 
