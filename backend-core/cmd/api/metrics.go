@@ -22,11 +22,4 @@ var (
 		},
 		[]string{"method", "path"},
 	)
-
-	activeTicketsGauge = promauto.NewGauge(
-		prometheus.GaugeOpts{
-			Name: "active_tickets_gauge",
-			Help: "Current number of active tickets",
-		},
-	)
 )
