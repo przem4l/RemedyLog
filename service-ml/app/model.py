@@ -1,10 +1,13 @@
 import csv
+import logging
 import os
 import pickle
 from typing import Optional
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import make_pipeline
+
+logger = logging.getLogger(__name__)
 
 
 def load_dataset(csv_path: Optional[str] = None) -> tuple[list[str], list[str]]:
@@ -28,6 +31,15 @@ def build_and_train_model(csv_path: Optional[str] = None):
     training_texts, training_labels = load_dataset(csv_path)
     model = make_pipeline(TfidfVectorizer(stop_words="english"), MultinomialNB())
     model.fit(training_texts, training_labels)
+    accuracy = round(float(model.score(training_texts, training_labels)), 4)
+    logger.info(
+        "Built and trained classification model",
+        extra={
+            "num_samples": len(training_texts),
+            "num_classes": len(model.classes_),
+            "training_accuracy": accuracy,
+        },
+    )
     return model
 
 
@@ -39,6 +51,13 @@ class TicketClassifier:
         if os.path.exists(model_path):
             with open(model_path, "rb") as f:
                 self.model = pickle.load(f)
+            logger.info(
+                "Loaded pretrained classifier model",
+                extra={
+                    "source": model_path,
+                    "num_classes": len(self.model.classes_),
+                },
+            )
         else:
             self.model = build_and_train_model()
 
