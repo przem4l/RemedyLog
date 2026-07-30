@@ -112,10 +112,18 @@ func main() {
 
 	db, err := sql.Open("postgres", dbURL)
 	if err != nil {
-		logger.Error("Cannot connect to database", "error", err)
+		logger.Error("Cannot open database handle", "error", err)
 		os.Exit(1)
 	}
 	defer db.Close()
+
+	pingCtx, pingCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer pingCancel()
+
+	if err := db.PingContext(pingCtx); err != nil {
+		logger.Error("Cannot connect to database (ping failed)", "error", err)
+		os.Exit(1)
+	}
 
 	dbQueries := database.New(db)
 
