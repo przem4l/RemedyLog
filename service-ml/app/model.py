@@ -1,9 +1,34 @@
 import csv
 import os
 import pickle
+from typing import Optional
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import make_pipeline
+
+
+def load_dataset(csv_path: Optional[str] = None) -> tuple[list[str], list[str]]:
+    if csv_path is None:
+        current_dir = os.path.dirname(__file__)
+        csv_path = os.path.join(current_dir, "data.csv")
+
+    training_texts = []
+    training_labels = []
+
+    with open(csv_path, mode="r", encoding="utf-8") as file:
+        reader = csv.DictReader(file)
+        for row in reader:
+            training_texts.append(row["text"])
+            training_labels.append(f"{row['category']}:{row['subcategory']}")
+
+    return training_texts, training_labels
+
+
+def build_and_train_model(csv_path: Optional[str] = None):
+    training_texts, training_labels = load_dataset(csv_path)
+    model = make_pipeline(TfidfVectorizer(stop_words="english"), MultinomialNB())
+    model.fit(training_texts, training_labels)
+    return model
 
 
 class TicketClassifier:
@@ -15,25 +40,7 @@ class TicketClassifier:
             with open(model_path, "rb") as f:
                 self.model = pickle.load(f)
         else:
-            self.model = make_pipeline(
-                TfidfVectorizer(stop_words="english"), MultinomialNB()
-            )
-            self._load_and_train()
-
-    def _load_and_train(self):
-        training_texts = []
-        training_labels = []
-
-        current_dir = os.path.dirname(__file__)
-        csv_path = os.path.join(current_dir, "data.csv")
-
-        with open(csv_path, mode="r", encoding="utf-8") as file:
-            reader = csv.DictReader(file)
-            for row in reader:
-                training_texts.append(row["text"])
-                training_labels.append(f"{row['category']}:{row['subcategory']}")
-
-        self.model.fit(training_texts, training_labels)
+            self.model = build_and_train_model()
 
     def predict(self, text: str) -> dict[str, str]:
         probs = self.model.predict_proba([text])[0]

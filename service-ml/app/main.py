@@ -1,4 +1,7 @@
+import json
+import logging
 import os
+import time
 from typing import Optional
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
@@ -11,13 +14,53 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
-import logging
-import time
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-)
+class JsonFormatter(logging.Formatter):
+    STANDARD_ATTRS = {
+        "args",
+        "asctime",
+        "created",
+        "exc_info",
+        "exc_text",
+        "filename",
+        "funcName",
+        "levelname",
+        "levelno",
+        "lineno",
+        "module",
+        "msecs",
+        "msg",
+        "message",
+        "name",
+        "pathname",
+        "process",
+        "processName",
+        "relativeCreated",
+        "stack_info",
+        "thread",
+        "threadName",
+        "taskName",
+    }
+
+    def format(self, record: logging.LogRecord) -> str:
+        log_obj = {
+            "timestamp": self.formatTime(record, self.datefmt),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": record.getMessage(),
+        }
+        if record.exc_info:
+            log_obj["exception"] = self.formatException(record.exc_info)
+        for key, val in record.__dict__.items():
+            if key not in self.STANDARD_ATTRS:
+                log_obj[key] = val
+        return json.dumps(log_obj)
+
+
+handler = logging.StreamHandler()
+handler.setFormatter(JsonFormatter())
+logging.basicConfig(level=logging.INFO, handlers=[handler])
+
 logger = logging.getLogger(__name__)
 
 logger.info("Starting RemedyLog ML Service")
@@ -80,5 +123,9 @@ def categorize_ticket(ticket: TicketRequest):
         )
         return prediction
     except Exception as e:
-        logger.error(f"Error during prediction: {e}", exc_info=True)
+        logger.error(
+            "Error during prediction",
+            exc_info=True,
+            extra={"error": str(e)},
+        )
         raise
