@@ -65,11 +65,17 @@ func middlewareLogger(logger *slog.Logger, next http.Handler) http.Handler {
 		}
 		r.Body = reqSpy
 
-		wrapper := &responseWriterWrapper{
-			ResponseWriter: w,
-			statusCode:     http.StatusOK,
+		var wrapper *responseWriterWrapper
+		if existing, ok := w.(*responseWriterWrapper); ok {
+			wrapper = existing
+			next.ServeHTTP(w, r)
+		} else {
+			wrapper = &responseWriterWrapper{
+				ResponseWriter: w,
+				statusCode:     http.StatusOK,
+			}
+			next.ServeHTTP(wrapper, r)
 		}
-		next.ServeHTTP(wrapper, r)
 
 		args := []any{
 			"method", r.Method,

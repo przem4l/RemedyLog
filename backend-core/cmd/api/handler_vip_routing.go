@@ -18,6 +18,23 @@ func (cfg *apiConfig) handlerVIPRoutingCreate(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	if params.ClientID == uuid.Nil || params.TechnicianID == uuid.Nil {
+		cfg.respondWithError(w, r, http.StatusBadRequest, "client_id and technician_id are required", nil)
+		return
+	}
+
+	_, err := cfg.DB.GetUserById(r.Context(), params.ClientID)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusNotFound, "Client user not found", err)
+		return
+	}
+
+	_, err = cfg.DB.GetUserById(r.Context(), params.TechnicianID)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusNotFound, "Technician user not found", err)
+		return
+	}
+
 	vipRouting, err := cfg.DB.CreateVIPRouting(r.Context(), database.CreateVIPRoutingParams{
 		ClientID:     params.ClientID,
 		TechnicianID: params.TechnicianID,

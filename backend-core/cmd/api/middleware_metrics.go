@@ -13,15 +13,21 @@ func middlewareMetrics(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 
-		wrapper := &responseWriterWrapper{
-			ResponseWriter: w,
-			statusCode:     http.StatusOK,
+		var statusCode *int
+		if wrapper, ok := w.(*responseWriterWrapper); ok {
+			statusCode = &wrapper.statusCode
+			next.ServeHTTP(w, r)
+		} else {
+			wrapper := &responseWriterWrapper{
+				ResponseWriter: w,
+				statusCode:     http.StatusOK,
+			}
+			statusCode = &wrapper.statusCode
+			next.ServeHTTP(wrapper, r)
 		}
 
-		next.ServeHTTP(wrapper, r)
-
 		duration := time.Since(start).Seconds()
-		status := strconv.Itoa(wrapper.statusCode)
+		status := strconv.Itoa(*statusCode)
 
 		normalizedPath := uuidRegex.ReplaceAllString(r.URL.Path, "{id}")
 
