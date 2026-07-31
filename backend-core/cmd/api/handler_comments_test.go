@@ -27,7 +27,8 @@ func TestHandlerCommentsCreate(t *testing.T) {
 	}{
 		{
 			name:    "Success",
-			reqBody: parametersCreateComment{Content: "Printer is blinking red again!"},
+			reqBody: map[string]string{"content": "Printer is blinking red again!"},
+
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:     ticketID,
@@ -57,7 +58,8 @@ func TestHandlerCommentsCreate(t *testing.T) {
 		},
 		{
 			name:    "DB Error",
-			reqBody: parametersCreateComment{Content: "Printer is blinking red again!"},
+			reqBody: map[string]string{"content": "Printer is blinking red again!"},
+
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:     ticketID,

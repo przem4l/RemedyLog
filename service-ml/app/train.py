@@ -10,7 +10,7 @@ except ImportError:
 
 def train_model():
     current_dir = os.path.dirname(__file__)
-    model_path = os.path.join(current_dir, "model.pkl")
+    model_path = os.path.join(current_dir, "data", "model.pkl")
 
     model = build_and_train_model()
 

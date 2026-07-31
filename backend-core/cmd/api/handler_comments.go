@@ -6,10 +6,6 @@ import (
 	"github.com/przem4l/remedylog/internal/database"
 )
 
-type parametersCreateComment struct {
-	Content string `json:"content"`
-}
-
 func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Request, user database.User) {
 	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
@@ -27,7 +23,11 @@ func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	params := parametersCreateComment{}
+	type parameters struct {
+		Content string `json:"content"`
+	}
+
+	params := parameters{}
 	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
 		return
 	}

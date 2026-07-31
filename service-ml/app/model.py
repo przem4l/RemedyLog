@@ -7,13 +7,20 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import make_pipeline
 
+__all__ = [
+    "TicketClassifier",
+    "classifier",
+    "load_dataset",
+    "build_and_train_model",
+]
+
 logger = logging.getLogger(__name__)
 
 
 def load_dataset(csv_path: Optional[str] = None) -> tuple[list[str], list[str]]:
     if csv_path is None:
         current_dir = os.path.dirname(__file__)
-        csv_path = os.path.join(current_dir, "data.csv")
+        csv_path = os.path.join(current_dir, "data", "data.csv")
 
     training_texts = []
     training_labels = []
@@ -46,7 +53,7 @@ def build_and_train_model(csv_path: Optional[str] = None):
 class TicketClassifier:
     def __init__(self):
         current_dir = os.path.dirname(__file__)
-        model_path = os.path.join(current_dir, "model.pkl")
+        model_path = os.path.join(current_dir, "data", "model.pkl")
 
         if os.path.exists(model_path):
             with open(model_path, "rb") as f:

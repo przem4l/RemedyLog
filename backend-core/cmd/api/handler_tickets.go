@@ -10,16 +10,16 @@ import (
 	"github.com/przem4l/remedylog/internal/database"
 )
 
-type parametersCreateTicket struct {
-	Title       string  `json:"title"`
-	Description string  `json:"description"`
-	Priority    string  `json:"priority,omitempty"`
-	Category    string  `json:"category"`
-	Subcategory *string `json:"subcategory"`
-}
-
 func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Request, user database.User) {
-	params := parametersCreateTicket{}
+	type parameters struct {
+		Title       string  `json:"title"`
+		Description string  `json:"description"`
+		Priority    string  `json:"priority,omitempty"`
+		Category    string  `json:"category"`
+		Subcategory *string `json:"subcategory"`
+	}
+
+	params := parameters{}
 	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
@@ -274,17 +274,17 @@ func (cfg *apiConfig) handlerTicketsUnassign(w http.ResponseWriter, r *http.Requ
 	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
 }
 
-type parametersForceAssign struct {
-	AssignedTo uuid.UUID `json:"assigned_to"`
-}
-
 func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.Request, user database.User) {
 	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
 		return
 	}
 
-	params := parametersForceAssign{}
+	type parameters struct {
+		AssignedTo uuid.UUID `json:"assigned_to"`
+	}
+
+	params := parameters{}
 	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
