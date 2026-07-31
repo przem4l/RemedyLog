@@ -6,10 +6,6 @@ import (
 	"github.com/przem4l/remedylog/internal/database"
 )
 
-type parametersUpdateSetting struct {
-	Value string `json:"value"`
-}
-
 func (cfg *apiConfig) handlerUpdateGlobalSetting(w http.ResponseWriter, r *http.Request, user database.User) {
 	key := r.PathValue("key")
 	if key == "" {
@@ -17,7 +13,11 @@ func (cfg *apiConfig) handlerUpdateGlobalSetting(w http.ResponseWriter, r *http.
 		return
 	}
 
-	params := parametersUpdateSetting{}
+	type parameters struct {
+		Value string `json:"value"`
+	}
+
+	params := parameters{}
 	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
 		return
 	}

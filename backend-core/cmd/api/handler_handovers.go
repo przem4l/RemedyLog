@@ -157,18 +157,18 @@ func (cfg *apiConfig) handlerHandoversGetAllPending(w http.ResponseWriter, r *ht
 	cfg.respondWithJSON(w, http.StatusOK, handovers)
 }
 
-type parametersAdminResolve struct {
-	Action       string     `json:"action"`
-	TargetUserID *uuid.UUID `json:"target_user_id,omitempty"`
-}
-
 func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *http.Request, user database.User) {
 	handoverID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid handover ID")
 	if !ok {
 		return
 	}
 
-	params := parametersAdminResolve{}
+	type parameters struct {
+		Action       string     `json:"action"`
+		TargetUserID *uuid.UUID `json:"target_user_id,omitempty"`
+	}
+
+	params := parameters{}
 	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
 		return
 	}

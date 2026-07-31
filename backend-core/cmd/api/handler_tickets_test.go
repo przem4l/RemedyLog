@@ -29,10 +29,10 @@ func TestHandlerTicketsCreate(t *testing.T) {
 	}{
 		{
 			name: "Success",
-			reqBody: parametersCreateTicket{
-				Title:       "Test printer",
-				Description: "Not working",
-				Category:    "Hardware",
+			reqBody: map[string]interface{}{
+				"title":       "Test printer",
+				"description": "Not working",
+				"category":    "Hardware",
 			},
 			setupMocks: func(db *database.MockQuerier, ml *mlclient.MockMLClient) {
 				db.EXPECT().GetVIPRoutingForClient(gomock.Any(), gomock.Any()).Return(database.VipRouting{}, sql.ErrNoRows).AnyTimes()
@@ -62,26 +62,24 @@ func TestHandlerTicketsCreate(t *testing.T) {
 			},
 		},
 		{
-			name: "ML Service Error",
-			reqBody: parametersCreateTicket{
-				Title:       "Test printer",
-				Description: "Not working",
-				Category:    "Other",
+			name: "Create Ticket Success (Other Category)",
+			reqBody: map[string]interface{}{
+				"title":       "Test printer",
+				"description": "Not working",
+				"category":    "Other",
 			},
 			setupMocks: func(db *database.MockQuerier, ml *mlclient.MockMLClient) {
 				db.EXPECT().GetVIPRoutingForClient(gomock.Any(), gomock.Any()).Return(database.VipRouting{}, sql.ErrNoRows).AnyTimes()
 				db.EXPECT().GetSLAHours(gomock.Any(), gomock.Any()).Return(int32(24), nil).AnyTimes()
 				db.EXPECT().GetAllRoutingRules(gomock.Any()).Return([]database.RoutingRule{}, nil).AnyTimes()
 
-				db.EXPECT().CreateTicket(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx interface{}, arg database.CreateTicketParams) (database.Ticket, error) {
-					return database.Ticket{
-						ID:          uuid.New(),
-						Title:       arg.Title,
-						Description: arg.Description,
-						Category:    arg.Category,
-						UserID:      testUser.ID,
-					}, nil
-				}).Times(1)
+				db.EXPECT().CreateTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{
+					ID:          uuid.New(),
+					Title:       "Test printer",
+					Description: "Not working",
+					Category:    "Other",
+					UserID:      testUser.ID,
+				}, nil).Times(1)
 				db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
 			},
 			expectedCode: http.StatusCreated,
@@ -95,10 +93,11 @@ func TestHandlerTicketsCreate(t *testing.T) {
 				}
 			},
 		},
+
 		{
 			name: "Empty Title",
-			reqBody: parametersCreateTicket{
-				Description: "Not working",
+			reqBody: map[string]interface{}{
+				"description": "Not working",
 			},
 			setupMocks:    func(db *database.MockQuerier, ml *mlclient.MockMLClient) {},
 			expectedCode:  http.StatusBadRequest,
@@ -106,11 +105,11 @@ func TestHandlerTicketsCreate(t *testing.T) {
 		},
 		{
 			name: "Invalid Priority",
-			reqBody: parametersCreateTicket{
-				Title:       "Test printer",
-				Description: "Not working",
-				Priority:    "SuperHigh",
-				Category:    "Hardware",
+			reqBody: map[string]interface{}{
+				"title":       "Test printer",
+				"description": "Not working",
+				"priority":    "SuperHigh",
+				"category":    "Hardware",
 			},
 			setupMocks: func(db *database.MockQuerier, ml *mlclient.MockMLClient) {
 				db.EXPECT().GetVIPRoutingForClient(gomock.Any(), gomock.Any()).Return(database.VipRouting{}, sql.ErrNoRows).AnyTimes()
@@ -120,10 +119,10 @@ func TestHandlerTicketsCreate(t *testing.T) {
 		},
 		{
 			name: "DB Error",
-			reqBody: parametersCreateTicket{
-				Title:       "Test printer",
-				Description: "Not working",
-				Category:    "Hardware",
+			reqBody: map[string]interface{}{
+				"title":       "Test printer",
+				"description": "Not working",
+				"category":    "Hardware",
 			},
 			setupMocks: func(db *database.MockQuerier, ml *mlclient.MockMLClient) {
 				db.EXPECT().GetVIPRoutingForClient(gomock.Any(), gomock.Any()).Return(database.VipRouting{}, sql.ErrNoRows).AnyTimes()
@@ -137,10 +136,10 @@ func TestHandlerTicketsCreate(t *testing.T) {
 		},
 		{
 			name: "Auto-Routing Match",
-			reqBody: parametersCreateTicket{
-				Title:       "Issue with network",
-				Description: "No internet",
-				Category:    "Hardware",
+			reqBody: map[string]interface{}{
+				"title":       "Issue with network",
+				"description": "No internet",
+				"category":    "Hardware",
 			},
 			setupMocks: func(db *database.MockQuerier, ml *mlclient.MockMLClient) {
 				db.EXPECT().GetVIPRoutingForClient(gomock.Any(), gomock.Any()).Return(database.VipRouting{}, sql.ErrNoRows).AnyTimes()
@@ -408,7 +407,8 @@ func TestHandlerUpdateSLA(t *testing.T) {
 	}{
 		{
 			name:    "Success",
-			reqBody: parametersUpdateSLA{DeadlineHours: 99},
+			reqBody: map[string]int32{"deadline_hours": 99},
+
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().UpdateSLAHours(gomock.Any(), gomock.Any()).Return(database.SlaSetting{
 					PriorityLevel: "Critical",
@@ -510,7 +510,7 @@ func TestHandlerTicketsForceAssign(t *testing.T) {
 	}{
 		{
 			name:    "Success",
-			reqBody: parametersForceAssign{AssignedTo: targetID},
+			reqBody: map[string]interface{}{"assigned_to": targetID},
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().GetUserById(gomock.Any(), targetID).Return(database.User{ID: targetID, Role: "junior"}, nil).AnyTimes()
 				db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 5}, nil).AnyTimes()
@@ -527,7 +527,7 @@ func TestHandlerTicketsForceAssign(t *testing.T) {
 		},
 		{
 			name:    "Target Limit Exceeded",
-			reqBody: parametersForceAssign{AssignedTo: targetID},
+			reqBody: map[string]interface{}{"assigned_to": targetID},
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().GetUserById(gomock.Any(), targetID).Return(database.User{ID: targetID, Role: "junior"}, nil).AnyTimes()
 				db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 5}, nil).AnyTimes()

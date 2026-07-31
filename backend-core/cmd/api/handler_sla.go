@@ -7,10 +7,6 @@ import (
 	"github.com/przem4l/remedylog/internal/database"
 )
 
-type parametersUpdateSLA struct {
-	DeadlineHours int32 `json:"deadline_hours"`
-}
-
 func (cfg *apiConfig) handlerUpdateSLA(w http.ResponseWriter, r *http.Request, user database.User) {
 	priorityLevel := r.PathValue("priority")
 	if priorityLevel == "" {
@@ -24,7 +20,11 @@ func (cfg *apiConfig) handlerUpdateSLA(w http.ResponseWriter, r *http.Request, u
 		return
 	}
 
-	params := parametersUpdateSLA{}
+	type parameters struct {
+		DeadlineHours int32 `json:"deadline_hours"`
+	}
+
+	params := parameters{}
 	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
