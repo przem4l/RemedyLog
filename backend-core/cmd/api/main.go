@@ -15,7 +15,6 @@ import (
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
 	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/przem4l/remedylog/internal/build"
 	"github.com/przem4l/remedylog/internal/database"
@@ -24,13 +23,15 @@ import (
 )
 
 type apiConfig struct {
-	DB                 database.Querier
-	MLClient           mlclient.MLClient
-	sqlDB              *sql.DB
-	Logger             *slog.Logger
-	JWTSecret          string
-	CorsOrigin         string
-	ActiveTicketsGauge prometheus.Gauge
+	DB                         database.Querier
+	MLClient                   mlclient.MLClient
+	sqlDB                      *sql.DB
+	Logger                     *slog.Logger
+	JWTSecret                  string
+	CorsOrigin                 string
+	ActiveTicketsGauge         prometheus.Gauge
+	HTTPRequestsTotal          *prometheus.CounterVec
+	HTTPRequestDurationSeconds *prometheus.HistogramVec
 }
 
 func main() {
@@ -117,6 +118,10 @@ func main() {
 	}
 	defer db.Close()
 
+	db.SetMaxOpenConns(25)
+	db.SetMaxIdleConns(5)
+	db.SetConnMaxLifetime(5 * time.Minute)
+
 	pingCtx, pingCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer pingCancel()
 
@@ -134,14 +139,18 @@ func main() {
 		corsOrigin = "*"
 	}
 
+	activeGauge, httpTotal, httpDuration := initMetrics()
+
 	cfg := apiConfig{
-		DB:                 dbQueries,
-		MLClient:           mlClient,
-		sqlDB:              db,
-		Logger:             logger,
-		JWTSecret:          jwtSecret,
-		CorsOrigin:         corsOrigin,
-		ActiveTicketsGauge: promauto.NewGauge(prometheus.GaugeOpts{Name: "active_tickets_gauge", Help: "Current number of active tickets"}),
+		DB:                         dbQueries,
+		MLClient:                   mlClient,
+		sqlDB:                      db,
+		Logger:                     logger,
+		JWTSecret:                  jwtSecret,
+		CorsOrigin:                 corsOrigin,
+		ActiveTicketsGauge:         activeGauge,
+		HTTPRequestsTotal:          httpTotal,
+		HTTPRequestDurationSeconds: httpDuration,
 	}
 
 	activeTicketsCount, err := dbQueries.GetGlobalActiveTicketsCount(context.Background())
@@ -264,5 +273,5 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 	fileServer := http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads")))
 	mux.Handle("GET /uploads/", fileServer)
 
-	return otelhttp.NewHandler(cfg.middlewareCors(middlewareRequestID(middlewareMetrics(middlewareLogger(cfg.Logger, mux)))), "remedylog-api")
+	return otelhttp.NewHandler(cfg.middlewareCors(middlewareRequestID(cfg.middlewareMetrics(middlewareLogger(cfg.Logger, mux)))), "remedylog-api")
 }

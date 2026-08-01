@@ -13,7 +13,7 @@ func normalizePath(path string) string {
 	return uuidRegex.ReplaceAllString(path, "{id}")
 }
 
-func middlewareMetrics(next http.Handler) http.Handler {
+func (cfg *apiConfig) middlewareMetrics(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 
@@ -35,7 +35,11 @@ func middlewareMetrics(next http.Handler) http.Handler {
 
 		normalizedPath := normalizePath(r.URL.Path)
 
-		httpRequestsTotal.WithLabelValues(r.Method, normalizedPath, status).Inc()
-		httpRequestDurationSeconds.WithLabelValues(r.Method, normalizedPath).Observe(duration)
+		if cfg.HTTPRequestsTotal != nil {
+			cfg.HTTPRequestsTotal.WithLabelValues(r.Method, normalizedPath, status).Inc()
+		}
+		if cfg.HTTPRequestDurationSeconds != nil {
+			cfg.HTTPRequestDurationSeconds.WithLabelValues(r.Method, normalizedPath).Observe(duration)
+		}
 	})
 }

@@ -1,14 +1,19 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
 )
 
 func (cfg *apiConfig) handlerHandoversCreate(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
 		return
@@ -24,7 +29,8 @@ func (cfg *apiConfig) handlerHandoversCreate(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	ticket, err := cfg.DB.GetTicketById(r.Context(), ticketID)
+	ticket, err := cfg.DB.GetTicketById(ctx, ticketID)
+
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusNotFound, "Ticket not found", err)
 		return
@@ -34,13 +40,13 @@ func (cfg *apiConfig) handlerHandoversCreate(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	targetUser, err := cfg.DB.GetUserById(r.Context(), params.ToUser)
+	targetUser, err := cfg.DB.GetUserById(ctx, params.ToUser)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusNotFound, "Target user not found", err)
 		return
 	}
 
-	if err := cfg.checkUserLimit(r.Context(), targetUser); err != nil {
+	if err := cfg.checkUserLimit(ctx, targetUser); err != nil {
 		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
@@ -50,7 +56,7 @@ func (cfg *apiConfig) handlerHandoversCreate(w http.ResponseWriter, r *http.Requ
 		dbReason = sql.NullString{String: params.Reason, Valid: true}
 	}
 
-	handover, err := cfg.DB.CreateHandover(r.Context(), database.CreateHandoverParams{
+	handover, err := cfg.DB.CreateHandover(ctx, database.CreateHandoverParams{
 		ID:       uuid.New(),
 		TicketID: ticketID,
 		FromUser: user.ID,
@@ -66,7 +72,11 @@ func (cfg *apiConfig) handlerHandoversCreate(w http.ResponseWriter, r *http.Requ
 }
 
 func (cfg *apiConfig) handlerHandoversPending(w http.ResponseWriter, r *http.Request, user database.User) {
-	handovers, err := cfg.DB.GetPendingHandoversForUser(r.Context(), user.ID)
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	handovers, err := cfg.DB.GetPendingHandoversForUser(ctx, user.ID)
+
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch handovers", err)
 		return
