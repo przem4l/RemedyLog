@@ -9,6 +9,10 @@ import (
 
 var uuidRegex = regexp.MustCompile(`[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`)
 
+func normalizePath(path string) string {
+	return uuidRegex.ReplaceAllString(path, "{id}")
+}
+
 func middlewareMetrics(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -29,7 +33,7 @@ func middlewareMetrics(next http.Handler) http.Handler {
 		duration := time.Since(start).Seconds()
 		status := strconv.Itoa(*statusCode)
 
-		normalizedPath := uuidRegex.ReplaceAllString(r.URL.Path, "{id}")
+		normalizedPath := normalizePath(r.URL.Path)
 
 		httpRequestsTotal.WithLabelValues(r.Method, normalizedPath, status).Inc()
 		httpRequestDurationSeconds.WithLabelValues(r.Method, normalizedPath).Observe(duration)
