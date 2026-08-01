@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
 	"strconv"
@@ -59,7 +60,10 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	hours, err := cfg.DB.GetSLAHours(r.Context(), priority)
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	hours, err := cfg.DB.GetSLAHours(ctx, priority)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch SLA settings", err)
 		return
@@ -69,11 +73,11 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 	var assignedTo uuid.NullUUID
 	var isAutoRouted bool
 
-	vipRouting, err := cfg.DB.GetVIPRoutingForClient(r.Context(), user.ID)
+	vipRouting, err := cfg.DB.GetVIPRoutingForClient(ctx, user.ID)
 	if err == nil {
-		vipUser, errUser := cfg.DB.GetUserById(r.Context(), vipRouting.TechnicianID)
+		vipUser, errUser := cfg.DB.GetUserById(ctx, vipRouting.TechnicianID)
 		if errUser == nil {
-			if errLimit := cfg.checkUserLimit(r.Context(), vipUser); errLimit == nil {
+			if errLimit := cfg.checkUserLimit(ctx, vipUser); errLimit == nil {
 				assignedTo = uuid.NullUUID{UUID: vipUser.ID, Valid: true}
 				isAutoRouted = true
 			}
@@ -81,14 +85,14 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 	}
 
 	if !isAutoRouted {
-		rules, err := cfg.DB.GetAllRoutingRules(r.Context())
+		rules, err := cfg.DB.GetAllRoutingRules(ctx)
 		if err == nil {
 			for _, rule := range rules {
 				if rule.Category == params.Category {
 					if !rule.Subcategory.Valid || (dbSubcategory.Valid && rule.Subcategory.String == dbSubcategory.String) {
-						targetUser, err := cfg.DB.GetUserById(r.Context(), rule.AssignedTo)
+						targetUser, err := cfg.DB.GetUserById(ctx, rule.AssignedTo)
 						if err == nil {
-							if errLimit := cfg.checkUserLimit(r.Context(), targetUser); errLimit != nil {
+							if errLimit := cfg.checkUserLimit(ctx, targetUser); errLimit != nil {
 								continue
 							}
 							assignedTo = uuid.NullUUID{UUID: rule.AssignedTo, Valid: true}
@@ -101,7 +105,7 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	ticket, err := cfg.DB.CreateTicket(r.Context(), database.CreateTicketParams{
+	ticket, err := cfg.DB.CreateTicket(ctx, database.CreateTicketParams{
 		Title:       params.Title,
 		Description: params.Description,
 		UserID:      user.ID,
@@ -116,13 +120,14 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+	_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
 		TicketID: ticket.ID,
 		UserID:   user.ID,
 		Action:   "TICKET_CREATED",
 	})
 	if errAudit != nil {
 		cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", ticket.ID, "action", "TICKET_CREATED")
+
 	}
 
 	if isAutoRouted {
