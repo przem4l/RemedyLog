@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"log/slog"
 	"net/http"
+	"net/http/pprof"
 	"net/url"
 	"os"
 	"os/signal"
@@ -219,6 +220,13 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 	mux := http.NewServeMux()
 
 	mux.Handle("GET /metrics", promhttp.Handler())
+	
+	mux.HandleFunc("GET /debug/pprof/", cfg.middlewareRequireRole("senior", func(w http.ResponseWriter, r *http.Request, user database.User) {
+		pprof.Index(w, r)
+	}))
+	mux.HandleFunc("GET /debug/pprof/profile", cfg.middlewareRequireRole("senior", func(w http.ResponseWriter, r *http.Request, user database.User) {
+		pprof.Profile(w, r)
+	}))
 
 	mux.HandleFunc("GET /api/healthz", cfg.handlerReadiness)
 

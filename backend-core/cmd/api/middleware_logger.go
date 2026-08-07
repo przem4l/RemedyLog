@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"time"
 
@@ -51,6 +53,25 @@ func (s *spyReadCloser) Read(p []byte) (int, error) {
 	return n, err
 }
 
+func redactIP(address string) string {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		host = address
+	}
+
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return host
+	}
+
+	ipv4 := ip.To4()
+	if ipv4 == nil {
+		return host
+	}
+
+	return fmt.Sprintf("%d.%d.%d.x", ipv4[0], ipv4[1], ipv4[2])
+}
+
 func middlewareLogger(logger *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -82,7 +103,7 @@ func middlewareLogger(logger *slog.Logger, next http.Handler) http.Handler {
 			"path", r.URL.Path,
 			"response_status", wrapper.statusCode,
 			"duration_ms", time.Since(start).Milliseconds(),
-			"client_ip", r.RemoteAddr,
+			"client_ip", redactIP(r.RemoteAddr),
 			"request_body_bytes", reqSpy.bytesRead,
 			"response_body_bytes", wrapper.bytesWritten,
 			"request_id", r.Header.Get("X-Request-ID"),
