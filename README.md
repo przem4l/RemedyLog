@@ -1,4 +1,7 @@
 <h1 align="center">RemedyLog</h1>
+<p align="center">
+  <img src="https://github.com/przem4l/remedylog/actions/workflows/ci.yaml/badge.svg" alt="CI">
+</p>
 
 <p align="center">
   <em>An intelligent, microservice-based Helpdesk and ITSM system powered by Go and Python ML.</em>
