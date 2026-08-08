@@ -18,7 +18,7 @@ spec:
       containers:
         - name: ml
           image: przem4l/remedylog-ml:latest
-          imagePullPolicy: Always
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000
           envFrom:
