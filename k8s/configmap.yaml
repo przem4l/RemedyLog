@@ -6,5 +6,5 @@ metadata:
 data:
   ENV: "production"
   PORT: "8080"
-  ML_SERVICE_URL: "http://ml-service.remedylog.svc.cluster.local:8000"
+  ML_URL: "http://ml-service.remedylog.svc.cluster.local:8000"
   CORS_ORIGIN: "*"
