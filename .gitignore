@@ -16,6 +16,8 @@ uploads/
 
 /backend-core/backend-core
 /backend-core/cmd/api/api
+/backend-core/api
+/k8s/secrets.yaml
 
 __pycache__/
 *.py[cod]
