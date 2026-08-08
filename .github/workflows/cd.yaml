@@ -29,6 +29,6 @@ jobs:
 
       - name: Build & Push ML Service
         run: |
-          docker build -t ${{ secrets.DOCKER_USERNAME }}/remedylog-ml:latest -t ${{ secrets.DOCKER_USERNAME }}/remedylog-ml:${{ github.sha }} ./service-ml
+          docker build --build-arg GIT_SHA=${{ github.sha }} --build-arg BUILD_TIME=$(date -u +'%Y-%m-%dT%H:%M:%SZ') -t ${{ secrets.DOCKER_USERNAME }}/remedylog-ml:latest -t ${{ secrets.DOCKER_USERNAME }}/remedylog-ml:${{ github.sha }} ./service-ml
           docker push --all-tags ${{ secrets.DOCKER_USERNAME }}/remedylog-ml
 
