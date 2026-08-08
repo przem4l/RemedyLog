@@ -28,7 +28,6 @@ import (
 	"gopkg.in/natefinch/lumberjack.v2"
 )
 
-
 type apiConfig struct {
 	DB                         database.Querier
 	MLClient                   mlclient.MLClient
@@ -84,7 +83,7 @@ func main() {
 		}
 		handler = slog.NewJSONHandler(io.MultiWriter(os.Stderr, rotatingWriter), opts)
 	} else {
-		handler = tint.NewHandler(os.Stderr, &tint.Options{
+		handler = tint.NewTextHandler(os.Stderr, &tint.Options{
 			ReplaceAttr: opts.ReplaceAttr,
 			NoColor:     !isatty.IsTerminal(os.Stderr.Fd()) && !isatty.IsCygwinTerminal(os.Stderr.Fd()),
 		})
@@ -244,7 +243,7 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 	mux := http.NewServeMux()
 
 	mux.Handle("GET /metrics", promhttp.Handler())
-	
+
 	mux.HandleFunc("GET /debug/pprof/", cfg.middlewareRequireRole("senior", func(w http.ResponseWriter, r *http.Request, user database.User) {
 		pprof.Index(w, r)
 	}))
