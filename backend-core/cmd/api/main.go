@@ -3,25 +3,31 @@ package main
 import (
 	"context"
 	"database/sql"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/pprof"
 	"net/url"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
+	"github.com/lmittmann/tint"
+	"github.com/mattn/go-isatty"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/przem4l/remedylog/internal/build"
 	"github.com/przem4l/remedylog/internal/database"
 	"github.com/przem4l/remedylog/internal/mlclient"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"gopkg.in/natefinch/lumberjack.v2"
 )
+
 
 type apiConfig struct {
 	DB                         database.Querier
@@ -36,9 +42,11 @@ type apiConfig struct {
 }
 
 func main() {
+	sensitiveKeys := []string{"password", "key", "api_key", "apikey", "secret", "pin", "creditcardno", "old_password", "new_password", "user"}
+
 	opts := &slog.HandlerOptions{
 		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
-			if a.Key == "password" || a.Key == "api_key" || a.Key == "old_password" || a.Key == "new_password" {
+			if slices.Contains(sensitiveKeys, a.Key) {
 				return slog.String(a.Key, "***MASKED***")
 			}
 			if a.Value.Kind() == slog.KindString {
@@ -60,12 +68,28 @@ func main() {
 			return a
 		},
 	}
-	logger := slog.New(slog.NewJSONHandler(os.Stderr, opts))
 
 	env := os.Getenv("ENV")
 	if env == "" {
 		env = "development"
 	}
+
+	var handler slog.Handler
+	if env == "production" {
+		rotatingWriter := &lumberjack.Logger{
+			Filename:   "logs/remedylog.json",
+			MaxSize:    10,
+			MaxBackups: 3,
+			MaxAge:     28,
+		}
+		handler = slog.NewJSONHandler(io.MultiWriter(os.Stderr, rotatingWriter), opts)
+	} else {
+		handler = tint.NewHandler(os.Stderr, &tint.Options{
+			ReplaceAttr: opts.ReplaceAttr,
+			NoColor:     !isatty.IsTerminal(os.Stderr.Fd()) && !isatty.IsCygwinTerminal(os.Stderr.Fd()),
+		})
+	}
+	logger := slog.New(handler)
 	hostname, _ := os.Hostname()
 
 	logger = logger.With(

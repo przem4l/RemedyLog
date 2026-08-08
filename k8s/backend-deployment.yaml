@@ -17,7 +17,7 @@ spec:
     spec:
       initContainers:
         - name: run-migrations
-          image: przem4l/remedylog-backend:v2
+          image: przem4l/remedylog-backend:latest
           imagePullPolicy: IfNotPresent
           command: ["goose", "-dir", "/app/sql/schema", "postgres", "$(DB_URL)", "up"]
           envFrom:
@@ -31,7 +31,7 @@ spec:
                   key: DATABASE_URL
       containers:
         - name: backend
-          image: przem4l/remedylog-backend:v2
+          image: przem4l/remedylog-backend:latest
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
