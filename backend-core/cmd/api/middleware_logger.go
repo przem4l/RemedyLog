@@ -102,7 +102,7 @@ func middlewareLogger(logger *slog.Logger, next http.Handler) http.Handler {
 			"method", r.Method,
 			"path", r.URL.Path,
 			"response_status", wrapper.statusCode,
-			"duration_ms", time.Since(start).Milliseconds(),
+			"duration", time.Since(start),
 			"client_ip", redactIP(r.RemoteAddr),
 			"request_body_bytes", reqSpy.bytesRead,
 			"response_body_bytes", wrapper.bytesWritten,
