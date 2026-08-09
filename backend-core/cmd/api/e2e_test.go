@@ -111,8 +111,8 @@ func TestE2EFlow(t *testing.T) {
 
 	adminID := uuid.New()
 	adminToken, _ := auth.MakeJWT(adminID, cfg.JWTSecret, time.Hour)
-	_, err = db.Exec(`INSERT INTO users (id, created_at, updated_at, email, hashed_password, api_key, role, requires_password_change) 
-		VALUES ($1, NOW(), NOW(), 'admin@test.com', 'xyz', 'dummy_key', 'admin', false)`, adminID)
+	_, err = db.Exec(`INSERT INTO users (id, created_at, updated_at, email, hashed_password, role, requires_password_change) 
+		VALUES ($1, NOW(), NOW(), 'admin@test.com', 'xyz', 'admin', false)`, adminID)
 	if err != nil {
 		t.Fatalf("Failed to insert admin: %v", err)
 	}

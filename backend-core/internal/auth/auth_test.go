@@ -1,7 +1,10 @@
 package auth
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -87,6 +90,27 @@ func TestJWT(t *testing.T) {
 	_, err = ValidateJWT(expiredToken, secret)
 	if err == nil {
 		t.Errorf("ValidateJWT should fail with expired token")
+	}
+}
+
+func TestValidateJWTRejectsUnexpectedAlg(t *testing.T) {
+	secret := "secret-key"
+	userID := uuid.New()
+
+	header, _ := json.Marshal(map[string]string{"alg": "none", "typ": "JWT"})
+	claims, _ := json.Marshal(map[string]string{
+		"iss": "remedylog",
+		"sub": userID.String(),
+	})
+	enc := base64.RawURLEncoding.EncodeToString
+	noneToken := enc(header) + "." + enc(claims) + "."
+
+	_, err := ValidateJWT(noneToken, secret)
+	if err == nil {
+		t.Fatalf("ValidateJWT should reject tokens with alg=none")
+	}
+	if !strings.Contains(err.Error(), "signing method") && !strings.Contains(strings.ToLower(err.Error()), "alg") {
+		t.Logf("rejected with: %v", err)
 	}
 }
 

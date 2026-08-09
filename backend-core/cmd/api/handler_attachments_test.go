@@ -5,6 +5,9 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -98,6 +101,88 @@ func TestHandlerAttachmentsGet(t *testing.T) {
 				t.Errorf("Expected status %d, got %d. Body: %s", tc.expectedCode, rec.Code, rec.Body.String())
 			}
 		})
+	}
+}
+
+func TestHandlerAttachmentFile(t *testing.T) {
+	attachmentID := uuid.New()
+	ticketID := uuid.New()
+	userID := uuid.New()
+	otherUser := uuid.New()
+	testUser := database.User{ID: userID, Role: "client"}
+
+	cases := []struct {
+		name         string
+		setupMocks   func(db *database.MockQuerier)
+		expectedCode int
+	}{
+		{
+			name: "Forbidden (No Access)",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetAttachmentById(gomock.Any(), attachmentID).Return(database.TicketAttachment{
+					ID:       attachmentID,
+					TicketID: ticketID,
+					FileUrl:  "/uploads/test.png",
+					FileName: "test.png",
+					MimeType: "image/png",
+				}, nil).Times(1)
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID:     ticketID,
+					UserID: otherUser,
+				}, nil).Times(1)
+			},
+			expectedCode: http.StatusForbidden,
+		},
+		{
+			name: "Attachment Not Found",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetAttachmentById(gomock.Any(), attachmentID).Return(database.TicketAttachment{}, errors.New("not found")).Times(1)
+			},
+			expectedCode: http.StatusNotFound,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			testDB := database.NewMockQuerier(ctrl)
+			tc.setupMocks(testDB)
+			cfg := &apiConfig{DB: testDB}
+
+			req := httptest.NewRequest("GET", "/api/attachments/"+attachmentID.String()+"/file", nil)
+			req.SetPathValue("id", attachmentID.String())
+			rec := httptest.NewRecorder()
+
+			cfg.handlerAttachmentFile(rec, req, testUser)
+
+			if rec.Code != tc.expectedCode {
+				t.Errorf("Expected status %d, got %d. Body: %s", tc.expectedCode, rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestSafeUploadPath(t *testing.T) {
+	path, err := safeUploadPath("/uploads/abc.png")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if filepath.Base(path) != "abc.png" {
+		t.Fatalf("unexpected path: %q", path)
+	}
+
+	path, err = safeUploadPath("/uploads/../etc/passwd")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if filepath.Base(path) != "passwd" {
+		t.Fatalf("expected basename passwd, got %q", path)
+	}
+	root := filepath.Clean("./uploads")
+	if path != root && !strings.HasPrefix(path, root+string(os.PathSeparator)) {
+		t.Fatalf("path escaped uploads: %q", path)
 	}
 }
 

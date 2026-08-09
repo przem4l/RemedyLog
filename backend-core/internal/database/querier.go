@@ -31,6 +31,7 @@ type Querier interface {
 	GetAllRoutingRules(ctx context.Context) ([]RoutingRule, error)
 	GetAllTickets(ctx context.Context, arg GetAllTicketsParams) ([]Ticket, error)
 	GetAllVIPRoutings(ctx context.Context) ([]VipRouting, error)
+	GetAttachmentById(ctx context.Context, id uuid.UUID) (TicketAttachment, error)
 	GetAttachmentsForTicket(ctx context.Context, ticketID uuid.UUID) ([]TicketAttachment, error)
 	GetAuditLogsForTicket(ctx context.Context, ticketID uuid.UUID) ([]AuditLog, error)
 	GetCategoryBottlenecks(ctx context.Context) ([]GetCategoryBottlenecksRow, error)
