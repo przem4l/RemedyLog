@@ -4,6 +4,7 @@ metadata:
   name: db-service
   namespace: remedylog
 spec:
+  clusterIP: None
   selector:
     app: db
   ports:

@@ -13,9 +13,9 @@ RemedyLog is a robust IT Service Management (ITSM) platform designed to handle s
 
 ## Motivation
 
-Managing a flood of IT support tickets is a chaotic experience for many teams. Often, tickets are miscategorized, SLAs (Service Level Agreements) are breached, and individual technicians get overwhelmed with too much work. I built RemedyLog to solve this. 
+Managing a flood of IT support tickets is a chaotic experience for many teams. Often, tickets are miscategorized, SLAs (Service Level Agreements) are breached, and individual technicians get overwhelmed with too much work. I built RemedyLog to solve this.
 
-By integrating a custom machine learning model to automatically categorize tickets, implementing regex-based auto-routing, and enforcing strict workload limits for technicians, RemedyLog ensures that every issue is organized, prioritized, and routed to the right person instantly. 
+By integrating a custom machine learning model to automatically categorize tickets, category/subcategory auto-routing with VIP mappings, and enforcing strict workload limits for technicians, RemedyLog ensures that every issue is organized, prioritized, and routed to the right person instantly.
 
 ## Quick Start
 
@@ -29,13 +29,14 @@ cd remedylog
 
 ### 2. Start the services
 ```bash
-docker-compose up --build -d
+docker compose up --build -d
 ```
-This single command spins up the Go Backend API (port `8080`), the Python ML Service (port `8000`), a PostgreSQL database (port `5433`), Prometheus, and Grafana.
+This single command spins up the Go Backend API (port `8080`), the Python ML Service (port `8000`), a PostgreSQL database (port `5433`), runs goose migrations, plus Prometheus, Grafana, and Jaeger.
 
 ### 3. Verify it's running
 ```bash
 curl http://localhost:8080/api/healthz
+curl http://localhost:8000/api/healthz
 ```
 
 ## Usage & Features
@@ -43,7 +44,7 @@ curl http://localhost:8080/api/healthz
 RemedyLog goes beyond simple CRUD operations and offers advanced ITSM functionality:
 
 - **AI-Assisted Categorization:** The Python microservice uses `scikit-learn` (TF-IDF Vectorizer + Naive Bayes) to analyze ticket descriptions and suggest accurate categories.
-- **Smart Auto-Routing & VIPs:** Automatically assign tickets to technicians based on regex rules or strict VIP client-to-technician mappings.
+- **Smart Auto-Routing & VIPs:** Automatically assign tickets to technicians based on category/subcategory rules or strict VIP client-to-technician mappings.
 - **Dynamic SLA Tracking:** Calculates service deadlines based on priority and configurable business hours. The timer intelligently pauses when tickets are suspended.
 - **Workload Limits & RBAC:** Features 5 hierarchical roles (`client`, `junior`, `mid`, `senior`, `admin`), each with customizable concurrency limits to prevent technician burnout.
 - **Formal Ticket Handovers:** A structured process for transferring tickets between technicians, with required accept/reject flows and admin overrides.
@@ -60,6 +61,11 @@ cd backend-core
 # Run the test suite with coverage
 go test -cover ./...
 
+# Style checks (same as CI)
+test -z "$(go fmt ./...)"
+go vet ./...
+staticcheck ./...
+
 # Build the compiled binary
 go build -o api ./cmd/api
 ```
@@ -70,13 +76,14 @@ cd service-ml
 
 # Install dependencies
 pip install -r requirements.txt
+pip install -r requirements-dev.txt
 
 # Run the test suite
 python -m pytest
 
-# Run the formatting and linting
+# Run the formatting and linting (same as CI)
 black --check app/ tests/
-flake8 app/ tests/ --count --select=E9,F63,F7,F82 --show-source --statistics
+flake8 app/ tests/ --count --max-line-length=88 --show-source --statistics
 ```
 
 If you'd like to contribute, please fork the repository and open a pull request to the `main` branch.

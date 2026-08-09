@@ -74,6 +74,27 @@ func (q *Queries) CreateComment(ctx context.Context, arg CreateCommentParams) (T
 	return i, err
 }
 
+const getAttachmentById = `-- name: GetAttachmentById :one
+SELECT id, ticket_id, user_id, file_name, file_url, mime_type, size_bytes, created_at FROM ticket_attachments
+WHERE id = $1
+`
+
+func (q *Queries) GetAttachmentById(ctx context.Context, id uuid.UUID) (TicketAttachment, error) {
+	row := q.db.QueryRowContext(ctx, getAttachmentById, id)
+	var i TicketAttachment
+	err := row.Scan(
+		&i.ID,
+		&i.TicketID,
+		&i.UserID,
+		&i.FileName,
+		&i.FileUrl,
+		&i.MimeType,
+		&i.SizeBytes,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getAttachmentsForTicket = `-- name: GetAttachmentsForTicket :many
 SELECT id, ticket_id, user_id, file_name, file_url, mime_type, size_bytes, created_at FROM ticket_attachments
 WHERE ticket_id = $1

@@ -273,6 +273,7 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 	mux.HandleFunc("GET /api/tickets/{id}/comments", cfg.middlewareAuth(cfg.handlerCommentsGet))
 	mux.HandleFunc("POST /api/tickets/{id}/attachments", cfg.middlewareAuth(cfg.handlerAttachmentsCreate))
 	mux.HandleFunc("GET /api/tickets/{id}/attachments", cfg.middlewareAuth(cfg.handlerAttachmentsGet))
+	mux.HandleFunc("GET /api/attachments/{id}/file", cfg.middlewareAuth(cfg.handlerAttachmentFile))
 	mux.HandleFunc("POST /api/tickets/{id}/handover", cfg.middlewareAuth(cfg.handlerHandoversCreate))
 	mux.HandleFunc("PUT /api/tickets/{id}/resume", cfg.middlewareRequireRole("junior", cfg.handlerTicketsResume))
 	mux.HandleFunc("PUT /api/tickets/{id}/resolve", cfg.middlewareAuth(cfg.handlerTicketsResolve))
@@ -300,9 +301,6 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 	mux.HandleFunc("GET /api/handovers/all", cfg.middlewareRequireRole("senior", cfg.handlerHandoversGetAllPending))
 	mux.HandleFunc("POST /api/handovers/{id}/respond", cfg.middlewareAuth(cfg.handlerHandoversRespond))
 	mux.HandleFunc("PUT /api/handovers/{id}/admin_resolve", cfg.middlewareRequireRole("senior", cfg.handlerHandoversAdminResolve))
-
-	fileServer := http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads")))
-	mux.Handle("GET /uploads/", fileServer)
 
 	return otelhttp.NewHandler(cfg.middlewareCors(middlewareRequestID(cfg.middlewareMetrics(middlewareLogger(cfg.Logger, mux)))), "remedylog-api")
 }

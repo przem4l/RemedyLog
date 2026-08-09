@@ -10,6 +10,13 @@ def test_healthz():
     assert response.json() == {"status": "ok"}
 
 
+def test_metrics():
+    response = client.get("/metrics")
+    assert response.status_code == 200
+    body = response.text
+    assert "# HELP" in body or "python_info" in body
+
+
 def test_categorize_network_wifi():
     payload = {
         "title": "Cannot connect to the main office wifi network",

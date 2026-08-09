@@ -17,3 +17,7 @@ RETURNING *;
 SELECT * FROM ticket_attachments
 WHERE ticket_id = $1
 ORDER BY created_at ASC;
+
+-- name: GetAttachmentById :one
+SELECT * FROM ticket_attachments
+WHERE id = $1;

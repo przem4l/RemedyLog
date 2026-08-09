@@ -3,8 +3,16 @@ import logging
 import os
 import time
 from typing import Optional
-from fastapi import FastAPI
+
+from fastapi import FastAPI, Response
 from pydantic import BaseModel, Field
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    Counter,
+    Histogram,
+    generate_latest,
+)
+
 from .model import classifier
 
 from opentelemetry import trace
@@ -65,6 +73,16 @@ logger = logging.getLogger(__name__)
 
 logger.info("Starting RemedyLog ML Service")
 
+CATEGORIZE_REQUESTS = Counter(
+    "ml_categorize_requests_total",
+    "Total categorize requests",
+    ["status"],
+)
+CATEGORIZE_DURATION = Histogram(
+    "ml_categorize_duration_seconds",
+    "Categorize request duration in seconds",
+)
+
 app = FastAPI(
     title="RemedyLog ML Service",
     description="Machine Learning service for ticket classification",
@@ -102,6 +120,11 @@ def healthz():
     return {"status": "ok"}
 
 
+@app.get("/metrics")
+def metrics():
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+
 @app.post(
     "/api/ml/categorize",
     response_model=TicketResponse,
@@ -114,6 +137,8 @@ def categorize_ticket(ticket: TicketRequest):
         prediction = classifier.predict(full_text)
 
         duration = time.time() - start_time
+        CATEGORIZE_DURATION.observe(duration)
+        CATEGORIZE_REQUESTS.labels(status="ok").inc()
         logger.info(
             "Categorized ticket",
             extra={
@@ -123,6 +148,7 @@ def categorize_ticket(ticket: TicketRequest):
         )
         return prediction
     except Exception as e:
+        CATEGORIZE_REQUESTS.labels(status="error").inc()
         logger.error(
             "Error during prediction",
             exc_info=True,

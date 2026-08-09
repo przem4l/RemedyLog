@@ -16,7 +16,7 @@ INSERT INTO users (id, created_at, updated_at, email, hashed_password, role, req
 VALUES (
     gen_random_uuid(), NOW(), NOW(), $1, $2, $3, TRUE
 )
-RETURNING id, created_at, updated_at, email, hashed_password, api_key, role, requires_password_change
+RETURNING id, created_at, updated_at, email, hashed_password, role, requires_password_change
 `
 
 type CreateUserParams struct {
@@ -34,7 +34,6 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.UpdatedAt,
 		&i.Email,
 		&i.HashedPassword,
-		&i.ApiKey,
 		&i.Role,
 		&i.RequiresPasswordChange,
 	)
@@ -42,7 +41,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, created_at, updated_at, email, hashed_password, api_key, role, requires_password_change FROM users WHERE email = $1
+SELECT id, created_at, updated_at, email, hashed_password, role, requires_password_change FROM users WHERE email = $1
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
@@ -54,7 +53,6 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.UpdatedAt,
 		&i.Email,
 		&i.HashedPassword,
-		&i.ApiKey,
 		&i.Role,
 		&i.RequiresPasswordChange,
 	)
@@ -62,7 +60,7 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 }
 
 const getUserById = `-- name: GetUserById :one
-SELECT id, created_at, updated_at, email, hashed_password, api_key, role, requires_password_change FROM users WHERE id = $1
+SELECT id, created_at, updated_at, email, hashed_password, role, requires_password_change FROM users WHERE id = $1
 `
 
 func (q *Queries) GetUserById(ctx context.Context, id uuid.UUID) (User, error) {
@@ -74,7 +72,6 @@ func (q *Queries) GetUserById(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.UpdatedAt,
 		&i.Email,
 		&i.HashedPassword,
-		&i.ApiKey,
 		&i.Role,
 		&i.RequiresPasswordChange,
 	)
@@ -87,7 +84,7 @@ SET hashed_password = $1,
     requires_password_change = FALSE,
     updated_at = NOW()
 WHERE id = $2
-RETURNING id, created_at, updated_at, email, hashed_password, api_key, role, requires_password_change
+RETURNING id, created_at, updated_at, email, hashed_password, role, requires_password_change
 `
 
 type UpdateUserPasswordParams struct {
@@ -104,7 +101,6 @@ func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPassword
 		&i.UpdatedAt,
 		&i.Email,
 		&i.HashedPassword,
-		&i.ApiKey,
 		&i.Role,
 		&i.RequiresPasswordChange,
 	)

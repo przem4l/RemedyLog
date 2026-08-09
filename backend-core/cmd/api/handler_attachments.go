@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
@@ -134,6 +135,7 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 		cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", ticketID, "action", "ATTACHMENT_ADDED")
 	}
 
+	attachment.FileUrl = "/api/attachments/" + attachment.ID.String() + "/file"
 	cfg.respondWithJSON(w, http.StatusCreated, attachment)
 }
 
@@ -160,5 +162,63 @@ func (cfg *apiConfig) handlerAttachmentsGet(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	for i := range attachments {
+		attachments[i].FileUrl = "/api/attachments/" + attachments[i].ID.String() + "/file"
+	}
 	cfg.respondWithJSON(w, http.StatusOK, attachments)
+}
+
+func (cfg *apiConfig) handlerAttachmentFile(w http.ResponseWriter, r *http.Request, user database.User) {
+	attachmentID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid attachment ID")
+	if !ok {
+		return
+	}
+
+	attachment, err := cfg.DB.GetAttachmentById(r.Context(), attachmentID)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't find attachment", err)
+		return
+	}
+
+	ticket, err := cfg.DB.GetTicketById(r.Context(), attachment.TicketID)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't find ticket", err)
+		return
+	}
+
+	if !hasTicketAccess(user, ticket) {
+		cfg.respondWithError(w, r, http.StatusForbidden, "You don't have access to this attachment", nil)
+		return
+	}
+
+	diskPath, err := safeUploadPath(attachment.FileUrl)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Invalid attachment path", err)
+		return
+	}
+
+	if _, err := os.Stat(diskPath); err != nil {
+		cfg.respondWithError(w, r, http.StatusNotFound, "Attachment file missing", err)
+		return
+	}
+
+	if attachment.MimeType != "" {
+		w.Header().Set("Content-Type", attachment.MimeType)
+	}
+	w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", attachment.FileName))
+	http.ServeFile(w, r, diskPath)
+}
+
+func safeUploadPath(fileURL string) (string, error) {
+	name := strings.TrimPrefix(fileURL, "/uploads/")
+	name = filepath.Base(name)
+	if name == "." || name == string(filepath.Separator) || name == "" {
+		return "", errors.New("empty filename")
+	}
+	full := filepath.Clean(filepath.Join(".", "uploads", name))
+	root := filepath.Clean("./uploads")
+	if full != root && !strings.HasPrefix(full, root+string(os.PathSeparator)) {
+		return "", errors.New("path escapes uploads directory")
+	}
+	return full, nil
 }
