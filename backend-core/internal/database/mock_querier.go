@@ -311,18 +311,18 @@ func (mr *MockQuerierMockRecorder) GetAllRoutingRules(ctx any) *gomock.Call {
 }
 
 // GetAllTickets mocks base method.
-func (m *MockQuerier) GetAllTickets(ctx context.Context) ([]Ticket, error) {
+func (m *MockQuerier) GetAllTickets(ctx context.Context, arg GetAllTicketsParams) ([]Ticket, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetAllTickets", ctx)
+	ret := m.ctrl.Call(m, "GetAllTickets", ctx, arg)
 	ret0, _ := ret[0].([]Ticket)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // GetAllTickets indicates an expected call of GetAllTickets.
-func (mr *MockQuerierMockRecorder) GetAllTickets(ctx any) *gomock.Call {
+func (mr *MockQuerierMockRecorder) GetAllTickets(ctx, arg any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAllTickets", reflect.TypeOf((*MockQuerier)(nil).GetAllTickets), ctx)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAllTickets", reflect.TypeOf((*MockQuerier)(nil).GetAllTickets), ctx, arg)
 }
 
 // GetAllVIPRoutings mocks base method.
@@ -565,6 +565,21 @@ func (mr *MockQuerierMockRecorder) GetTicketById(ctx, id any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetTicketById", reflect.TypeOf((*MockQuerier)(nil).GetTicketById), ctx, id)
 }
 
+// GetTicketsForTechnician mocks base method.
+func (m *MockQuerier) GetTicketsForTechnician(ctx context.Context, arg GetTicketsForTechnicianParams) ([]Ticket, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetTicketsForTechnician", ctx, arg)
+	ret0, _ := ret[0].([]Ticket)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetTicketsForTechnician indicates an expected call of GetTicketsForTechnician.
+func (mr *MockQuerierMockRecorder) GetTicketsForTechnician(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetTicketsForTechnician", reflect.TypeOf((*MockQuerier)(nil).GetTicketsForTechnician), ctx, arg)
+}
+
 // GetTicketsForUser mocks base method.
 func (m *MockQuerier) GetTicketsForUser(ctx context.Context, arg GetTicketsForUserParams) ([]Ticket, error) {
 	m.ctrl.T.Helper()
@@ -655,6 +670,21 @@ func (mr *MockQuerierMockRecorder) GetWorkloadDistribution(ctx any) *gomock.Call
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetWorkloadDistribution", reflect.TypeOf((*MockQuerier)(nil).GetWorkloadDistribution), ctx)
 }
 
+// ListUnassignedActiveTicketsByPriority mocks base method.
+func (m *MockQuerier) ListUnassignedActiveTicketsByPriority(ctx context.Context, priority string) ([]Ticket, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListUnassignedActiveTicketsByPriority", ctx, priority)
+	ret0, _ := ret[0].([]Ticket)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListUnassignedActiveTicketsByPriority indicates an expected call of ListUnassignedActiveTicketsByPriority.
+func (mr *MockQuerierMockRecorder) ListUnassignedActiveTicketsByPriority(ctx, priority any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListUnassignedActiveTicketsByPriority", reflect.TypeOf((*MockQuerier)(nil).ListUnassignedActiveTicketsByPriority), ctx, priority)
+}
+
 // ResolveTicket mocks base method.
 func (m *MockQuerier) ResolveTicket(ctx context.Context, arg ResolveTicketParams) (Ticket, error) {
 	m.ctrl.T.Helper()
@@ -715,18 +745,18 @@ func (mr *MockQuerierMockRecorder) SuspendTicket(ctx, arg any) *gomock.Call {
 }
 
 // UnassignTicketAdmin mocks base method.
-func (m *MockQuerier) UnassignTicketAdmin(ctx context.Context, id uuid.UUID) (Ticket, error) {
+func (m *MockQuerier) UnassignTicketAdmin(ctx context.Context, arg UnassignTicketAdminParams) (Ticket, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UnassignTicketAdmin", ctx, id)
+	ret := m.ctrl.Call(m, "UnassignTicketAdmin", ctx, arg)
 	ret0, _ := ret[0].(Ticket)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // UnassignTicketAdmin indicates an expected call of UnassignTicketAdmin.
-func (mr *MockQuerierMockRecorder) UnassignTicketAdmin(ctx, id any) *gomock.Call {
+func (mr *MockQuerierMockRecorder) UnassignTicketAdmin(ctx, arg any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UnassignTicketAdmin", reflect.TypeOf((*MockQuerier)(nil).UnassignTicketAdmin), ctx, id)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UnassignTicketAdmin", reflect.TypeOf((*MockQuerier)(nil).UnassignTicketAdmin), ctx, arg)
 }
 
 // UnassignTicketOwner mocks base method.
@@ -819,18 +849,18 @@ func (mr *MockQuerierMockRecorder) UpdateSLAHours(ctx, arg any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateSLAHours", reflect.TypeOf((*MockQuerier)(nil).UpdateSLAHours), ctx, arg)
 }
 
-// UpdateUnassignedTicketSLAs mocks base method.
-func (m *MockQuerier) UpdateUnassignedTicketSLAs(ctx context.Context, arg UpdateUnassignedTicketSLAsParams) error {
+// UpdateTicketSLADeadline mocks base method.
+func (m *MockQuerier) UpdateTicketSLADeadline(ctx context.Context, arg UpdateTicketSLADeadlineParams) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpdateUnassignedTicketSLAs", ctx, arg)
+	ret := m.ctrl.Call(m, "UpdateTicketSLADeadline", ctx, arg)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
-// UpdateUnassignedTicketSLAs indicates an expected call of UpdateUnassignedTicketSLAs.
-func (mr *MockQuerierMockRecorder) UpdateUnassignedTicketSLAs(ctx, arg any) *gomock.Call {
+// UpdateTicketSLADeadline indicates an expected call of UpdateTicketSLADeadline.
+func (mr *MockQuerierMockRecorder) UpdateTicketSLADeadline(ctx, arg any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateUnassignedTicketSLAs", reflect.TypeOf((*MockQuerier)(nil).UpdateUnassignedTicketSLAs), ctx, arg)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateTicketSLADeadline", reflect.TypeOf((*MockQuerier)(nil).UpdateTicketSLADeadline), ctx, arg)
 }
 
 // UpdateUserPassword mocks base method.

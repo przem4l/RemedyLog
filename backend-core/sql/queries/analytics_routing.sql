@@ -1,15 +1,15 @@
 -- name: GetTeamStats :one
 SELECT 
     COUNT(*) as total_tickets,
-    COUNT(*) FILTER (WHERE status = 'Open') as open_tickets,
-    COUNT(*) FILTER (WHERE status = 'Resolved') as resolved_tickets,
-    COUNT(*) FILTER (WHERE status = 'In Progress') as in_progress_tickets
+    COUNT(*) FILTER (WHERE status = 'Open' AND assigned_to IS NULL) as open_tickets,
+    COUNT(*) FILTER (WHERE status IN ('Solved', 'Client Approved', 'Closed')) as resolved_tickets,
+    COUNT(*) FILTER (WHERE status = 'Open' AND assigned_to IS NOT NULL) as in_progress_tickets
 FROM tickets;
 
 -- name: GetTechnicianPerformance :one
 SELECT 
-    COUNT(*) FILTER (WHERE status = 'Resolved') as resolved_tickets,
-    COUNT(*) FILTER (WHERE status = 'Open' OR status = 'In Progress') as active_tickets
+    COUNT(*) FILTER (WHERE status IN ('Solved', 'Client Approved', 'Closed')) as resolved_tickets,
+    COUNT(*) FILTER (WHERE status NOT IN ('Solved', 'Client Approved', 'Closed')) as active_tickets
 FROM tickets
 WHERE assigned_to = $1;
 
@@ -26,7 +26,7 @@ SELECT
     COUNT(*) as total_resolved,
     COUNT(*) FILTER (WHERE updated_at > sla_deadline) as breached_count
 FROM tickets
-WHERE status = 'Resolved';
+WHERE status IN ('Solved', 'Client Approved', 'Closed');
 
 -- name: GetWorkloadDistribution :many
 SELECT 
@@ -34,7 +34,8 @@ SELECT
     users.email, 
     COUNT(tickets.id) as active_tickets
 FROM users
-LEFT JOIN tickets ON tickets.assigned_to = users.id AND tickets.status IN ('Open', 'In Progress')
+LEFT JOIN tickets ON tickets.assigned_to = users.id
+    AND tickets.status NOT IN ('Solved', 'Client Approved', 'Closed')
 WHERE users.role IN ('junior', 'mid', 'senior', 'admin')
 GROUP BY users.id, users.email
 ORDER BY active_tickets DESC;
