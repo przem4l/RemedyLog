@@ -48,7 +48,7 @@ jobs:
           go-version: "1.26.0"
 
       - name: Verify code formatting
-        run: if [ -n "$(gofmt -l ./...)" ]; then echo "Go code is not formatted:"; gofmt -l ./...; exit 1; fi
+        run: test -z "$(go fmt ./...)"
 
       - name: Run Go vet
         run: go vet ./...

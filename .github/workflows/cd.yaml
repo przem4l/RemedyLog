@@ -15,6 +15,20 @@ jobs:
     steps:
       - name: Check out code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Resolve SemVer from VERSION
+        id: meta
+        run: |
+          VERSION=$(tr -d '[:space:]' < VERSION)
+          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "VERSION must be SemVer X.Y.Z, got: '$VERSION'"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha=${{ github.event.workflow_run.head_sha }}" >> "$GITHUB_OUTPUT"
+          echo "Resolved image tags: $VERSION, latest, ${{ github.event.workflow_run.head_sha }}"
 
       - name: Log in to Docker Hub
         uses: docker/login-action@v3
@@ -24,11 +38,28 @@ jobs:
 
       - name: Build & Push Backend Core
         run: |
-          docker build --build-arg GIT_SHA=${{ github.sha }} --build-arg BUILD_TIME=$(date -u +'%Y-%m-%dT%H:%M:%SZ') -t ${{ secrets.DOCKER_USERNAME }}/remedylog-backend:latest -t ${{ secrets.DOCKER_USERNAME }}/remedylog-backend:${{ github.sha }} ./backend-core
-          docker push --all-tags ${{ secrets.DOCKER_USERNAME }}/remedylog-backend
+          IMAGE="${{ secrets.DOCKER_USERNAME }}/remedylog-backend"
+          VERSION="${{ steps.meta.outputs.version }}"
+          SHA="${{ steps.meta.outputs.sha }}"
+          docker build \
+            --build-arg GIT_SHA="$SHA" \
+            --build-arg BUILD_TIME="$(date -u +'%Y-%m-%dT%H:%M:%SZ')" \
+            -t "$IMAGE:$VERSION" \
+            -t "$IMAGE:latest" \
+            -t "$IMAGE:$SHA" \
+            ./backend-core
+          docker push --all-tags "$IMAGE"
 
       - name: Build & Push ML Service
         run: |
-          docker build --build-arg GIT_SHA=${{ github.sha }} --build-arg BUILD_TIME=$(date -u +'%Y-%m-%dT%H:%M:%SZ') -t ${{ secrets.DOCKER_USERNAME }}/remedylog-ml:latest -t ${{ secrets.DOCKER_USERNAME }}/remedylog-ml:${{ github.sha }} ./service-ml
-          docker push --all-tags ${{ secrets.DOCKER_USERNAME }}/remedylog-ml
-
+          IMAGE="${{ secrets.DOCKER_USERNAME }}/remedylog-ml"
+          VERSION="${{ steps.meta.outputs.version }}"
+          SHA="${{ steps.meta.outputs.sha }}"
+          docker build \
+            --build-arg GIT_SHA="$SHA" \
+            --build-arg BUILD_TIME="$(date -u +'%Y-%m-%dT%H:%M:%SZ')" \
+            -t "$IMAGE:$VERSION" \
+            -t "$IMAGE:latest" \
+            -t "$IMAGE:$SHA" \
+            ./service-ml
+          docker push --all-tags "$IMAGE"
