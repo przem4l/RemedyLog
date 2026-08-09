@@ -15,11 +15,16 @@ spec:
       labels:
         app: backend
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
       initContainers:
         - name: run-migrations
           image: przem4l/remedylog-backend:latest
           imagePullPolicy: IfNotPresent
-          command: ["goose", "-dir", "/app/sql/schema", "postgres", "$(DB_URL)", "up"]
+          command: ["sh", "-c", "goose -dir /app/sql/schema postgres \"$DB_URL\" up"]
           envFrom:
             - configMapRef:
                 name: remedylog-configmap
@@ -29,6 +34,10 @@ spec:
                 secretKeyRef:
                   name: remedylog-secrets
                   key: DATABASE_URL
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
       containers:
         - name: backend
           image: przem4l/remedylog-backend:latest
@@ -49,6 +58,10 @@ spec:
                 secretKeyRef:
                   name: remedylog-secrets
                   key: JWT_SECRET
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           resources:
             requests:
               memory: "128Mi"

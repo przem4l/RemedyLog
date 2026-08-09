@@ -1,4 +1,37 @@
 services:
+  db:
+    image: postgres:15
+    container_name: remedylog-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: remedylog
+    ports:
+      - "5433:5432"
+    volumes:
+      - remedylog_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d remedylog"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  migrate:
+    build:
+      context: ./backend-core
+      dockerfile: Dockerfile
+    container_name: remedylog-migrate
+    restart: "no"
+    environment:
+      DB_URL: "postgres://postgres:password@db:5432/remedylog?sslmode=disable"
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["goose", "-dir", "/app/sql/schema", "postgres"]
+    command: ["postgres://postgres:password@db:5432/remedylog?sslmode=disable", "up"]
+
   backend:
     build:
       context: ./backend-core
@@ -17,12 +50,15 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8080/api/healthz || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 3
       start_period: 10s
+    user: "1000:1000"
 
   ml:
     build:
@@ -43,26 +79,7 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
-
-  db:
-    image: postgres:15
-    container_name: remedylog-db
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: password
-      POSTGRES_DB: remedylog
-    ports:
-      - "5433:5432"
-    volumes:
-      - remedylog_db_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d remedylog"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-      start_period: 5s
-
+    user: "1000:1000"
 
   prometheus:
     image: prom/prometheus:latest
