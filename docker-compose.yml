@@ -10,6 +10,8 @@ services:
     env_file:
       - .env
     environment:
+      DB_URL: "postgres://postgres:password@db:5432/remedylog?sslmode=disable"
+      ML_URL: "http://ml:8000"
       OTEL_EXPORTER_OTLP_ENDPOINT: "jaeger:4317"
       OTEL_EXPORTER_OTLP_INSECURE: "true"
     depends_on:

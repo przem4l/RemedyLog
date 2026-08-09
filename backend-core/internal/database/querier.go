@@ -29,7 +29,7 @@ type Querier interface {
 	GetAllPendingHandovers(ctx context.Context) ([]TicketHandover, error)
 	GetAllRoleLimits(ctx context.Context) ([]RoleSetting, error)
 	GetAllRoutingRules(ctx context.Context) ([]RoutingRule, error)
-	GetAllTickets(ctx context.Context) ([]Ticket, error)
+	GetAllTickets(ctx context.Context, arg GetAllTicketsParams) ([]Ticket, error)
 	GetAllVIPRoutings(ctx context.Context) ([]VipRouting, error)
 	GetAttachmentsForTicket(ctx context.Context, ticketID uuid.UUID) ([]TicketAttachment, error)
 	GetAuditLogsForTicket(ctx context.Context, ticketID uuid.UUID) ([]AuditLog, error)
@@ -46,24 +46,26 @@ type Querier interface {
 	GetTeamStats(ctx context.Context) (GetTeamStatsRow, error)
 	GetTechnicianPerformance(ctx context.Context, assignedTo uuid.NullUUID) (GetTechnicianPerformanceRow, error)
 	GetTicketById(ctx context.Context, id uuid.UUID) (Ticket, error)
+	GetTicketsForTechnician(ctx context.Context, arg GetTicketsForTechnicianParams) ([]Ticket, error)
 	GetTicketsForUser(ctx context.Context, arg GetTicketsForUserParams) ([]Ticket, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserById(ctx context.Context, id uuid.UUID) (User, error)
 	GetUserFromRefreshToken(ctx context.Context, token string) (User, error)
 	GetVIPRoutingForClient(ctx context.Context, clientID uuid.UUID) (VipRouting, error)
 	GetWorkloadDistribution(ctx context.Context) ([]GetWorkloadDistributionRow, error)
+	ListUnassignedActiveTicketsByPriority(ctx context.Context, priority string) ([]Ticket, error)
 	ResolveTicket(ctx context.Context, arg ResolveTicketParams) (Ticket, error)
 	ResumeTicket(ctx context.Context, arg ResumeTicketParams) (Ticket, error)
 	RevokeRefreshToken(ctx context.Context, token string) error
 	SuspendTicket(ctx context.Context, arg SuspendTicketParams) (Ticket, error)
-	UnassignTicketAdmin(ctx context.Context, id uuid.UUID) (Ticket, error)
+	UnassignTicketAdmin(ctx context.Context, arg UnassignTicketAdminParams) (Ticket, error)
 	UnassignTicketOwner(ctx context.Context, arg UnassignTicketOwnerParams) (Ticket, error)
 	UpdateGlobalSetting(ctx context.Context, arg UpdateGlobalSettingParams) (GlobalSetting, error)
 	UpdateHandoverStatus(ctx context.Context, arg UpdateHandoverStatusParams) (TicketHandover, error)
 	UpdateHandoverStatusAdmin(ctx context.Context, arg UpdateHandoverStatusAdminParams) (TicketHandover, error)
 	UpdateRoleLimit(ctx context.Context, arg UpdateRoleLimitParams) (RoleSetting, error)
 	UpdateSLAHours(ctx context.Context, arg UpdateSLAHoursParams) (SlaSetting, error)
-	UpdateUnassignedTicketSLAs(ctx context.Context, arg UpdateUnassignedTicketSLAsParams) error
+	UpdateTicketSLADeadline(ctx context.Context, arg UpdateTicketSLADeadlineParams) error
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) (User, error)
 }
 

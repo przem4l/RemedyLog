@@ -15,7 +15,16 @@ LIMIT $2 OFFSET $3;
 
 -- name: GetAllTickets :many
 SELECT * FROM tickets
-ORDER BY created_at DESC;
+ORDER BY created_at DESC
+LIMIT $1 OFFSET $2;
+
+-- name: GetTicketsForTechnician :many
+SELECT * FROM tickets
+WHERE user_id = $1
+   OR assigned_to = $1
+   OR (assigned_to IS NULL AND status = 'Open')
+ORDER BY created_at DESC
+LIMIT $2 OFFSET $3;
 
 -- name: GetRoleLimit :one
 SELECT max_concurrent_tickets 
@@ -36,7 +45,7 @@ RETURNING *;
 -- name: ResumeTicket :one
 UPDATE tickets
 SET is_suspended = FALSE,
-    sla_deadline = sla_deadline + (NOW() - suspended_at),
+    sla_deadline = $3,
     suspended_at = NULL,
     updated_at = NOW()
 WHERE id = $1 AND assigned_to = $2 AND is_suspended = TRUE
@@ -46,7 +55,7 @@ RETURNING *;
 UPDATE tickets 
 SET assigned_to = NULL, 
     is_suspended = FALSE,
-    sla_deadline = CASE WHEN is_suspended = TRUE THEN sla_deadline + (NOW() - suspended_at) ELSE sla_deadline END,
+    sla_deadline = $3,
     suspended_at = NULL,
     updated_at = NOW() 
 WHERE id = $1 AND assigned_to = $2
@@ -56,7 +65,7 @@ RETURNING *;
 UPDATE tickets 
 SET assigned_to = NULL, 
     is_suspended = FALSE,
-    sla_deadline = CASE WHEN is_suspended = TRUE THEN sla_deadline + (NOW() - suspended_at) ELSE sla_deadline END,
+    sla_deadline = $2,
     suspended_at = NULL,
     updated_at = NOW() 
 WHERE id = $1
@@ -66,7 +75,7 @@ RETURNING *;
 UPDATE tickets 
 SET assigned_to = $1, 
     is_suspended = FALSE,
-    sla_deadline = CASE WHEN is_suspended = TRUE THEN sla_deadline + (NOW() - suspended_at) ELSE sla_deadline END,
+    sla_deadline = $3,
     suspended_at = NULL,
     updated_at = NOW() 
 WHERE id = $2 
@@ -80,13 +89,17 @@ WHERE assigned_to = $1 AND status NOT IN ('Solved', 'Client Approved', 'Closed')
 -- name: GetTicketById :one
 SELECT * FROM tickets WHERE id = $1;
 
--- name: UpdateUnassignedTicketSLAs :exec
-UPDATE tickets 
-SET sla_deadline = created_at + make_interval(hours => sqlc.arg(hours)::int),
-    updated_at = NOW()
-WHERE priority = sqlc.arg(priority) 
-  AND assigned_to IS NULL 
+-- name: ListUnassignedActiveTicketsByPriority :many
+SELECT * FROM tickets
+WHERE priority = $1
+  AND assigned_to IS NULL
   AND status NOT IN ('Solved', 'Client Approved', 'Closed');
+
+-- name: UpdateTicketSLADeadline :exec
+UPDATE tickets
+SET sla_deadline = $2,
+    updated_at = NOW()
+WHERE id = $1;
 
 -- name: GetGlobalActiveTicketsCount :one
 SELECT COUNT(*) FROM tickets WHERE status NOT IN ('Solved', 'Client Approved', 'Closed');

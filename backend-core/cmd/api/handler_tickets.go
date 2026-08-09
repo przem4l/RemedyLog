@@ -68,7 +68,11 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch SLA settings", err)
 		return
 	}
-	deadline := time.Now().Add(time.Duration(hours) * time.Hour)
+	deadline, err := cfg.computeSLADeadline(ctx, time.Now(), hours)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't calculate SLA deadline", err)
+		return
+	}
 
 	var assignedTo uuid.NullUUID
 	var isAutoRouted bool
@@ -162,11 +166,31 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 		offset = o
 	}
 
-	tickets, err := cfg.DB.GetTicketsForUser(r.Context(), database.GetTicketsForUserParams{
-		UserID: user.ID,
-		Limit:  int32(limit),
-		Offset: int32(offset),
-	})
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	var tickets []database.Ticket
+	var err error
+
+	switch {
+	case getRoleLevel(user.Role) >= getRoleLevel("senior"):
+		tickets, err = cfg.DB.GetAllTickets(ctx, database.GetAllTicketsParams{
+			Limit:  int32(limit),
+			Offset: int32(offset),
+		})
+	case getRoleLevel(user.Role) >= getRoleLevel("junior"):
+		tickets, err = cfg.DB.GetTicketsForTechnician(ctx, database.GetTicketsForTechnicianParams{
+			UserID: user.ID,
+			Limit:  int32(limit),
+			Offset: int32(offset),
+		})
+	default:
+		tickets, err = cfg.DB.GetTicketsForUser(ctx, database.GetTicketsForUserParams{
+			UserID: user.ID,
+			Limit:  int32(limit),
+			Offset: int32(offset),
+		})
+	}
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch tickets", err)
 		return
@@ -250,15 +274,31 @@ func (cfg *apiConfig) handlerTicketsUnassign(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	existing, err := cfg.DB.GetTicketById(r.Context(), ticketID)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusNotFound, "Ticket not found", err)
+		return
+	}
+
+	newDeadline, err := cfg.deadlineAfterSuspend(r.Context(), existing, time.Now())
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't recalculate SLA deadline", err)
+		return
+	}
+
 	var ticket database.Ticket
 	var dbErr error
 
 	if getRoleLevel(user.Role) >= getRoleLevel("senior") {
-		ticket, dbErr = cfg.DB.UnassignTicketAdmin(r.Context(), ticketID)
+		ticket, dbErr = cfg.DB.UnassignTicketAdmin(r.Context(), database.UnassignTicketAdminParams{
+			ID:          ticketID,
+			SlaDeadline: newDeadline,
+		})
 	} else {
 		ticket, dbErr = cfg.DB.UnassignTicketOwner(r.Context(), database.UnassignTicketOwnerParams{
-			ID:         ticketID,
-			AssignedTo: uuid.NullUUID{UUID: user.ID, Valid: true},
+			ID:          ticketID,
+			AssignedTo:  uuid.NullUUID{UUID: user.ID, Valid: true},
+			SlaDeadline: newDeadline,
 		})
 	}
 
@@ -305,9 +345,22 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	existing, err := cfg.DB.GetTicketById(r.Context(), ticketID)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusNotFound, "Ticket not found", err)
+		return
+	}
+
+	newDeadline, err := cfg.deadlineAfterSuspend(r.Context(), existing, time.Now())
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't recalculate SLA deadline", err)
+		return
+	}
+
 	ticket, err := cfg.DB.ForceAssignTicket(r.Context(), database.ForceAssignTicketParams{
-		AssignedTo: uuid.NullUUID{UUID: params.AssignedTo, Valid: true},
-		ID:         ticketID,
+		AssignedTo:  uuid.NullUUID{UUID: params.AssignedTo, Valid: true},
+		ID:          ticketID,
+		SlaDeadline: newDeadline,
 	})
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't assign ticket", err)
@@ -332,9 +385,22 @@ func (cfg *apiConfig) handlerTicketsResume(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	existing, err := cfg.DB.GetTicketById(r.Context(), ticketID)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusNotFound, "Ticket not found", err)
+		return
+	}
+
+	newDeadline, err := cfg.deadlineAfterSuspend(r.Context(), existing, time.Now())
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't recalculate SLA deadline", err)
+		return
+	}
+
 	ticket, err := cfg.DB.ResumeTicket(r.Context(), database.ResumeTicketParams{
-		ID:         ticketID,
-		AssignedTo: uuid.NullUUID{UUID: user.ID, Valid: true},
+		ID:          ticketID,
+		AssignedTo:  uuid.NullUUID{UUID: user.ID, Valid: true},
+		SlaDeadline: newDeadline,
 	})
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusForbidden, "Cannot resume this ticket. It might not be suspended or you are not the assignee", err)

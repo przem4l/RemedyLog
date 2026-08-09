@@ -48,51 +48,47 @@ func TestHandlerUpdateSLASetting(t *testing.T) {
 			reqBody:       map[string]int32{"deadline_hours": 4},
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().UpdateSLAHours(gomock.Any(), database.UpdateSLAHoursParams{
-					PriorityLevel: "high",
+					PriorityLevel: "High",
 					DeadlineHours: 4,
 				}).Return(database.SlaSetting{}, errors.New("db error")).Times(1)
 			},
 			expectedCode: http.StatusInternalServerError,
 		},
 		{
-			name:          "DB UpdateUnassignedTicketSLAs Error",
+			name:          "DB ListUnassignedActiveTicketsByPriority Error",
 			user:          testUserSenior,
 			priorityParam: "critical",
 			reqBody:       map[string]int32{"deadline_hours": 2},
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().UpdateSLAHours(gomock.Any(), database.UpdateSLAHoursParams{
-					PriorityLevel: "critical",
+					PriorityLevel: "Critical",
 					DeadlineHours: 2,
 				}).Return(database.SlaSetting{
-					PriorityLevel: "critical",
+					PriorityLevel: "Critical",
 					DeadlineHours: 2,
 					UpdatedAt:     time.Now(),
 				}, nil).Times(1)
-				db.EXPECT().UpdateUnassignedTicketSLAs(gomock.Any(), database.UpdateUnassignedTicketSLAsParams{
-					Hours:    2,
-					Priority: "critical",
-				}).Return(errors.New("recalc error")).Times(1)
+				expectDefaultBusinessHours(db)
+				db.EXPECT().ListUnassignedActiveTicketsByPriority(gomock.Any(), "Critical").Return(nil, errors.New("recalc error")).Times(1)
 			},
 			expectedCode: http.StatusInternalServerError,
 		},
 		{
 			name:          "Success",
 			user:          testUserSenior,
-			priorityParam: "High", // case insensitive test
+			priorityParam: "High",
 			reqBody:       map[string]int32{"deadline_hours": 4},
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().UpdateSLAHours(gomock.Any(), database.UpdateSLAHoursParams{
-					PriorityLevel: "high",
+					PriorityLevel: "High",
 					DeadlineHours: 4,
 				}).Return(database.SlaSetting{
-					PriorityLevel: "high",
+					PriorityLevel: "High",
 					DeadlineHours: 4,
 					UpdatedAt:     time.Now(),
 				}, nil).Times(1)
-				db.EXPECT().UpdateUnassignedTicketSLAs(gomock.Any(), database.UpdateUnassignedTicketSLAsParams{
-					Hours:    4,
-					Priority: "high",
-				}).Return(nil).Times(1)
+				expectDefaultBusinessHours(db)
+				db.EXPECT().ListUnassignedActiveTicketsByPriority(gomock.Any(), "High").Return([]database.Ticket{}, nil).Times(1)
 			},
 			expectedCode: http.StatusOK,
 		},

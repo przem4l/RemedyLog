@@ -15,7 +15,7 @@ RUN chmod +x ./scripts/buildprod.sh && ./scripts/buildprod.sh
 
 FROM alpine:latest
 
-RUN apk add --no-cache ca-certificates wget
+RUN apk add --no-cache ca-certificates wget tzdata
 WORKDIR /app
 
 COPY --from=builder /go/bin/goose /usr/local/bin/goose
