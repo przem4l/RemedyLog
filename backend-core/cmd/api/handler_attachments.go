@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -9,18 +10,22 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
 )
 
 func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
 		return
 	}
 
-	ticket, err := cfg.DB.GetTicketById(r.Context(), ticketID)
+	ticket, err := cfg.DB.GetTicketById(ctx, ticketID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't find ticket", err)
 		return
@@ -31,7 +36,7 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	limitStr, err := cfg.DB.GetGlobalSetting(r.Context(), "MAX_UPLOAD_SIZE_BYTES")
+	limitStr, err := cfg.DB.GetGlobalSetting(ctx, "MAX_UPLOAD_SIZE_BYTES")
 	if err != nil {
 		limitStr = "5242880"
 	}
@@ -113,7 +118,7 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 	}
 
 	fileURL := "/uploads/" + newFileName
-	attachment, err := cfg.DB.CreateAttachment(r.Context(), database.CreateAttachmentParams{
+	attachment, err := cfg.DB.CreateAttachment(ctx, database.CreateAttachmentParams{
 		TicketID:  ticketID,
 		UserID:    user.ID,
 		FileName:  header.Filename,
@@ -126,7 +131,7 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+	_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
 		TicketID: ticketID,
 		UserID:   user.ID,
 		Action:   "ATTACHMENT_ADDED",
@@ -140,12 +145,15 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 }
 
 func (cfg *apiConfig) handlerAttachmentsGet(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
 		return
 	}
 
-	ticket, err := cfg.DB.GetTicketById(r.Context(), ticketID)
+	ticket, err := cfg.DB.GetTicketById(ctx, ticketID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't find ticket", err)
 		return
@@ -156,7 +164,7 @@ func (cfg *apiConfig) handlerAttachmentsGet(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	attachments, err := cfg.DB.GetAttachmentsForTicket(r.Context(), ticketID)
+	attachments, err := cfg.DB.GetAttachmentsForTicket(ctx, ticketID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch attachments", err)
 		return
@@ -169,18 +177,21 @@ func (cfg *apiConfig) handlerAttachmentsGet(w http.ResponseWriter, r *http.Reque
 }
 
 func (cfg *apiConfig) handlerAttachmentFile(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	attachmentID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid attachment ID")
 	if !ok {
 		return
 	}
 
-	attachment, err := cfg.DB.GetAttachmentById(r.Context(), attachmentID)
+	attachment, err := cfg.DB.GetAttachmentById(ctx, attachmentID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't find attachment", err)
 		return
 	}
 
-	ticket, err := cfg.DB.GetTicketById(r.Context(), attachment.TicketID)
+	ticket, err := cfg.DB.GetTicketById(ctx, attachment.TicketID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't find ticket", err)
 		return

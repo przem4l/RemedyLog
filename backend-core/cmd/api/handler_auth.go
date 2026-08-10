@@ -14,6 +14,9 @@ import (
 )
 
 func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	type parameters struct {
 		Email    string `json:"email"`
 		Password string `json:"password"`
@@ -24,7 +27,7 @@ func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := cfg.DB.GetUserByEmail(r.Context(), params.Email)
+	user, err := cfg.DB.GetUserByEmail(ctx, params.Email)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), errors.New("invalid email or password"))
 		return
@@ -41,7 +44,7 @@ func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	accessToken, refreshToken, err := cfg.issueTokens(r.Context(), user.ID)
+	accessToken, refreshToken, err := cfg.issueTokens(ctx, user.ID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't create session: %w", err))
 		return
@@ -60,6 +63,9 @@ func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (cfg *apiConfig) handlerChangeInitialPassword(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	type parameters struct {
 		Email       string `json:"email"`
 		OldPassword string `json:"old_password"`
@@ -71,7 +77,7 @@ func (cfg *apiConfig) handlerChangeInitialPassword(w http.ResponseWriter, r *htt
 		return
 	}
 
-	user, err := cfg.DB.GetUserByEmail(r.Context(), params.Email)
+	user, err := cfg.DB.GetUserByEmail(ctx, params.Email)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusNotFound, "User not found", nil)
 		return
@@ -94,7 +100,7 @@ func (cfg *apiConfig) handlerChangeInitialPassword(w http.ResponseWriter, r *htt
 		return
 	}
 
-	updatedUser, err := cfg.DB.UpdateUserPassword(r.Context(), database.UpdateUserPasswordParams{
+	updatedUser, err := cfg.DB.UpdateUserPassword(ctx, database.UpdateUserPasswordParams{
 		HashedPassword: string(hashedPassword),
 		ID:             user.ID,
 	})
@@ -103,7 +109,7 @@ func (cfg *apiConfig) handlerChangeInitialPassword(w http.ResponseWriter, r *htt
 		return
 	}
 
-	accessToken, refreshToken, err := cfg.issueTokens(r.Context(), updatedUser.ID)
+	accessToken, refreshToken, err := cfg.issueTokens(ctx, updatedUser.ID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't create session: %w", err))
 		return
@@ -122,13 +128,16 @@ func (cfg *apiConfig) handlerChangeInitialPassword(w http.ResponseWriter, r *htt
 }
 
 func (cfg *apiConfig) handlerRefresh(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	refreshToken, err := auth.GetBearerToken(r.Header)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusBadRequest, "Couldn't find token", err)
 		return
 	}
 
-	user, err := cfg.DB.GetUserFromRefreshToken(r.Context(), refreshToken)
+	user, err := cfg.DB.GetUserFromRefreshToken(ctx, refreshToken)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), fmt.Errorf("couldn't get user for refresh token: %w", err))
 		return
@@ -149,13 +158,16 @@ func (cfg *apiConfig) handlerRefresh(w http.ResponseWriter, r *http.Request) {
 }
 
 func (cfg *apiConfig) handlerRevoke(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	refreshToken, err := auth.GetBearerToken(r.Header)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusBadRequest, "Couldn't find token", err)
 		return
 	}
 
-	err = cfg.DB.RevokeRefreshToken(r.Context(), refreshToken)
+	err = cfg.DB.RevokeRefreshToken(ctx, refreshToken)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't revoke session: %w", err))
 		return

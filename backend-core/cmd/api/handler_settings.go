@@ -1,12 +1,17 @@
 package main
 
 import (
+	"context"
 	"net/http"
+	"time"
 
 	"github.com/przem4l/remedylog/internal/database"
 )
 
 func (cfg *apiConfig) handlerUpdateGlobalSetting(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	key := r.PathValue("key")
 	if key == "" {
 		cfg.respondWithError(w, r, http.StatusBadRequest, "Setting key is required", nil)
@@ -27,7 +32,7 @@ func (cfg *apiConfig) handlerUpdateGlobalSetting(w http.ResponseWriter, r *http.
 		return
 	}
 
-	setting, err := cfg.DB.UpdateGlobalSetting(r.Context(), database.UpdateGlobalSettingParams{
+	setting, err := cfg.DB.UpdateGlobalSetting(ctx, database.UpdateGlobalSettingParams{
 		Key:   key,
 		Value: params.Value,
 	})

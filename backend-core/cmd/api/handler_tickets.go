@@ -135,7 +135,7 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 	}
 
 	if isAutoRouted {
-		_, errAudit2 := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+		_, errAudit2 := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
 			TicketID: ticket.ID,
 			UserID:   user.ID,
 			Action:   "AUTO_ROUTED",
@@ -200,12 +200,15 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 }
 
 func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
 		return
 	}
 
-	ticketToAssign, err := cfg.DB.GetTicketById(r.Context(), ticketID)
+	ticketToAssign, err := cfg.DB.GetTicketById(ctx, ticketID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't find ticket", err)
 		return
@@ -215,12 +218,12 @@ func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	if err := cfg.checkUserLimit(r.Context(), user); err != nil {
+	if err := cfg.checkUserLimit(ctx, user); err != nil {
 		cfg.respondWithError(w, r, http.StatusForbidden, err.Error(), nil)
 		return
 	}
 
-	ticket, err := cfg.DB.AssignTicket(r.Context(), database.AssignTicketParams{
+	ticket, err := cfg.DB.AssignTicket(ctx, database.AssignTicketParams{
 		AssignedTo: uuid.NullUUID{UUID: user.ID, Valid: true},
 		ID:         ticketID,
 	})
@@ -229,7 +232,7 @@ func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+	_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
 		TicketID: ticket.ID,
 		UserID:   user.ID,
 		Action:   "TICKET_ASSIGNED",
@@ -242,12 +245,15 @@ func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Reques
 }
 
 func (cfg *apiConfig) handlerTicketsSuspend(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
 		return
 	}
 
-	ticket, err := cfg.DB.SuspendTicket(r.Context(), database.SuspendTicketParams{
+	ticket, err := cfg.DB.SuspendTicket(ctx, database.SuspendTicketParams{
 		ID:         ticketID,
 		AssignedTo: uuid.NullUUID{UUID: user.ID, Valid: true},
 	})
@@ -256,7 +262,7 @@ func (cfg *apiConfig) handlerTicketsSuspend(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+	_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
 		TicketID: ticket.ID,
 		UserID:   user.ID,
 		Action:   "TICKET_SUSPENDED",
@@ -269,18 +275,21 @@ func (cfg *apiConfig) handlerTicketsSuspend(w http.ResponseWriter, r *http.Reque
 }
 
 func (cfg *apiConfig) handlerTicketsUnassign(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
 		return
 	}
 
-	existing, err := cfg.DB.GetTicketById(r.Context(), ticketID)
+	existing, err := cfg.DB.GetTicketById(ctx, ticketID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusNotFound, "Ticket not found", err)
 		return
 	}
 
-	newDeadline, err := cfg.deadlineAfterSuspend(r.Context(), existing, time.Now())
+	newDeadline, err := cfg.deadlineAfterSuspend(ctx, existing, time.Now())
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't recalculate SLA deadline", err)
 		return
@@ -290,12 +299,12 @@ func (cfg *apiConfig) handlerTicketsUnassign(w http.ResponseWriter, r *http.Requ
 	var dbErr error
 
 	if getRoleLevel(user.Role) >= getRoleLevel("senior") {
-		ticket, dbErr = cfg.DB.UnassignTicketAdmin(r.Context(), database.UnassignTicketAdminParams{
+		ticket, dbErr = cfg.DB.UnassignTicketAdmin(ctx, database.UnassignTicketAdminParams{
 			ID:          ticketID,
 			SlaDeadline: newDeadline,
 		})
 	} else {
-		ticket, dbErr = cfg.DB.UnassignTicketOwner(r.Context(), database.UnassignTicketOwnerParams{
+		ticket, dbErr = cfg.DB.UnassignTicketOwner(ctx, database.UnassignTicketOwnerParams{
 			ID:          ticketID,
 			AssignedTo:  uuid.NullUUID{UUID: user.ID, Valid: true},
 			SlaDeadline: newDeadline,
@@ -307,7 +316,7 @@ func (cfg *apiConfig) handlerTicketsUnassign(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+	_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
 		TicketID: ticket.ID,
 		UserID:   user.ID,
 		Action:   "TICKET_UNASSIGNED",
@@ -320,6 +329,9 @@ func (cfg *apiConfig) handlerTicketsUnassign(w http.ResponseWriter, r *http.Requ
 }
 
 func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
 		return
@@ -334,30 +346,30 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	targetUser, err := cfg.DB.GetUserById(r.Context(), params.AssignedTo)
+	targetUser, err := cfg.DB.GetUserById(ctx, params.AssignedTo)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusNotFound, "Target user not found", err)
 		return
 	}
 
-	if err := cfg.checkUserLimit(r.Context(), targetUser); err != nil {
+	if err := cfg.checkUserLimit(ctx, targetUser); err != nil {
 		cfg.respondWithError(w, r, http.StatusForbidden, err.Error(), nil)
 		return
 	}
 
-	existing, err := cfg.DB.GetTicketById(r.Context(), ticketID)
+	existing, err := cfg.DB.GetTicketById(ctx, ticketID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusNotFound, "Ticket not found", err)
 		return
 	}
 
-	newDeadline, err := cfg.deadlineAfterSuspend(r.Context(), existing, time.Now())
+	newDeadline, err := cfg.deadlineAfterSuspend(ctx, existing, time.Now())
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't recalculate SLA deadline", err)
 		return
 	}
 
-	ticket, err := cfg.DB.ForceAssignTicket(r.Context(), database.ForceAssignTicketParams{
+	ticket, err := cfg.DB.ForceAssignTicket(ctx, database.ForceAssignTicketParams{
 		AssignedTo:  uuid.NullUUID{UUID: params.AssignedTo, Valid: true},
 		ID:          ticketID,
 		SlaDeadline: newDeadline,
@@ -367,7 +379,7 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+	_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
 		TicketID: ticket.ID,
 		UserID:   user.ID,
 		Action:   "TICKET_FORCE_ASSIGNED",
@@ -380,24 +392,27 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 }
 
 func (cfg *apiConfig) handlerTicketsResume(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
 		return
 	}
 
-	existing, err := cfg.DB.GetTicketById(r.Context(), ticketID)
+	existing, err := cfg.DB.GetTicketById(ctx, ticketID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusNotFound, "Ticket not found", err)
 		return
 	}
 
-	newDeadline, err := cfg.deadlineAfterSuspend(r.Context(), existing, time.Now())
+	newDeadline, err := cfg.deadlineAfterSuspend(ctx, existing, time.Now())
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't recalculate SLA deadline", err)
 		return
 	}
 
-	ticket, err := cfg.DB.ResumeTicket(r.Context(), database.ResumeTicketParams{
+	ticket, err := cfg.DB.ResumeTicket(ctx, database.ResumeTicketParams{
 		ID:          ticketID,
 		AssignedTo:  uuid.NullUUID{UUID: user.ID, Valid: true},
 		SlaDeadline: newDeadline,
@@ -407,7 +422,7 @@ func (cfg *apiConfig) handlerTicketsResume(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+	_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
 		TicketID: ticket.ID,
 		UserID:   user.ID,
 		Action:   "TICKET_RESUMED",
@@ -420,6 +435,9 @@ func (cfg *apiConfig) handlerTicketsResume(w http.ResponseWriter, r *http.Reques
 }
 
 func (cfg *apiConfig) handlerTicketsSuggestCategory(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	type parameters struct {
 		Title       string `json:"title"`
 		Description string `json:"description"`
@@ -435,7 +453,7 @@ func (cfg *apiConfig) handlerTicketsSuggestCategory(w http.ResponseWriter, r *ht
 		return
 	}
 
-	mlResponse, err := cfg.MLClient.CategorizeTicket(r.Context(), params.Title, params.Description)
+	mlResponse, err := cfg.MLClient.CategorizeTicket(ctx, params.Title, params.Description)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "ML prediction failed", err)
 		return
@@ -445,12 +463,15 @@ func (cfg *apiConfig) handlerTicketsSuggestCategory(w http.ResponseWriter, r *ht
 }
 
 func (cfg *apiConfig) handlerTicketsResolve(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
 		return
 	}
 
-	ticket, err := cfg.DB.ResolveTicket(r.Context(), database.ResolveTicketParams{
+	ticket, err := cfg.DB.ResolveTicket(ctx, database.ResolveTicketParams{
 		ID:         ticketID,
 		AssignedTo: uuid.NullUUID{UUID: user.ID, Valid: true},
 	})
@@ -459,7 +480,7 @@ func (cfg *apiConfig) handlerTicketsResolve(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+	_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
 		TicketID: ticket.ID,
 		UserID:   user.ID,
 		Action:   "TICKET_RESOLVED",
@@ -475,12 +496,15 @@ func (cfg *apiConfig) handlerTicketsResolve(w http.ResponseWriter, r *http.Reque
 }
 
 func (cfg *apiConfig) handlerTicketsClientApprove(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
 		return
 	}
 
-	ticket, err := cfg.DB.ClientApproveTicket(r.Context(), database.ClientApproveTicketParams{
+	ticket, err := cfg.DB.ClientApproveTicket(ctx, database.ClientApproveTicketParams{
 		ID:     ticketID,
 		UserID: user.ID,
 	})
@@ -489,7 +513,7 @@ func (cfg *apiConfig) handlerTicketsClientApprove(w http.ResponseWriter, r *http
 		return
 	}
 
-	_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+	_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
 		TicketID: ticket.ID,
 		UserID:   user.ID,
 		Action:   "TICKET_CLIENT_APPROVED",
@@ -502,18 +526,21 @@ func (cfg *apiConfig) handlerTicketsClientApprove(w http.ResponseWriter, r *http
 }
 
 func (cfg *apiConfig) handlerTicketsClose(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
 		return
 	}
 
-	ticketBefore, err := cfg.DB.GetTicketById(r.Context(), ticketID)
+	ticketBefore, err := cfg.DB.GetTicketById(ctx, ticketID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusNotFound, "Ticket not found", err)
 		return
 	}
 
-	ticket, err := cfg.DB.CloseTicket(r.Context(), ticketID)
+	ticket, err := cfg.DB.CloseTicket(ctx, ticketID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Cannot close this ticket.", err)
 		return
@@ -525,7 +552,7 @@ func (cfg *apiConfig) handlerTicketsClose(w http.ResponseWriter, r *http.Request
 		}
 	}
 
-	_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+	_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
 		TicketID: ticket.ID,
 		UserID:   user.ID,
 		Action:   "TICKET_CLOSED",

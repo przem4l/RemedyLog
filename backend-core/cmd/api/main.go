@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -41,6 +42,13 @@ type apiConfig struct {
 }
 
 func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
 	sensitiveKeys := []string{"password", "key", "api_key", "apikey", "secret", "pin", "creditcardno", "old_password", "new_password", "user"}
 
 	opts := &slog.HandlerOptions{
@@ -115,30 +123,41 @@ func main() {
 	if err := godotenv.Load(".env", "../.env"); err != nil {
 		logger.Warn(".env file not found, relying on environment variables")
 	}
+
 	port := os.Getenv("PORT")
+	if port == "" {
+		return fmt.Errorf("PORT environment variable is not set")
+	}
 
 	dbURL := os.Getenv("DB_URL")
 	if dbURL == "" {
-		logger.Error("DB_URL environment variable is not set")
-		os.Exit(1)
+		return fmt.Errorf("DB_URL environment variable is not set")
 	}
 
 	mlURL := os.Getenv("ML_URL")
 	if mlURL == "" {
-		logger.Error("ML_URL environment variable is not set")
-		os.Exit(1)
+		return fmt.Errorf("ML_URL environment variable is not set")
 	}
 
 	jwtSecret := os.Getenv("JWT_SECRET")
 	if jwtSecret == "" {
-		logger.Error("JWT_SECRET environment variable is not set")
-		os.Exit(1)
+		return fmt.Errorf("JWT_SECRET environment variable is not set")
+	}
+
+	corsOrigin := os.Getenv("CORS_ORIGIN")
+	if corsOrigin == "" {
+		if env == "production" {
+			return fmt.Errorf("CORS_ORIGIN must be set explicitly in production")
+		}
+		corsOrigin = "*"
+	}
+	if env == "production" && corsOrigin == "*" {
+		return fmt.Errorf("CORS_ORIGIN=* is not allowed in production")
 	}
 
 	db, err := sql.Open("postgres", dbURL)
 	if err != nil {
-		logger.Error("Cannot open database handle", "error", err)
-		os.Exit(1)
+		return fmt.Errorf("cannot open database handle: %w", err)
 	}
 	defer db.Close()
 
@@ -150,19 +169,11 @@ func main() {
 	defer pingCancel()
 
 	if err := db.PingContext(pingCtx); err != nil {
-		logger.Error("Cannot connect to database (ping failed)", "error", err)
-		os.Exit(1)
+		return fmt.Errorf("cannot connect to database (ping failed): %w", err)
 	}
 
 	dbQueries := database.New(db)
-
 	mlClient := mlclient.NewClient(mlURL)
-
-	corsOrigin := os.Getenv("CORS_ORIGIN")
-	if corsOrigin == "" {
-		corsOrigin = "*"
-	}
-
 	activeGauge, httpTotal, httpDuration := initMetrics()
 
 	cfg := apiConfig{
@@ -184,11 +195,9 @@ func main() {
 		logger.Error("Failed to fetch initial active tickets count", "error", err)
 	}
 
-	mux := cfg.SetupRouter()
-
 	server := &http.Server{
 		Addr:              ":" + port,
-		Handler:           mux,
+		Handler:           cfg.SetupRouter(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -199,32 +208,29 @@ func main() {
 	defer stop()
 
 	serverErr := make(chan error, 1)
-
 	go func() {
 		cleanPort := strings.ReplaceAll(port, "\n", "")
 		cleanPort = strings.ReplaceAll(cleanPort, "\r", "")
-
 		logger.Info("Starting server", "port", cleanPort)
-
 		serverErr <- server.ListenAndServe()
 	}()
 
 	select {
 	case err := <-serverErr:
 		if err != nil && err != http.ErrServerClosed {
-			logger.Error("Server error", "error", err)
+			return fmt.Errorf("server error: %w", err)
 		}
 	case <-ctx.Done():
 		logger.Info("Shutting down gracefully...")
-
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-
 		if err := server.Shutdown(shutdownCtx); err != nil {
-			logger.Error("Server forced to shutdown", "error", err)
+			return fmt.Errorf("server forced to shutdown: %w", err)
 		}
 		logger.Info("Server stopped cleanly")
 	}
+
+	return nil
 }
 
 func (cfg *apiConfig) handlerReadiness(w http.ResponseWriter, r *http.Request) {
