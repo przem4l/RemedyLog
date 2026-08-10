@@ -1,12 +1,16 @@
 package main
 
 import (
+	"context"
 	"net/http"
+	"time"
 
 	"github.com/przem4l/remedylog/internal/database"
 )
 
 func (cfg *apiConfig) handlerRoleLimitsUpdate(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
 
 	roleName := r.PathValue("role")
 	if roleName == "" {
@@ -33,7 +37,7 @@ func (cfg *apiConfig) handlerRoleLimitsUpdate(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	setting, err := cfg.DB.UpdateRoleLimit(r.Context(), database.UpdateRoleLimitParams{
+	setting, err := cfg.DB.UpdateRoleLimit(ctx, database.UpdateRoleLimitParams{
 		RoleName:             roleName,
 		MaxConcurrentTickets: params.Limit,
 	})
@@ -46,7 +50,10 @@ func (cfg *apiConfig) handlerRoleLimitsUpdate(w http.ResponseWriter, r *http.Req
 }
 
 func (cfg *apiConfig) handlerRoleLimitsGet(w http.ResponseWriter, r *http.Request, user database.User) {
-	limits, err := cfg.DB.GetAllRoleLimits(r.Context())
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	limits, err := cfg.DB.GetAllRoleLimits(ctx)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch role limits", err)
 		return

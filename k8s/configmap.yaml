@@ -7,4 +7,5 @@ data:
   ENV: "production"
   PORT: "8080"
   ML_URL: "http://ml-service.remedylog.svc.cluster.local:8000"
-  CORS_ORIGIN: "*"
+  # Explicit frontend origin(s), comma-separated. "*" is rejected when ENV=production.
+  CORS_ORIGIN: "https://remedylog.example.com"

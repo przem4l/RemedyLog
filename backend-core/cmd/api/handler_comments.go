@@ -1,18 +1,23 @@
 package main
 
 import (
+	"context"
 	"net/http"
+	"time"
 
 	"github.com/przem4l/remedylog/internal/database"
 )
 
 func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
 		return
 	}
 
-	ticket, err := cfg.DB.GetTicketById(r.Context(), ticketID)
+	ticket, err := cfg.DB.GetTicketById(ctx, ticketID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't find ticket", err)
 		return
@@ -42,7 +47,7 @@ func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	comment, err := cfg.DB.CreateComment(r.Context(), database.CreateCommentParams{
+	comment, err := cfg.DB.CreateComment(ctx, database.CreateCommentParams{
 		TicketID: ticketID,
 		UserID:   user.ID,
 		Content:  params.Content,
@@ -52,7 +57,7 @@ func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+	_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
 		TicketID: ticketID,
 		UserID:   user.ID,
 		Action:   "COMMENT_ADDED",
@@ -65,12 +70,15 @@ func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Reque
 }
 
 func (cfg *apiConfig) handlerCommentsGet(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
 		return
 	}
 
-	ticket, err := cfg.DB.GetTicketById(r.Context(), ticketID)
+	ticket, err := cfg.DB.GetTicketById(ctx, ticketID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't find ticket", err)
 		return
@@ -81,7 +89,7 @@ func (cfg *apiConfig) handlerCommentsGet(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
-	comments, err := cfg.DB.GetCommentsForTicket(r.Context(), ticketID)
+	comments, err := cfg.DB.GetCommentsForTicket(ctx, ticketID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch comments", err)
 		return

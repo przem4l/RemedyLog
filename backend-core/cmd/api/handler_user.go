@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/przem4l/remedylog/internal/auth"
 	"github.com/przem4l/remedylog/internal/database"
@@ -10,6 +12,9 @@ import (
 )
 
 func (cfg *apiConfig) handlerUsersCreate(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	type parameters struct {
 		Email    string `json:"email"`
 		Password string `json:"password"`
@@ -47,7 +52,7 @@ func (cfg *apiConfig) handlerUsersCreate(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
-	newUser, err := cfg.DB.CreateUser(r.Context(), database.CreateUserParams{
+	newUser, err := cfg.DB.CreateUser(ctx, database.CreateUserParams{
 		Email:          params.Email,
 		HashedPassword: string(hashedPassword),
 		Role:           params.Role,

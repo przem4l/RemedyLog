@@ -1,13 +1,18 @@
 package main
 
 import (
+	"context"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
 )
 
 func (cfg *apiConfig) handlerVIPRoutingCreate(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	type parameters struct {
 		ClientID     uuid.UUID `json:"client_id"`
 		TechnicianID uuid.UUID `json:"technician_id"`
@@ -23,19 +28,19 @@ func (cfg *apiConfig) handlerVIPRoutingCreate(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	_, err := cfg.DB.GetUserById(r.Context(), params.ClientID)
+	_, err := cfg.DB.GetUserById(ctx, params.ClientID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusNotFound, "Client user not found", err)
 		return
 	}
 
-	_, err = cfg.DB.GetUserById(r.Context(), params.TechnicianID)
+	_, err = cfg.DB.GetUserById(ctx, params.TechnicianID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusNotFound, "Technician user not found", err)
 		return
 	}
 
-	vipRouting, err := cfg.DB.CreateVIPRouting(r.Context(), database.CreateVIPRoutingParams{
+	vipRouting, err := cfg.DB.CreateVIPRouting(ctx, database.CreateVIPRoutingParams{
 		ClientID:     params.ClientID,
 		TechnicianID: params.TechnicianID,
 	})
@@ -48,7 +53,10 @@ func (cfg *apiConfig) handlerVIPRoutingCreate(w http.ResponseWriter, r *http.Req
 }
 
 func (cfg *apiConfig) handlerVIPRoutingGetAll(w http.ResponseWriter, r *http.Request, user database.User) {
-	routings, err := cfg.DB.GetAllVIPRoutings(r.Context())
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	routings, err := cfg.DB.GetAllVIPRoutings(ctx)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch VIP routings", err)
 		return
@@ -58,12 +66,15 @@ func (cfg *apiConfig) handlerVIPRoutingGetAll(w http.ResponseWriter, r *http.Req
 }
 
 func (cfg *apiConfig) handlerVIPRoutingDelete(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	id, ok := cfg.parseUUIDParam(w, r, "id", "Invalid VIP routing ID")
 	if !ok {
 		return
 	}
 
-	err := cfg.DB.DeleteVIPRouting(r.Context(), id)
+	err := cfg.DB.DeleteVIPRouting(ctx, id)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't delete VIP routing", err)
 		return

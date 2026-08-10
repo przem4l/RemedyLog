@@ -1,14 +1,18 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
 )
 
 func (cfg *apiConfig) handlerRoutingRulesCreate(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
 
 	type parameters struct {
 		Category    string    `json:"category"`
@@ -34,7 +38,7 @@ func (cfg *apiConfig) handlerRoutingRulesCreate(w http.ResponseWriter, r *http.R
 		}
 	}
 
-	rule, err := cfg.DB.CreateRoutingRule(r.Context(), database.CreateRoutingRuleParams{
+	rule, err := cfg.DB.CreateRoutingRule(ctx, database.CreateRoutingRuleParams{
 		ID:          uuid.New(),
 		Category:    params.Category,
 		Subcategory: dbSubcategory,
@@ -49,7 +53,10 @@ func (cfg *apiConfig) handlerRoutingRulesCreate(w http.ResponseWriter, r *http.R
 }
 
 func (cfg *apiConfig) handlerRoutingRulesGet(w http.ResponseWriter, r *http.Request, user database.User) {
-	rules, err := cfg.DB.GetAllRoutingRules(r.Context())
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	rules, err := cfg.DB.GetAllRoutingRules(ctx)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch routing rules", err)
 		return

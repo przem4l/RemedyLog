@@ -85,6 +85,9 @@ func (cfg *apiConfig) handlerHandoversPending(w http.ResponseWriter, r *http.Req
 }
 
 func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	handoverID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid handover ID")
 	if !ok {
 		return
@@ -98,7 +101,7 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	handover, err := cfg.DB.GetHandover(r.Context(), handoverID)
+	handover, err := cfg.DB.GetHandover(ctx, handoverID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusNotFound, "Handover not found", err)
 		return
@@ -110,12 +113,12 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 
 	switch params.Status {
 	case "Accepted":
-		if err := cfg.checkUserLimit(r.Context(), user); err != nil {
+		if err := cfg.checkUserLimit(ctx, user); err != nil {
 			cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), nil)
 			return
 		}
 
-		_, err := cfg.DB.AssignTicket(r.Context(), database.AssignTicketParams{
+		_, err := cfg.DB.AssignTicket(ctx, database.AssignTicketParams{
 			AssignedTo: uuid.NullUUID{UUID: user.ID, Valid: true},
 			ID:         handover.TicketID,
 		})
@@ -124,7 +127,7 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 			return
 		}
 
-		_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+		_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
 			TicketID: handover.TicketID,
 			UserID:   user.ID,
 			Action:   "TICKET_HANDOVER_ACCEPTED",
@@ -133,7 +136,7 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 			cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", handover.TicketID, "action", "TICKET_HANDOVER_ACCEPTED")
 		}
 	case "Rejected":
-		_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+		_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
 			TicketID: handover.TicketID,
 			UserID:   user.ID,
 			Action:   "TICKET_HANDOVER_REJECTED",
@@ -146,7 +149,7 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	updatedHandover, err := cfg.DB.UpdateHandoverStatus(r.Context(), database.UpdateHandoverStatusParams{
+	updatedHandover, err := cfg.DB.UpdateHandoverStatus(ctx, database.UpdateHandoverStatusParams{
 		ID:     handoverID,
 		Status: params.Status,
 	})
@@ -159,7 +162,10 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 }
 
 func (cfg *apiConfig) handlerHandoversGetAllPending(w http.ResponseWriter, r *http.Request, user database.User) {
-	handovers, err := cfg.DB.GetAllPendingHandovers(r.Context())
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	handovers, err := cfg.DB.GetAllPendingHandovers(ctx)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch pending handovers", err)
 		return
@@ -168,6 +174,9 @@ func (cfg *apiConfig) handlerHandoversGetAllPending(w http.ResponseWriter, r *ht
 }
 
 func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
 	handoverID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid handover ID")
 	if !ok {
 		return
@@ -183,7 +192,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 		return
 	}
 
-	handover, err := cfg.DB.GetHandover(r.Context(), handoverID)
+	handover, err := cfg.DB.GetHandover(ctx, handoverID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusNotFound, "Handover not found", err)
 		return
@@ -195,7 +204,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 
 	switch params.Action {
 	case "cancel":
-		updatedHandover, err := cfg.DB.UpdateHandoverStatusAdmin(r.Context(), database.UpdateHandoverStatusAdminParams{
+		updatedHandover, err := cfg.DB.UpdateHandoverStatusAdmin(ctx, database.UpdateHandoverStatusAdminParams{
 			Status: "Cancelled",
 			ID:     handoverID,
 		})
@@ -204,7 +213,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 			return
 		}
 
-		_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+		_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
 			TicketID: handover.TicketID,
 			UserID:   user.ID,
 			Action:   "HANDOVER_ADMIN_CANCELLED",
@@ -215,7 +224,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 		cfg.respondWithJSON(w, http.StatusOK, updatedHandover)
 
 	case "accept":
-		updatedHandover, err := cfg.DB.UpdateHandoverStatusAdmin(r.Context(), database.UpdateHandoverStatusAdminParams{
+		updatedHandover, err := cfg.DB.UpdateHandoverStatusAdmin(ctx, database.UpdateHandoverStatusAdminParams{
 			Status: "Accepted",
 			ID:     handoverID,
 		})
@@ -223,7 +232,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 			cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't update handover status", err)
 			return
 		}
-		_, err = cfg.DB.AssignTicket(r.Context(), database.AssignTicketParams{
+		_, err = cfg.DB.AssignTicket(ctx, database.AssignTicketParams{
 			AssignedTo: uuid.NullUUID{UUID: handover.ToUser, Valid: true},
 			ID:         handover.TicketID,
 		})
@@ -232,7 +241,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 			return
 		}
 
-		_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+		_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
 			TicketID: handover.TicketID,
 			UserID:   user.ID,
 			Action:   "HANDOVER_ADMIN_ACCEPTED",
@@ -248,7 +257,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 			return
 		}
 
-		updatedHandover, err := cfg.DB.UpdateHandoverStatusAdmin(r.Context(), database.UpdateHandoverStatusAdminParams{
+		updatedHandover, err := cfg.DB.UpdateHandoverStatusAdmin(ctx, database.UpdateHandoverStatusAdminParams{
 			Status: "Cancelled",
 			ID:     handoverID,
 		})
@@ -257,7 +266,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 			return
 		}
 
-		_, err = cfg.DB.ForceAssignTicket(r.Context(), database.ForceAssignTicketParams{
+		_, err = cfg.DB.ForceAssignTicket(ctx, database.ForceAssignTicketParams{
 			AssignedTo: uuid.NullUUID{UUID: *params.TargetUserID, Valid: true},
 			ID:         handover.TicketID,
 		})
@@ -266,7 +275,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 			return
 		}
 
-		_, errAudit := cfg.DB.CreateAuditLog(r.Context(), database.CreateAuditLogParams{
+		_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
 			TicketID: handover.TicketID,
 			UserID:   user.ID,
 			Action:   "HANDOVER_ADMIN_REASSIGNED",
