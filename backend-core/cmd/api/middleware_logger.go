@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/przem4l/remedylog/internal/requestid"
 )
 
 type contextKey string
@@ -106,7 +107,7 @@ func middlewareLogger(logger *slog.Logger, next http.Handler) http.Handler {
 			"client_ip", redactIP(r.RemoteAddr),
 			"request_body_bytes", reqSpy.bytesRead,
 			"response_body_bytes", wrapper.bytesWritten,
-			"request_id", r.Header.Get("X-Request-ID"),
+			"request_id", requestid.FromContext(r.Context()),
 			"user_agent", r.UserAgent(),
 			"content_type", r.Header.Get("Content-Type"),
 		}
@@ -131,12 +132,12 @@ func middlewareLogger(logger *slog.Logger, next http.Handler) http.Handler {
 
 func middlewareRequestID(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		reqID := r.Header.Get("X-Request-ID")
+		reqID := r.Header.Get(requestid.Header)
 		if reqID == "" {
 			reqID = uuid.New().String()
-			r.Header.Set("X-Request-ID", reqID)
 		}
-		w.Header().Set("X-Request-ID", reqID)
-		next.ServeHTTP(w, r)
+		r.Header.Set(requestid.Header, reqID)
+		w.Header().Set(requestid.Header, reqID)
+		next.ServeHTTP(w, r.WithContext(requestid.WithContext(r.Context(), reqID)))
 	})
 }
