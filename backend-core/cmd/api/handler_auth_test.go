@@ -98,6 +98,15 @@ func TestHandlerLogin(t *testing.T) {
 			if rec.Code != tc.expectedCode {
 				t.Errorf("Expected status %d, got %d", tc.expectedCode, rec.Code)
 			}
+			if tc.expectedCode == http.StatusUnauthorized {
+				var body map[string]string
+				if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+					t.Fatalf("decode error body: %v", err)
+				}
+				if body["error"] != "Incorrect email or password" {
+					t.Errorf("expected Chirpy-style login error, got %q", body["error"])
+				}
+			}
 		})
 	}
 }

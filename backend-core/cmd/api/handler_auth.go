@@ -29,13 +29,13 @@ func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 
 	user, err := cfg.DB.GetUserByEmail(ctx, params.Email)
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), errors.New("invalid email or password"))
+		cfg.respondWithError(w, r, http.StatusUnauthorized, "Incorrect email or password", errors.New("invalid email or password"))
 		return
 	}
 
 	err = bcrypt.CompareHashAndPassword([]byte(user.HashedPassword), []byte(params.Password))
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), errors.New("invalid email or password"))
+		cfg.respondWithError(w, r, http.StatusUnauthorized, "Incorrect email or password", errors.New("invalid email or password"))
 		return
 	}
 
@@ -79,13 +79,13 @@ func (cfg *apiConfig) handlerChangeInitialPassword(w http.ResponseWriter, r *htt
 
 	user, err := cfg.DB.GetUserByEmail(ctx, params.Email)
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusNotFound, "User not found", nil)
+		cfg.respondWithError(w, r, http.StatusUnauthorized, "Incorrect email or password", errors.New("invalid email or password"))
 		return
 	}
 
 	err = bcrypt.CompareHashAndPassword([]byte(user.HashedPassword), []byte(params.OldPassword))
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), errors.New("invalid old password"))
+		cfg.respondWithError(w, r, http.StatusUnauthorized, "Incorrect email or password", errors.New("invalid old password"))
 		return
 	}
 
