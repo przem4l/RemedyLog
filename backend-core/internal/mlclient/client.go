@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/przem4l/remedylog/internal/requestid"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 )
@@ -58,6 +59,9 @@ func (c *Client) CategorizeTicket(ctx context.Context, title, description string
 		return CategorizeResponse{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if reqID := requestid.FromContext(ctx); reqID != "" {
+		req.Header.Set(requestid.Header, reqID)
+	}
 	otel.GetTextMapPropagator().Inject(ctx, propagation.HeaderCarrier(req.Header))
 
 	res, err := c.httpClient.Do(req)

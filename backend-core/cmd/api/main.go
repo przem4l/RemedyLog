@@ -29,10 +29,15 @@ import (
 	"gopkg.in/natefinch/lumberjack.v2"
 )
 
+// dbPinger is satisfied by *sql.DB; narrow interface keeps readiness tests mockable (Boot.dev DI).
+type dbPinger interface {
+	PingContext(ctx context.Context) error
+}
+
 type apiConfig struct {
 	DB                         database.Querier
 	MLClient                   mlclient.MLClient
-	sqlDB                      *sql.DB
+	sqlDB                      dbPinger
 	Logger                     *slog.Logger
 	JWTSecret                  string
 	CorsOrigin                 string

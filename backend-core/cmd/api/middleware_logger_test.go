@@ -7,9 +7,13 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/przem4l/remedylog/internal/requestid"
 )
 
 func TestMiddlewareLogger(t *testing.T) {
+	t.Parallel()
+
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
 
@@ -38,4 +42,46 @@ func TestMiddlewareLogger(t *testing.T) {
 	if !strings.Contains(logOutput, `"response_status":201`) {
 		t.Errorf("expected log to contain response_status:201, got: %s", logOutput)
 	}
+}
+
+func TestMiddlewareRequestID(t *testing.T) {
+	t.Parallel()
+
+	t.Run("generates when missing", func(t *testing.T) {
+		t.Parallel()
+		var seen string
+		next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			seen = requestid.FromContext(r.Context())
+			w.WriteHeader(http.StatusNoContent)
+		})
+		rec := httptest.NewRecorder()
+		middlewareRequestID(next).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+
+		if seen == "" {
+			t.Fatal("expected generated request ID in context")
+		}
+		if got := rec.Header().Get(requestid.Header); got != seen {
+			t.Fatalf("response header %q != context %q", got, seen)
+		}
+	})
+
+	t.Run("preserves incoming", func(t *testing.T) {
+		t.Parallel()
+		var seen string
+		next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			seen = requestid.FromContext(r.Context())
+			w.WriteHeader(http.StatusNoContent)
+		})
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Header.Set(requestid.Header, "incoming-id")
+		rec := httptest.NewRecorder()
+		middlewareRequestID(next).ServeHTTP(rec, req)
+
+		if seen != "incoming-id" {
+			t.Fatalf("expected incoming-id in context, got %q", seen)
+		}
+		if got := rec.Header().Get(requestid.Header); got != "incoming-id" {
+			t.Fatalf("expected response header incoming-id, got %q", got)
+		}
+	})
 }
