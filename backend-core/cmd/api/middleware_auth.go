@@ -27,7 +27,7 @@ func (cfg *apiConfig) middlewareAuth(handler authedHandler) http.HandlerFunc {
 
 		user, err := cfg.DB.GetUserById(r.Context(), userID)
 		if err != nil {
-			cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't get user", err)
+			cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), fmt.Errorf("couldn't get user: %w", err))
 			return
 		}
 
