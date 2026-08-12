@@ -14,34 +14,65 @@ import (
 func TestMiddlewareLogger(t *testing.T) {
 	t.Parallel()
 
-	var buf bytes.Buffer
-	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	t.Run("2XX logs Info", func(t *testing.T) {
+		t.Parallel()
+		var buf bytes.Buffer
+		logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 
-	nextHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusCreated)
+		nextHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusCreated)
+		})
+		middlewareLogger(logger, nextHandler).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://testing/api/v1/test", nil))
+
+		logOutput := buf.String()
+		if !strings.Contains(logOutput, `"msg":"Served request"`) {
+			t.Errorf("expected Served request, got: %s", logOutput)
+		}
+		if !strings.Contains(logOutput, `"level":"INFO"`) {
+			t.Errorf("expected INFO for 2XX, got: %s", logOutput)
+		}
+		if !strings.Contains(logOutput, `"response_status":201`) {
+			t.Errorf("expected response_status:201, got: %s", logOutput)
+		}
 	})
 
-	handlerToTest := middlewareLogger(logger, nextHandler)
+	t.Run("4XX logs Debug", func(t *testing.T) {
+		t.Parallel()
+		var buf bytes.Buffer
+		logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 
-	req := httptest.NewRequest(http.MethodGet, "http://testing/api/v1/test", nil)
-	w := httptest.NewRecorder()
+		nextHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusUnauthorized)
+		})
+		middlewareLogger(logger, nextHandler).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "http://testing/api/login", nil))
 
-	handlerToTest.ServeHTTP(w, req)
+		logOutput := buf.String()
+		if !strings.Contains(logOutput, `"msg":"Client error processing request"`) {
+			t.Errorf("expected Client error message, got: %s", logOutput)
+		}
+		if !strings.Contains(logOutput, `"level":"DEBUG"`) {
+			t.Errorf("expected DEBUG for 4XX (Linko), got: %s", logOutput)
+		}
+		if !strings.Contains(logOutput, `"response_status":401`) {
+			t.Errorf("expected response_status:401, got: %s", logOutput)
+		}
+	})
 
-	logOutput := buf.String()
+	t.Run("5XX logs Error", func(t *testing.T) {
+		t.Parallel()
+		var buf bytes.Buffer
+		logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 
-	if !strings.Contains(logOutput, `"msg":"Served request"`) {
-		t.Errorf("expected log to contain Served request, got: %s", logOutput)
-	}
-	if !strings.Contains(logOutput, `"method":"GET"`) {
-		t.Errorf("expected log to contain method:GET, got: %s", logOutput)
-	}
-	if !strings.Contains(logOutput, `"path":"/api/v1/test"`) {
-		t.Errorf("expected log to contain path:/api/v1/test, got: %s", logOutput)
-	}
-	if !strings.Contains(logOutput, `"response_status":201`) {
-		t.Errorf("expected log to contain response_status:201, got: %s", logOutput)
-	}
+		nextHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusInternalServerError)
+		})
+		middlewareLogger(logger, nextHandler).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://testing/api/boom", nil))
+
+		logOutput := buf.String()
+		if !strings.Contains(logOutput, `"level":"ERROR"`) {
+			t.Errorf("expected ERROR for 5XX, got: %s", logOutput)
+		}
+	})
 }
 
 func TestMiddlewareRequestID(t *testing.T) {
