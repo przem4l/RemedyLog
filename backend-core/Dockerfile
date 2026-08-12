@@ -13,7 +13,7 @@ ARG BUILD_TIME=unknown
 
 RUN chmod +x ./scripts/buildprod.sh && ./scripts/buildprod.sh
 
-FROM alpine:latest
+FROM alpine:3.22
 
 RUN apk add --no-cache ca-certificates wget tzdata \
 	&& addgroup -g 1000 app \

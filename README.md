@@ -88,6 +88,53 @@ flake8 app/ tests/ --count --max-line-length=88 --show-source --statistics
 
 If you'd like to contribute, please fork the repository and open a pull request to the `main` branch.
 
+## CI / CD
+
+### Continuous Integration
+PRs and pushes to `main` run `.github/workflows/ci.yaml`: Go tests/style (fmt, vet, staticcheck, gosec) and Python pytest/black/flake8.
+
+### Continuous Deployment
+After a successful CI run on `main`, `.github/workflows/cd.yaml` builds and pushes images to Docker Hub:
+
+- `DOCKER_USERNAME/remedylog-backend:<VERSION>` + `:latest` + `:<git-sha>`
+- `DOCKER_USERNAME/remedylog-ml:<VERSION>` + `:latest` + `:<git-sha>`
+
+`<VERSION>` comes from the root `VERSION` file (SemVer `X.Y.Z`). Bump that file when you want a new release tag.
+
+**Note:** CD stops at the registry push. Cluster/cloud rollout is still a later phase — apply Kubernetes manifests manually (or extend CD) after images are published.
+
+Required GitHub secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`.
+
+## Kubernetes
+
+Manifests live in `k8s/`. Prerequisites: a cluster with Gateway API (Envoy Gateway or compatible controller) and a CNI that enforces NetworkPolicies.
+
+### 1. Secrets
+```bash
+cp k8s/secrets.example.yaml k8s/secrets.yaml
+# edit JWT_SECRET, Postgres password, and DATABASE_URL
+kubectl apply -f k8s/namespace.yaml
+kubectl apply -f k8s/secrets.yaml
+```
+Do **not** commit `k8s/secrets.yaml` (it is gitignored).
+
+### 2. Config and data plane
+```bash
+kubectl apply -f k8s/configmap.yaml
+kubectl apply -f k8s/db-statefulset.yaml -f k8s/db-service.yaml
+kubectl apply -f k8s/backend-deployment.yaml -f k8s/backend-service.yaml -f k8s/backend-hpa.yaml
+kubectl apply -f k8s/ml-deployment.yaml -f k8s/ml-service.yaml -f k8s/ml-hpa.yaml
+kubectl apply -f k8s/networkpolicy.yaml -f k8s/pdb.yaml
+```
+
+Image tags in Deployments are pinned to the SemVer in `VERSION` (currently `0.1.0`). After CD publishes a new version, update those tags to match before rolling out.
+
+### 3. Gateway
+```bash
+kubectl apply -f k8s/gateway.yaml -f k8s/httproute.yaml
+```
+The HTTPRoute exposes only PathPrefix `/api` on the backend Service — `/metrics` and `/debug/pprof` stay cluster-internal.
+
 ## License
 
 This project is licensed under the MIT License.

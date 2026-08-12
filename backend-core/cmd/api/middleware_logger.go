@@ -124,6 +124,8 @@ func middlewareLogger(logger *slog.Logger, next http.Handler) http.Handler {
 
 		if wrapper.statusCode >= 500 {
 			logger.Error("Server error processing request", args...)
+		} else if wrapper.statusCode >= 400 {
+			logger.Debug("Client error processing request", args...)
 		} else {
 			logger.Info("Served request", args...)
 		}

@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:15
+    image: postgres:15.18
     container_name: remedylog-db
     restart: unless-stopped
     environment:
@@ -82,7 +82,7 @@ services:
     user: "1000:1000"
 
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.13.2
     container_name: remedylog-prometheus
     restart: unless-stopped
     ports:
@@ -91,7 +91,7 @@ services:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:13.0.6
     container_name: remedylog-grafana
     restart: unless-stopped
     ports:
@@ -102,7 +102,7 @@ services:
       - prometheus
 
   jaeger:
-    image: jaegertracing/all-in-one:latest
+    image: jaegertracing/all-in-one:1.76.0
     container_name: remedylog-jaeger
     restart: unless-stopped
     ports:

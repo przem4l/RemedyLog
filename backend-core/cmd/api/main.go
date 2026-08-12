@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/pprof"
@@ -94,9 +93,19 @@ func run() error {
 			MaxBackups: 3,
 			MaxAge:     28,
 		}
-		handler = slog.NewJSONHandler(io.MultiWriter(os.Stderr, rotatingWriter), opts)
+		stderrOpts := *opts
+		stderrOpts.Level = slog.LevelDebug
+		fileOpts := *opts
+		fileOpts.Level = slog.LevelInfo
+		handler = slog.NewMultiHandler(
+			slog.NewJSONHandler(os.Stderr, &stderrOpts),
+			slog.NewJSONHandler(rotatingWriter, &fileOpts),
+		)
 	} else {
+		devOpts := *opts
+		devOpts.Level = slog.LevelDebug
 		handler = tint.NewTextHandler(os.Stderr, &tint.Options{
+			Level:       devOpts.Level,
 			ReplaceAttr: opts.ReplaceAttr,
 			NoColor:     !isatty.IsTerminal(os.Stderr.Fd()) && !isatty.IsCygwinTerminal(os.Stderr.Fd()),
 		})
