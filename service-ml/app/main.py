@@ -102,8 +102,8 @@ FastAPIInstrumentor.instrument_app(app)
 
 
 class TicketRequest(BaseModel):
-    title: str = Field(min_length=1)
-    description: str = Field(min_length=1)
+    title: str = Field(min_length=1, max_length=255)
+    description: str = Field(min_length=1, max_length=4000)
 
 
 class TicketResponse(BaseModel):

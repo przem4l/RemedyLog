@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
@@ -113,6 +114,11 @@ func TestHandlerLogin(t *testing.T) {
 
 func TestHandlerRefresh(t *testing.T) {
 	testUser := database.User{ID: uuid.New()}
+	validToken := database.RefreshToken{
+		Token:     "valid_refresh_token",
+		UserID:    testUser.ID,
+		ExpiresAt: time.Now().Add(time.Hour),
+	}
 
 	cases := []struct {
 		name         string
@@ -124,7 +130,10 @@ func TestHandlerRefresh(t *testing.T) {
 			name:        "Success",
 			tokenHeader: "Bearer valid_refresh_token",
 			setupMocks: func(db *database.MockQuerier) {
-				db.EXPECT().GetUserFromRefreshToken(gomock.Any(), "valid_refresh_token").Return(testUser, nil).Times(1)
+				db.EXPECT().GetRefreshToken(gomock.Any(), "valid_refresh_token").Return(validToken, nil).Times(1)
+				db.EXPECT().GetUserById(gomock.Any(), testUser.ID).Return(testUser, nil).Times(1)
+				db.EXPECT().RevokeRefreshToken(gomock.Any(), "valid_refresh_token").Return(nil).Times(1)
+				db.EXPECT().CreateRefreshToken(gomock.Any(), gomock.Any()).Return(database.RefreshToken{}, nil).Times(1)
 			},
 			expectedCode: http.StatusOK,
 		},
@@ -138,7 +147,21 @@ func TestHandlerRefresh(t *testing.T) {
 			name:        "Invalid Token",
 			tokenHeader: "Bearer invalid_token",
 			setupMocks: func(db *database.MockQuerier) {
-				db.EXPECT().GetUserFromRefreshToken(gomock.Any(), "invalid_token").Return(database.User{}, errors.New("db error")).Times(1)
+				db.EXPECT().GetRefreshToken(gomock.Any(), "invalid_token").Return(database.RefreshToken{}, errors.New("db error")).Times(1)
+			},
+			expectedCode: http.StatusUnauthorized,
+		},
+		{
+			name:        "Reuse Detected",
+			tokenHeader: "Bearer reused_token",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetRefreshToken(gomock.Any(), "reused_token").Return(database.RefreshToken{
+					Token:     "reused_token",
+					UserID:    testUser.ID,
+					ExpiresAt: time.Now().Add(time.Hour),
+					RevokedAt: sql.NullTime{Time: time.Now(), Valid: true},
+				}, nil).Times(1)
+				db.EXPECT().RevokeAllRefreshTokensForUser(gomock.Any(), testUser.ID).Return(nil).Times(1)
 			},
 			expectedCode: http.StatusUnauthorized,
 		},
@@ -218,6 +241,59 @@ func TestHandlerRevoke(t *testing.T) {
 
 			if rec.Code != tc.expectedCode {
 				t.Errorf("Expected status %d, got %d", tc.expectedCode, rec.Code)
+			}
+		})
+	}
+}
+
+func TestHandlerChangeInitialPassword(t *testing.T) {
+	hashedPassword, _ := bcrypt.GenerateFromPassword([]byte("Oldpass1!"), bcrypt.DefaultCost)
+	testUser := database.User{
+		ID:             uuid.New(),
+		Email:          "test@example.com",
+		HashedPassword: string(hashedPassword),
+	}
+
+	cases := []struct {
+		name         string
+		reqBody      interface{}
+		setupMocks   func(db *database.MockQuerier)
+		expectedCode int
+	}{
+		{
+			name: "Success Revokes Refresh Tokens",
+			reqBody: map[string]string{
+				"email":        "test@example.com",
+				"old_password": "Oldpass1!",
+				"new_password": "Newpass1!",
+			},
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetUserByEmail(gomock.Any(), "test@example.com").Return(testUser, nil).Times(1)
+				db.EXPECT().UpdateUserPassword(gomock.Any(), gomock.Any()).Return(testUser, nil).Times(1)
+				db.EXPECT().RevokeAllRefreshTokensForUser(gomock.Any(), testUser.ID).Return(nil).Times(1)
+				db.EXPECT().CreateRefreshToken(gomock.Any(), gomock.Any()).Return(database.RefreshToken{}, nil).Times(1)
+			},
+			expectedCode: http.StatusOK,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			testDB := database.NewMockQuerier(ctrl)
+			tc.setupMocks(testDB)
+			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
+
+			bodyBytes, _ := json.Marshal(tc.reqBody)
+			req := httptest.NewRequest("POST", "/api/users/change-password", bytes.NewReader(bodyBytes))
+			rec := httptest.NewRecorder()
+
+			cfg.handlerChangeInitialPassword(rec, req)
+
+			if rec.Code != tc.expectedCode {
+				t.Errorf("Expected status %d, got %d. Body: %s", tc.expectedCode, rec.Code, rec.Body.String())
 			}
 		})
 	}

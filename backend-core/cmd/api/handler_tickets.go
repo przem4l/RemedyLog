@@ -471,6 +471,16 @@ func (cfg *apiConfig) handlerTicketsResolve(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	existing, err := cfg.DB.GetTicketById(ctx, ticketID)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't get ticket", err)
+		return
+	}
+	if existing.IsSuspended {
+		cfg.respondWithError(w, r, http.StatusConflict, "Resume the ticket before resolving", nil)
+		return
+	}
+
 	ticket, err := cfg.DB.ResolveTicket(ctx, database.ResolveTicketParams{
 		ID:         ticketID,
 		AssignedTo: uuid.NullUUID{UUID: user.ID, Valid: true},

@@ -1,5 +1,6 @@
 from fastapi.testclient import TestClient
 from app.main import app
+from app.model import select_category
 
 client = TestClient(app)
 
@@ -85,3 +86,30 @@ def test_categorize_empty_title_validation():
     payload = {"title": "", "description": "Valid description"}
     response = client.post("/api/ml/categorize", json=payload)
     assert response.status_code == 422
+
+
+def test_categorize_title_too_long():
+    payload = {"title": "x" * 256, "description": "Valid description"}
+    response = client.post("/api/ml/categorize", json=payload)
+    assert response.status_code == 422
+
+
+def test_categorize_description_too_long():
+    payload = {"title": "Valid title", "description": "x" * 4001}
+    response = client.post("/api/ml/categorize", json=payload)
+    assert response.status_code == 422
+
+
+def test_select_category_subcategory_belongs_to_best_cat():
+    classes = ["Network:Wifi", "Network:LAN", "Hardware:Printer"]
+    probs = [0.22, 0.28, 0.40]
+    result = select_category(classes, probs)
+    assert result == {"category": "Network", "subcategory": "LAN"}
+
+
+def test_select_category_omits_weak_subcategory():
+    classes = ["Network:Wifi", "Network:LAN", "Network:VPN"]
+    probs = [0.14, 0.14, 0.14]
+    result = select_category(classes, probs)
+    assert result == {"category": "Network"}
+    assert "subcategory" not in result

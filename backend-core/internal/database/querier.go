@@ -40,6 +40,7 @@ type Querier interface {
 	GetGlobalSetting(ctx context.Context, key string) (string, error)
 	GetHandover(ctx context.Context, id uuid.UUID) (TicketHandover, error)
 	GetPendingHandoversForUser(ctx context.Context, toUser uuid.UUID) ([]TicketHandover, error)
+	GetRefreshToken(ctx context.Context, token string) (RefreshToken, error)
 	GetRoleLimit(ctx context.Context, roleName string) (int32, error)
 	GetRoleLimitByRole(ctx context.Context, roleName string) (RoleSetting, error)
 	GetSLABreachRate(ctx context.Context) (GetSLABreachRateRow, error)
@@ -51,12 +52,12 @@ type Querier interface {
 	GetTicketsForUser(ctx context.Context, arg GetTicketsForUserParams) ([]Ticket, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserById(ctx context.Context, id uuid.UUID) (User, error)
-	GetUserFromRefreshToken(ctx context.Context, token string) (User, error)
 	GetVIPRoutingForClient(ctx context.Context, clientID uuid.UUID) (VipRouting, error)
 	GetWorkloadDistribution(ctx context.Context) ([]GetWorkloadDistributionRow, error)
 	ListUnassignedActiveTicketsByPriority(ctx context.Context, priority string) ([]Ticket, error)
 	ResolveTicket(ctx context.Context, arg ResolveTicketParams) (Ticket, error)
 	ResumeTicket(ctx context.Context, arg ResumeTicketParams) (Ticket, error)
+	RevokeAllRefreshTokensForUser(ctx context.Context, userID uuid.UUID) error
 	RevokeRefreshToken(ctx context.Context, token string) error
 	SuspendTicket(ctx context.Context, arg SuspendTicketParams) (Ticket, error)
 	UnassignTicketAdmin(ctx context.Context, arg UnassignTicketAdminParams) (Ticket, error)
