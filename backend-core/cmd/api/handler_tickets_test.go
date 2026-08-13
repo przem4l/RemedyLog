@@ -653,3 +653,72 @@ func TestHandlerTicketsForceAssign(t *testing.T) {
 		})
 	}
 }
+
+func TestHandlerTicketsResolve(t *testing.T) {
+	ticketID := uuid.New()
+	testUser := database.User{ID: uuid.New(), Role: "junior"}
+
+	cases := []struct {
+		name         string
+		setupMocks   func(db *database.MockQuerier)
+		expectedCode int
+	}{
+		{
+			name: "Success",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID:          ticketID,
+					IsSuspended: false,
+				}, nil).Times(1)
+				db.EXPECT().ResolveTicket(gomock.Any(), database.ResolveTicketParams{
+					ID:         ticketID,
+					AssignedTo: uuid.NullUUID{UUID: testUser.ID, Valid: true},
+				}).Return(database.Ticket{
+					ID:     ticketID,
+					Status: "Solved",
+				}, nil).Times(1)
+				db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
+			},
+			expectedCode: http.StatusOK,
+		},
+		{
+			name: "Suspended",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID:          ticketID,
+					IsSuspended: true,
+				}, nil).Times(1)
+			},
+			expectedCode: http.StatusConflict,
+		},
+		{
+			name: "Not Found",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{}, errors.New("no rows")).Times(1)
+			},
+			expectedCode: http.StatusNotFound,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			testDB := database.NewMockQuerier(ctrl)
+			tc.setupMocks(testDB)
+			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
+
+			url := "/api/tickets/" + ticketID.String() + "/resolve"
+			req := httptest.NewRequest("PUT", url, nil)
+			req.SetPathValue("id", ticketID.String())
+			rec := httptest.NewRecorder()
+
+			cfg.handlerTicketsResolve(rec, req, testUser)
+
+			if rec.Code != tc.expectedCode {
+				t.Errorf("Expected status %d, got %d", tc.expectedCode, rec.Code)
+			}
+		})
+	}
+}

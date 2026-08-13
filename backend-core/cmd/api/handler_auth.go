@@ -109,6 +109,11 @@ func (cfg *apiConfig) handlerChangeInitialPassword(w http.ResponseWriter, r *htt
 		return
 	}
 
+	if err := cfg.DB.RevokeAllRefreshTokensForUser(ctx, updatedUser.ID); err != nil {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't revoke sessions: %w", err))
+		return
+	}
+
 	accessToken, refreshToken, err := cfg.issueTokens(ctx, updatedUser.ID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't create session: %w", err))
@@ -137,22 +142,48 @@ func (cfg *apiConfig) handlerRefresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := cfg.DB.GetUserFromRefreshToken(ctx, refreshToken)
+	stored, err := cfg.DB.GetRefreshToken(ctx, refreshToken)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), fmt.Errorf("couldn't get refresh token: %w", err))
+		return
+	}
+
+	if stored.RevokedAt.Valid {
+		if err := cfg.DB.RevokeAllRefreshTokensForUser(ctx, stored.UserID); err != nil {
+			cfg.Logger.Warn("Failed to revoke refresh tokens after reuse", "error", err, "user_id", stored.UserID)
+		}
+		cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), errors.New("refresh token reuse detected"))
+		return
+	}
+
+	if time.Now().After(stored.ExpiresAt) {
+		cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), errors.New("refresh token expired"))
+		return
+	}
+
+	user, err := cfg.DB.GetUserById(ctx, stored.UserID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), fmt.Errorf("couldn't get user for refresh token: %w", err))
 		return
 	}
 
-	accessToken, err := auth.MakeJWT(user.ID, cfg.JWTSecret, time.Hour)
+	if err := cfg.DB.RevokeRefreshToken(ctx, refreshToken); err != nil {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't rotate refresh token: %w", err))
+		return
+	}
+
+	accessToken, newRefreshToken, err := cfg.issueTokens(ctx, user.ID)
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't create access token: %w", err))
+		cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't create session: %w", err))
 		return
 	}
 
 	cfg.respondWithJSON(w, http.StatusOK, struct {
-		Token string `json:"token"`
+		Token        string `json:"token"`
+		RefreshToken string `json:"refresh_token"`
 	}{
-		Token: accessToken,
+		Token:        accessToken,
+		RefreshToken: newRefreshToken,
 	})
 
 }

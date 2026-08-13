@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/sla"
 	"go.uber.org/mock/gomock"
 )
 
@@ -36,20 +37,46 @@ func TestHandlerUpdateGlobalSetting(t *testing.T) {
 		{
 			name:         "Empty Value",
 			user:         testUserSenior,
-			keyParam:     "MAX_UPLOAD_SIZE",
+			keyParam:     "MAX_UPLOAD_SIZE_BYTES",
 			reqBody:      map[string]string{"value": ""},
 			setupMocks:   func(db *database.MockQuerier) {},
 			expectedCode: http.StatusBadRequest,
 		},
 		{
+			name:         "Unknown Key",
+			user:         testUserSenior,
+			keyParam:     "not_a_real_setting",
+			reqBody:      map[string]string{"value": "100"},
+			setupMocks:   func(db *database.MockQuerier) {},
+			expectedCode: http.StatusBadRequest,
+		},
+		{
+			name:         "Invalid Upload Size",
+			user:         testUserSenior,
+			keyParam:     "MAX_UPLOAD_SIZE_BYTES",
+			reqBody:      map[string]string{"value": "-1"},
+			setupMocks:   func(db *database.MockQuerier) {},
+			expectedCode: http.StatusBadRequest,
+		},
+		{
+			name:     "Invalid Timezone",
+			user:     testUserSenior,
+			keyParam: sla.SettingTimezone,
+			reqBody:  map[string]string{"value": "Not/AZone"},
+			setupMocks: func(db *database.MockQuerier) {
+				expectDefaultBusinessHours(db)
+			},
+			expectedCode: http.StatusBadRequest,
+		},
+		{
 			name:     "DB Error",
 			user:     testUserSenior,
-			keyParam: "MAX_UPLOAD_SIZE",
-			reqBody:  map[string]string{"value": "100"},
+			keyParam: "MAX_UPLOAD_SIZE_BYTES",
+			reqBody:  map[string]string{"value": "10485760"},
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().UpdateGlobalSetting(gomock.Any(), database.UpdateGlobalSettingParams{
-					Key:   "MAX_UPLOAD_SIZE",
-					Value: "100",
+					Key:   "MAX_UPLOAD_SIZE_BYTES",
+					Value: "10485760",
 				}).Return(database.GlobalSetting{}, errors.New("db error")).Times(1)
 			},
 			expectedCode: http.StatusInternalServerError,
@@ -57,16 +84,33 @@ func TestHandlerUpdateGlobalSetting(t *testing.T) {
 		{
 			name:     "Success",
 			user:     testUserSenior,
-			keyParam: "MAX_UPLOAD_SIZE",
+			keyParam: "MAX_UPLOAD_SIZE_BYTES",
 			reqBody:  map[string]string{"value": "10485760"},
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().UpdateGlobalSetting(gomock.Any(), database.UpdateGlobalSettingParams{
-					Key:   "MAX_UPLOAD_SIZE",
+					Key:   "MAX_UPLOAD_SIZE_BYTES",
 					Value: "10485760",
 				}).Return(database.GlobalSetting{
-					Key:       "MAX_UPLOAD_SIZE",
+					Key:       "MAX_UPLOAD_SIZE_BYTES",
 					Value:     "10485760",
 					UpdatedAt: time.Now(),
+				}, nil).Times(1)
+			},
+			expectedCode: http.StatusOK,
+		},
+		{
+			name:     "Valid Business Hours Start",
+			user:     testUserSenior,
+			keyParam: sla.SettingStart,
+			reqBody:  map[string]string{"value": "08:00"},
+			setupMocks: func(db *database.MockQuerier) {
+				expectDefaultBusinessHours(db)
+				db.EXPECT().UpdateGlobalSetting(gomock.Any(), database.UpdateGlobalSettingParams{
+					Key:   sla.SettingStart,
+					Value: "08:00",
+				}).Return(database.GlobalSetting{
+					Key:   sla.SettingStart,
+					Value: "08:00",
 				}, nil).Times(1)
 			},
 			expectedCode: http.StatusOK,

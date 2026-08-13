@@ -12,9 +12,13 @@ __all__ = [
     "classifier",
     "load_dataset",
     "build_and_train_model",
+    "select_category",
 ]
 
 logger = logging.getLogger(__name__)
+
+CATEGORY_THRESHOLD = 0.40
+SUBCATEGORY_THRESHOLD = 0.15
 
 
 def load_dataset(csv_path: Optional[str] = None) -> tuple[list[str], list[str]]:
@@ -50,6 +54,30 @@ def build_and_train_model(csv_path: Optional[str] = None):
     return model
 
 
+def select_category(classes, probs) -> dict[str, str]:
+    category_probs: dict[str, float] = {}
+    best_sub_by_cat: dict[str, tuple[str, float]] = {}
+
+    for cls_name, prob in zip(classes, probs):
+        cat, subcat = cls_name.split(":")
+        category_probs[cat] = category_probs.get(cat, 0.0) + prob
+        prev = best_sub_by_cat.get(cat)
+        if prev is None or prob > prev[1]:
+            best_sub_by_cat[cat] = (subcat, float(prob))
+
+    best_cat = max(category_probs, key=category_probs.get)
+    best_cat_prob = category_probs[best_cat]
+
+    if best_cat_prob < CATEGORY_THRESHOLD:
+        return {"category": "Other"}
+
+    subcat, sub_prob = best_sub_by_cat[best_cat]
+    if sub_prob < SUBCATEGORY_THRESHOLD:
+        return {"category": best_cat}
+
+    return {"category": best_cat, "subcategory": subcat}
+
+
 class TicketClassifier:
     def __init__(self):
         current_dir = os.path.dirname(__file__)
@@ -70,31 +98,7 @@ class TicketClassifier:
 
     def predict(self, text: str) -> dict[str, str]:
         probs = self.model.predict_proba([text])[0]
-        classes = self.model.classes_
-        category_probs = {}
-        best_exact_class = None
-        best_exact_prob = 0.0
-
-        for cls_name, prob in zip(classes, probs):
-            cat, subcat = cls_name.split(":")
-
-            category_probs[cat] = category_probs.get(cat, 0.0) + prob
-
-            if prob > best_exact_prob:
-                best_exact_prob = prob
-                best_exact_class = cls_name
-
-        best_cat = max(category_probs, key=category_probs.get)
-        best_cat_prob = category_probs[best_cat]
-
-        if best_cat_prob < 0.40:
-            return {"category": "Other"}
-
-        if best_exact_prob < 0.15:
-            return {"category": best_cat}
-
-        cat, subcat = best_exact_class.split(":")
-        return {"category": cat, "subcategory": subcat}
+        return select_category(self.model.classes_, probs)
 
 
 classifier = TicketClassifier()

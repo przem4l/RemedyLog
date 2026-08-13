@@ -37,7 +37,7 @@ func TestE2EFlow(t *testing.T) {
 		testcontainers.WithWaitStrategy(
 			wait.ForLog("database system is ready to accept connections").
 				WithOccurrence(2).
-				WithStartupTimeout(10*time.Second),
+				WithStartupTimeout(60*time.Second),
 		),
 	)
 	if err != nil {

@@ -475,6 +475,21 @@ func (mr *MockQuerierMockRecorder) GetPendingHandoversForUser(ctx, toUser any) *
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetPendingHandoversForUser", reflect.TypeOf((*MockQuerier)(nil).GetPendingHandoversForUser), ctx, toUser)
 }
 
+// GetRefreshToken mocks base method.
+func (m *MockQuerier) GetRefreshToken(ctx context.Context, token string) (RefreshToken, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetRefreshToken", ctx, token)
+	ret0, _ := ret[0].(RefreshToken)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetRefreshToken indicates an expected call of GetRefreshToken.
+func (mr *MockQuerierMockRecorder) GetRefreshToken(ctx, token any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetRefreshToken", reflect.TypeOf((*MockQuerier)(nil).GetRefreshToken), ctx, token)
+}
+
 // GetRoleLimit mocks base method.
 func (m *MockQuerier) GetRoleLimit(ctx context.Context, roleName string) (int32, error) {
 	m.ctrl.T.Helper()
@@ -640,21 +655,6 @@ func (mr *MockQuerierMockRecorder) GetUserById(ctx, id any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetUserById", reflect.TypeOf((*MockQuerier)(nil).GetUserById), ctx, id)
 }
 
-// GetUserFromRefreshToken mocks base method.
-func (m *MockQuerier) GetUserFromRefreshToken(ctx context.Context, token string) (User, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetUserFromRefreshToken", ctx, token)
-	ret0, _ := ret[0].(User)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// GetUserFromRefreshToken indicates an expected call of GetUserFromRefreshToken.
-func (mr *MockQuerierMockRecorder) GetUserFromRefreshToken(ctx, token any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetUserFromRefreshToken", reflect.TypeOf((*MockQuerier)(nil).GetUserFromRefreshToken), ctx, token)
-}
-
 // GetVIPRoutingForClient mocks base method.
 func (m *MockQuerier) GetVIPRoutingForClient(ctx context.Context, clientID uuid.UUID) (VipRouting, error) {
 	m.ctrl.T.Helper()
@@ -728,6 +728,20 @@ func (m *MockQuerier) ResumeTicket(ctx context.Context, arg ResumeTicketParams) 
 func (mr *MockQuerierMockRecorder) ResumeTicket(ctx, arg any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ResumeTicket", reflect.TypeOf((*MockQuerier)(nil).ResumeTicket), ctx, arg)
+}
+
+// RevokeAllRefreshTokensForUser mocks base method.
+func (m *MockQuerier) RevokeAllRefreshTokensForUser(ctx context.Context, userID uuid.UUID) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RevokeAllRefreshTokensForUser", ctx, userID)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// RevokeAllRefreshTokensForUser indicates an expected call of RevokeAllRefreshTokensForUser.
+func (mr *MockQuerierMockRecorder) RevokeAllRefreshTokensForUser(ctx, userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RevokeAllRefreshTokensForUser", reflect.TypeOf((*MockQuerier)(nil).RevokeAllRefreshTokensForUser), ctx, userID)
 }
 
 // RevokeRefreshToken mocks base method.

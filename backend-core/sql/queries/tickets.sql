@@ -107,7 +107,7 @@ SELECT COUNT(*) FROM tickets WHERE status NOT IN ('Solved', 'Client Approved', '
 -- name: ResolveTicket :one
 UPDATE tickets 
 SET status = 'Solved', updated_at = NOW() 
-WHERE id = $1 AND assigned_to = $2 AND status NOT IN ('Solved', 'Closed')
+WHERE id = $1 AND assigned_to = $2 AND status NOT IN ('Solved', 'Closed') AND is_suspended = FALSE
 RETURNING *;
 
 -- name: ClientApproveTicket :one

@@ -464,7 +464,7 @@ func (q *Queries) ListUnassignedActiveTicketsByPriority(ctx context.Context, pri
 const resolveTicket = `-- name: ResolveTicket :one
 UPDATE tickets 
 SET status = 'Solved', updated_at = NOW() 
-WHERE id = $1 AND assigned_to = $2 AND status NOT IN ('Solved', 'Closed')
+WHERE id = $1 AND assigned_to = $2 AND status NOT IN ('Solved', 'Closed') AND is_suspended = FALSE
 RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
 `
 
