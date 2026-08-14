@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -22,6 +23,14 @@ func (cfg *apiConfig) respondWithError(w http.ResponseWriter, r *http.Request, c
 	cfg.respondWithJSON(w, code, errorResponse{
 		Error: msg,
 	})
+}
+
+func (cfg *apiConfig) respondForbiddenOrInternal(w http.ResponseWriter, r *http.Request, forbiddenMsg string, err error) {
+	if errors.Is(err, sql.ErrNoRows) {
+		cfg.respondWithError(w, r, http.StatusForbidden, forbiddenMsg, err)
+		return
+	}
+	cfg.respondWithError(w, r, http.StatusInternalServerError, "Something went wrong on our end", err)
 }
 
 func (cfg *apiConfig) respondWithJSON(w http.ResponseWriter, code int, payload any) {

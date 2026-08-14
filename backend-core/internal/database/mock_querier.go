@@ -490,21 +490,6 @@ func (mr *MockQuerierMockRecorder) GetRefreshToken(ctx, token any) *gomock.Call 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetRefreshToken", reflect.TypeOf((*MockQuerier)(nil).GetRefreshToken), ctx, token)
 }
 
-// GetRoleLimit mocks base method.
-func (m *MockQuerier) GetRoleLimit(ctx context.Context, roleName string) (int32, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetRoleLimit", ctx, roleName)
-	ret0, _ := ret[0].(int32)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// GetRoleLimit indicates an expected call of GetRoleLimit.
-func (mr *MockQuerierMockRecorder) GetRoleLimit(ctx, roleName any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetRoleLimit", reflect.TypeOf((*MockQuerier)(nil).GetRoleLimit), ctx, roleName)
-}
-
 // GetRoleLimitByRole mocks base method.
 func (m *MockQuerier) GetRoleLimitByRole(ctx context.Context, roleName string) (RoleSetting, error) {
 	m.ctrl.T.Helper()
@@ -698,6 +683,21 @@ func (m *MockQuerier) ListUnassignedActiveTicketsByPriority(ctx context.Context,
 func (mr *MockQuerierMockRecorder) ListUnassignedActiveTicketsByPriority(ctx, priority any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListUnassignedActiveTicketsByPriority", reflect.TypeOf((*MockQuerier)(nil).ListUnassignedActiveTicketsByPriority), ctx, priority)
+}
+
+// LockUserForUpdate mocks base method.
+func (m *MockQuerier) LockUserForUpdate(ctx context.Context, id uuid.UUID) (User, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LockUserForUpdate", ctx, id)
+	ret0, _ := ret[0].(User)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LockUserForUpdate indicates an expected call of LockUserForUpdate.
+func (mr *MockQuerierMockRecorder) LockUserForUpdate(ctx, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockUserForUpdate", reflect.TypeOf((*MockQuerier)(nil).LockUserForUpdate), ctx, id)
 }
 
 // ResolveTicket mocks base method.

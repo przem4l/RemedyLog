@@ -167,12 +167,14 @@ func TestHandlerHandoversRespond(t *testing.T) {
 			reqBody: map[string]string{"status": "Accepted"},
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().GetHandover(gomock.Any(), handoverID).Return(pending, nil).Times(1)
-				db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 3}, nil).Times(1)
-				db.EXPECT().GetActiveTicketsCount(gomock.Any(), gomock.Any()).Return(int64(0), nil).Times(1)
 				db.EXPECT().UpdateHandoverStatus(gomock.Any(), database.UpdateHandoverStatusParams{
 					ID:     handoverID,
 					Status: "Accepted",
 				}).Return(database.TicketHandover{ID: handoverID, Status: "Accepted"}, nil).Times(1)
+				db.EXPECT().GetUserById(gomock.Any(), toUser.ID).Return(toUser, nil).Times(1)
+				db.EXPECT().LockUserForUpdate(gomock.Any(), toUser.ID).Return(toUser, nil).Times(1)
+				db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 3}, nil).Times(1)
+				db.EXPECT().GetActiveTicketsCount(gomock.Any(), gomock.Any()).Return(int64(0), nil).Times(1)
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:          ticketID,
 					IsSuspended: true,
@@ -190,8 +192,6 @@ func TestHandlerHandoversRespond(t *testing.T) {
 			reqBody: map[string]string{"status": "Accepted"},
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().GetHandover(gomock.Any(), handoverID).Return(pending, nil).Times(1)
-				db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 3}, nil).Times(1)
-				db.EXPECT().GetActiveTicketsCount(gomock.Any(), gomock.Any()).Return(int64(0), nil).Times(1)
 				db.EXPECT().UpdateHandoverStatus(gomock.Any(), gomock.Any()).Return(database.TicketHandover{}, sql.ErrNoRows).Times(1)
 			},
 			expectedCode: http.StatusConflict,

@@ -68,8 +68,8 @@ func (cfg *apiConfig) handlerHandoversCreate(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	if err := cfg.checkUserLimit(ctx, targetUser); err != nil {
-		cfg.respondUserLimit(w, r, err, http.StatusBadRequest)
+	if err := cfg.checkUserLimit(ctx, cfg.DB, targetUser); err != nil {
+		cfg.respondUserLimit(w, r, err, http.StatusBadRequest, "Couldn't check user workload limit")
 		return
 	}
 
@@ -137,11 +137,6 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 
 	switch params.Status {
 	case "Accepted":
-		if err := cfg.checkUserLimit(ctx, user); err != nil {
-			cfg.respondUserLimit(w, r, err, http.StatusBadRequest)
-			return
-		}
-
 		err := cfg.withTx(ctx, func(q database.Querier) error {
 			var txErr error
 			updatedHandover, txErr = q.UpdateHandoverStatus(ctx, database.UpdateHandoverStatusParams{
@@ -158,14 +153,7 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 			return
 		}
 
-		_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
-			TicketID: handover.TicketID,
-			UserID:   user.ID,
-			Action:   "TICKET_HANDOVER_ACCEPTED",
-		})
-		if errAudit != nil {
-			cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", handover.TicketID, "action", "TICKET_HANDOVER_ACCEPTED")
-		}
+		cfg.audit(ctx, handover.TicketID, user.ID, "TICKET_HANDOVER_ACCEPTED")
 	case "Rejected":
 		updatedHandover, err = cfg.DB.UpdateHandoverStatus(ctx, database.UpdateHandoverStatusParams{
 			ID:     handoverID,
@@ -176,14 +164,7 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 			return
 		}
 
-		_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
-			TicketID: handover.TicketID,
-			UserID:   user.ID,
-			Action:   "TICKET_HANDOVER_REJECTED",
-		})
-		if errAudit != nil {
-			cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", handover.TicketID, "action", "TICKET_HANDOVER_REJECTED")
-		}
+		cfg.audit(ctx, handover.TicketID, user.ID, "TICKET_HANDOVER_REJECTED")
 	default:
 		cfg.respondWithError(w, r, http.StatusBadRequest, "Status must be Accepted or Rejected", nil)
 		return
@@ -246,14 +227,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 			return
 		}
 
-		_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
-			TicketID: handover.TicketID,
-			UserID:   user.ID,
-			Action:   "HANDOVER_ADMIN_CANCELLED",
-		})
-		if errAudit != nil {
-			cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", handover.TicketID, "action", "HANDOVER_ADMIN_CANCELLED")
-		}
+		cfg.audit(ctx, handover.TicketID, user.ID, "HANDOVER_ADMIN_CANCELLED")
 		cfg.respondWithJSON(w, http.StatusOK, updatedHandover)
 
 	case "accept":
@@ -273,14 +247,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 			return
 		}
 
-		_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
-			TicketID: handover.TicketID,
-			UserID:   user.ID,
-			Action:   "HANDOVER_ADMIN_ACCEPTED",
-		})
-		if errAudit != nil {
-			cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", handover.TicketID, "action", "HANDOVER_ADMIN_ACCEPTED")
-		}
+		cfg.audit(ctx, handover.TicketID, user.ID, "HANDOVER_ADMIN_ACCEPTED")
 		cfg.respondWithJSON(w, http.StatusOK, updatedHandover)
 
 	case "reassign":
@@ -305,14 +272,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 			return
 		}
 
-		_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
-			TicketID: handover.TicketID,
-			UserID:   user.ID,
-			Action:   "HANDOVER_ADMIN_REASSIGNED",
-		})
-		if errAudit != nil {
-			cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", handover.TicketID, "action", "HANDOVER_ADMIN_REASSIGNED")
-		}
+		cfg.audit(ctx, handover.TicketID, user.ID, "HANDOVER_ADMIN_REASSIGNED")
 		cfg.respondWithJSON(w, http.StatusOK, updatedHandover)
 
 	default:
@@ -321,6 +281,13 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 }
 
 func (cfg *apiConfig) forceAssignHandoverTicket(ctx context.Context, q database.Querier, ticketID, assignee uuid.UUID) error {
+	assigneeUser, err := q.GetUserById(ctx, assignee)
+	if err != nil {
+		return err
+	}
+	if err := cfg.lockAndCheckUserLimit(ctx, q, assigneeUser); err != nil {
+		return err
+	}
 	ticket, err := q.GetTicketById(ctx, ticketID)
 	if err != nil {
 		return err
@@ -338,6 +305,11 @@ func (cfg *apiConfig) forceAssignHandoverTicket(ctx context.Context, q database.
 }
 
 func (cfg *apiConfig) respondHandoverTxError(w http.ResponseWriter, r *http.Request, err error, fallback string) {
+	var limitErr *UserLimitError
+	if errors.As(err, &limitErr) {
+		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), err)
+		return
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		cfg.respondWithError(w, r, http.StatusConflict, "Handover is not pending", err)
 		return

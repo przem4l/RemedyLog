@@ -21,15 +21,15 @@ func (e *UserLimitError) Error() string {
 	return "target user has reached their maximum concurrent tickets limit"
 }
 
-func (cfg *apiConfig) checkUserLimit(ctx context.Context, user database.User) error {
-	limit, err := cfg.DB.GetRoleLimitByRole(ctx, user.Role)
+func (cfg *apiConfig) checkUserLimit(ctx context.Context, q database.Querier, user database.User) error {
+	limit, err := q.GetRoleLimitByRole(ctx, user.Role)
 	if err != nil {
 		return fmt.Errorf("couldn't fetch role limit: %w", err)
 	}
 
 	maxLimit := limit.MaxConcurrentTickets
 
-	activeCount, err := cfg.DB.GetActiveTicketsCount(ctx, uuid.NullUUID{UUID: user.ID, Valid: true})
+	activeCount, err := q.GetActiveTicketsCount(ctx, uuid.NullUUID{UUID: user.ID, Valid: true})
 	if err != nil {
 		return fmt.Errorf("couldn't fetch active tickets count: %w", err)
 	}
@@ -46,11 +46,18 @@ func (cfg *apiConfig) checkUserLimit(ctx context.Context, user database.User) er
 	return nil
 }
 
-func (cfg *apiConfig) respondUserLimit(w http.ResponseWriter, r *http.Request, err error, limitCode int) {
+func (cfg *apiConfig) lockAndCheckUserLimit(ctx context.Context, q database.Querier, user database.User) error {
+	if _, err := q.LockUserForUpdate(ctx, user.ID); err != nil {
+		return fmt.Errorf("couldn't lock user: %w", err)
+	}
+	return cfg.checkUserLimit(ctx, q, user)
+}
+
+func (cfg *apiConfig) respondUserLimit(w http.ResponseWriter, r *http.Request, err error, limitCode int, fallback string) {
 	var limitErr *UserLimitError
 	if errors.As(err, &limitErr) {
 		cfg.respondWithError(w, r, limitCode, err.Error(), err)
 		return
 	}
-	cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't check user workload limit", err)
+	cfg.respondWithError(w, r, http.StatusInternalServerError, fallback, err)
 }

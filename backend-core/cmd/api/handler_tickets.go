@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -81,7 +82,7 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 	if err == nil {
 		vipUser, errUser := cfg.DB.GetUserById(ctx, vipRouting.TechnicianID)
 		if errUser == nil {
-			if errLimit := cfg.checkUserLimit(ctx, vipUser); errLimit == nil {
+			if errLimit := cfg.checkUserLimit(ctx, cfg.DB, vipUser); errLimit == nil {
 				assignedTo = uuid.NullUUID{UUID: vipUser.ID, Valid: true}
 				isAutoRouted = true
 			}
@@ -96,7 +97,7 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 					if !rule.Subcategory.Valid || (dbSubcategory.Valid && rule.Subcategory.String == dbSubcategory.String) {
 						targetUser, err := cfg.DB.GetUserById(ctx, rule.AssignedTo)
 						if err == nil {
-							if errLimit := cfg.checkUserLimit(ctx, targetUser); errLimit != nil {
+							if errLimit := cfg.checkUserLimit(ctx, cfg.DB, targetUser); errLimit != nil {
 								continue
 							}
 							assignedTo = uuid.NullUUID{UUID: rule.AssignedTo, Valid: true}
@@ -109,7 +110,7 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	ticket, err := cfg.DB.CreateTicket(ctx, database.CreateTicketParams{
+	createParams := database.CreateTicketParams{
 		Title:       params.Title,
 		Description: params.Description,
 		UserID:      user.ID,
@@ -118,31 +119,38 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		Priority:    priority,
 		SlaDeadline: sql.NullTime{Time: deadline, Valid: true},
 		AssignedTo:  assignedTo,
-	})
+	}
+
+	var ticket database.Ticket
+	if assignedTo.Valid {
+		assigneeID := assignedTo.UUID
+		err = cfg.withTx(ctx, func(q database.Querier) error {
+			tech, txErr := q.GetUserById(ctx, assigneeID)
+			if txErr != nil {
+				return txErr
+			}
+			if txErr := cfg.lockAndCheckUserLimit(ctx, q, tech); txErr != nil {
+				var limitErr *UserLimitError
+				if !errors.As(txErr, &limitErr) {
+					return txErr
+				}
+				createParams.AssignedTo = uuid.NullUUID{}
+			}
+			var createErr error
+			ticket, createErr = q.CreateTicket(ctx, createParams)
+			return createErr
+		})
+	} else {
+		ticket, err = cfg.DB.CreateTicket(ctx, createParams)
+	}
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't create ticket", err)
 		return
 	}
 
-	_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
-		TicketID: ticket.ID,
-		UserID:   user.ID,
-		Action:   "TICKET_CREATED",
-	})
-	if errAudit != nil {
-		cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", ticket.ID, "action", "TICKET_CREATED")
-
-	}
-
-	if isAutoRouted {
-		_, errAudit2 := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
-			TicketID: ticket.ID,
-			UserID:   user.ID,
-			Action:   "AUTO_ROUTED",
-		})
-		if errAudit2 != nil {
-			cfg.Logger.Warn("Failed to create auto-routing audit log", "error", errAudit2, "ticket_id", ticket.ID, "action", "AUTO_ROUTED")
-		}
+	cfg.audit(ctx, ticket.ID, user.ID, "TICKET_CREATED")
+	if ticket.AssignedTo.Valid {
+		cfg.audit(ctx, ticket.ID, user.ID, "AUTO_ROUTED")
 	}
 
 	if cfg.ActiveTicketsGauge != nil {
@@ -218,28 +226,24 @@ func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	if err := cfg.checkUserLimit(ctx, user); err != nil {
-		cfg.respondUserLimit(w, r, err, http.StatusForbidden)
-		return
-	}
-
-	ticket, err := cfg.DB.AssignTicket(ctx, database.AssignTicketParams{
-		AssignedTo: uuid.NullUUID{UUID: user.ID, Valid: true},
-		ID:         ticketID,
+	var ticket database.Ticket
+	err = cfg.withTx(ctx, func(q database.Querier) error {
+		if txErr := cfg.lockAndCheckUserLimit(ctx, q, user); txErr != nil {
+			return txErr
+		}
+		var assignErr error
+		ticket, assignErr = q.AssignTicket(ctx, database.AssignTicketParams{
+			AssignedTo: uuid.NullUUID{UUID: user.ID, Valid: true},
+			ID:         ticketID,
+		})
+		return assignErr
 	})
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't assign ticket", err)
+		cfg.respondUserLimit(w, r, err, http.StatusForbidden, "Couldn't assign ticket")
 		return
 	}
 
-	_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
-		TicketID: ticket.ID,
-		UserID:   user.ID,
-		Action:   "TICKET_ASSIGNED",
-	})
-	if errAudit != nil {
-		cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", ticket.ID, "action", "TICKET_ASSIGNED")
-	}
+	cfg.audit(ctx, ticket.ID, user.ID, "TICKET_ASSIGNED")
 
 	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
 }
@@ -258,18 +262,11 @@ func (cfg *apiConfig) handlerTicketsSuspend(w http.ResponseWriter, r *http.Reque
 		AssignedTo: uuid.NullUUID{UUID: user.ID, Valid: true},
 	})
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusForbidden, "Cannot suspend this ticket. You might not be the assignee", err)
+		cfg.respondForbiddenOrInternal(w, r, "Cannot suspend this ticket. You might not be the assignee", err)
 		return
 	}
 
-	_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
-		TicketID: ticket.ID,
-		UserID:   user.ID,
-		Action:   "TICKET_SUSPENDED",
-	})
-	if errAudit != nil {
-		cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", ticket.ID, "action", "TICKET_SUSPENDED")
-	}
+	cfg.audit(ctx, ticket.ID, user.ID, "TICKET_SUSPENDED")
 
 	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
 }
@@ -312,18 +309,11 @@ func (cfg *apiConfig) handlerTicketsUnassign(w http.ResponseWriter, r *http.Requ
 	}
 
 	if dbErr != nil {
-		cfg.respondWithError(w, r, http.StatusForbidden, "Cannot unassign. You might not be the assignee.", dbErr)
+		cfg.respondForbiddenOrInternal(w, r, "Cannot unassign. You might not be the assignee.", dbErr)
 		return
 	}
 
-	_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
-		TicketID: ticket.ID,
-		UserID:   user.ID,
-		Action:   "TICKET_UNASSIGNED",
-	})
-	if errAudit != nil {
-		cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", ticket.ID, "action", "TICKET_UNASSIGNED")
-	}
+	cfg.audit(ctx, ticket.ID, user.ID, "TICKET_UNASSIGNED")
 
 	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
 }
@@ -352,8 +342,8 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	if err := cfg.checkUserLimit(ctx, targetUser); err != nil {
-		cfg.respondUserLimit(w, r, err, http.StatusForbidden)
+	if err := cfg.checkUserLimit(ctx, cfg.DB, targetUser); err != nil {
+		cfg.respondUserLimit(w, r, err, http.StatusForbidden, "Couldn't check user workload limit")
 		return
 	}
 
@@ -369,24 +359,25 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	ticket, err := cfg.DB.ForceAssignTicket(ctx, database.ForceAssignTicketParams{
-		AssignedTo:  uuid.NullUUID{UUID: params.AssignedTo, Valid: true},
-		ID:          ticketID,
-		SlaDeadline: newDeadline,
+	var ticket database.Ticket
+	err = cfg.withTx(ctx, func(q database.Querier) error {
+		if txErr := cfg.lockAndCheckUserLimit(ctx, q, targetUser); txErr != nil {
+			return txErr
+		}
+		var assignErr error
+		ticket, assignErr = q.ForceAssignTicket(ctx, database.ForceAssignTicketParams{
+			AssignedTo:  uuid.NullUUID{UUID: params.AssignedTo, Valid: true},
+			ID:          ticketID,
+			SlaDeadline: newDeadline,
+		})
+		return assignErr
 	})
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't assign ticket", err)
+		cfg.respondUserLimit(w, r, err, http.StatusForbidden, "Couldn't assign ticket")
 		return
 	}
 
-	_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
-		TicketID: ticket.ID,
-		UserID:   user.ID,
-		Action:   "TICKET_FORCE_ASSIGNED",
-	})
-	if errAudit != nil {
-		cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", ticket.ID, "action", "TICKET_FORCE_ASSIGNED")
-	}
+	cfg.audit(ctx, ticket.ID, user.ID, "TICKET_FORCE_ASSIGNED")
 
 	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
 }
@@ -418,18 +409,11 @@ func (cfg *apiConfig) handlerTicketsResume(w http.ResponseWriter, r *http.Reques
 		SlaDeadline: newDeadline,
 	})
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusForbidden, "Cannot resume this ticket. It might not be suspended or you are not the assignee", err)
+		cfg.respondForbiddenOrInternal(w, r, "Cannot resume this ticket. It might not be suspended or you are not the assignee", err)
 		return
 	}
 
-	_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
-		TicketID: ticket.ID,
-		UserID:   user.ID,
-		Action:   "TICKET_RESUMED",
-	})
-	if errAudit != nil {
-		cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", ticket.ID, "action", "TICKET_RESUMED")
-	}
+	cfg.audit(ctx, ticket.ID, user.ID, "TICKET_RESUMED")
 
 	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
 }
@@ -486,18 +470,11 @@ func (cfg *apiConfig) handlerTicketsResolve(w http.ResponseWriter, r *http.Reque
 		AssignedTo: uuid.NullUUID{UUID: user.ID, Valid: true},
 	})
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusForbidden, "Cannot resolve this ticket. It might be closed or you are not the assignee", err)
+		cfg.respondForbiddenOrInternal(w, r, "Cannot resolve this ticket. It might be closed or you are not the assignee", err)
 		return
 	}
 
-	_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
-		TicketID: ticket.ID,
-		UserID:   user.ID,
-		Action:   "TICKET_RESOLVED",
-	})
-	if errAudit != nil {
-		cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", ticket.ID, "action", "TICKET_RESOLVED")
-	}
+	cfg.audit(ctx, ticket.ID, user.ID, "TICKET_RESOLVED")
 
 	if cfg.ActiveTicketsGauge != nil {
 		cfg.ActiveTicketsGauge.Dec()
@@ -519,18 +496,11 @@ func (cfg *apiConfig) handlerTicketsClientApprove(w http.ResponseWriter, r *http
 		UserID: user.ID,
 	})
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusForbidden, "Cannot approve this ticket. You might not be the owner or it is not solved.", err)
+		cfg.respondForbiddenOrInternal(w, r, "Cannot approve this ticket. You might not be the owner or it is not solved.", err)
 		return
 	}
 
-	_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
-		TicketID: ticket.ID,
-		UserID:   user.ID,
-		Action:   "TICKET_CLIENT_APPROVED",
-	})
-	if errAudit != nil {
-		cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", ticket.ID, "action", "TICKET_CLIENT_APPROVED")
-	}
+	cfg.audit(ctx, ticket.ID, user.ID, "TICKET_CLIENT_APPROVED")
 
 	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
 }
@@ -562,14 +532,7 @@ func (cfg *apiConfig) handlerTicketsClose(w http.ResponseWriter, r *http.Request
 		}
 	}
 
-	_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
-		TicketID: ticket.ID,
-		UserID:   user.ID,
-		Action:   "TICKET_CLOSED",
-	})
-	if errAudit != nil {
-		cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", ticket.ID, "action", "TICKET_CLOSED")
-	}
+	cfg.audit(ctx, ticket.ID, user.ID, "TICKET_CLOSED")
 
 	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
 }
