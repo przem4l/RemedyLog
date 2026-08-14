@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
@@ -22,9 +24,7 @@ func (e *UserLimitError) Error() string {
 func (cfg *apiConfig) checkUserLimit(ctx context.Context, user database.User) error {
 	limit, err := cfg.DB.GetRoleLimitByRole(ctx, user.Role)
 	if err != nil {
-		limit = database.RoleSetting{
-			MaxConcurrentTickets: 999,
-		}
+		return fmt.Errorf("couldn't fetch role limit: %w", err)
 	}
 
 	maxLimit := limit.MaxConcurrentTickets
@@ -44,4 +44,13 @@ func (cfg *apiConfig) checkUserLimit(ctx context.Context, user database.User) er
 	}
 
 	return nil
+}
+
+func (cfg *apiConfig) respondUserLimit(w http.ResponseWriter, r *http.Request, err error, limitCode int) {
+	var limitErr *UserLimitError
+	if errors.As(err, &limitErr) {
+		cfg.respondWithError(w, r, limitCode, err.Error(), err)
+		return
+	}
+	cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't check user workload limit", err)
 }

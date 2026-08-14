@@ -146,7 +146,7 @@ func (q *Queries) GetPendingHandoversForUser(ctx context.Context, toUser uuid.UU
 const updateHandoverStatus = `-- name: UpdateHandoverStatus :one
 UPDATE ticket_handovers
 SET status = $2, updated_at = NOW()
-WHERE id = $1
+WHERE id = $1 AND status = 'Pending'
 RETURNING id, ticket_id, from_user, to_user, status, reason, created_at, updated_at
 `
 
@@ -174,7 +174,7 @@ func (q *Queries) UpdateHandoverStatus(ctx context.Context, arg UpdateHandoverSt
 const updateHandoverStatusAdmin = `-- name: UpdateHandoverStatusAdmin :one
 UPDATE ticket_handovers 
 SET status = $1, updated_at = NOW()
-WHERE id = $2
+WHERE id = $2 AND status = 'Pending'
 RETURNING id, ticket_id, from_user, to_user, status, reason, created_at, updated_at
 `
 

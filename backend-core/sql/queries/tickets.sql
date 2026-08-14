@@ -40,8 +40,9 @@ RETURNING *;
 -- name: SuspendTicket :one
 UPDATE tickets 
 SET is_suspended = TRUE, suspended_at = NOW(), updated_at = NOW() 
-WHERE id = $1 AND assigned_to = $2
+WHERE id = $1 AND assigned_to = $2 AND is_suspended = FALSE
 RETURNING *;
+
 -- name: ResumeTicket :one
 UPDATE tickets
 SET is_suspended = FALSE,

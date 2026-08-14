@@ -9,7 +9,7 @@ SELECT * FROM ticket_handovers WHERE id = $1;
 -- name: UpdateHandoverStatus :one
 UPDATE ticket_handovers
 SET status = $2, updated_at = NOW()
-WHERE id = $1
+WHERE id = $1 AND status = 'Pending'
 RETURNING *;
 
 -- name: GetPendingHandoversForUser :many
@@ -24,5 +24,5 @@ ORDER BY created_at DESC;
 -- name: UpdateHandoverStatusAdmin :one
 UPDATE ticket_handovers 
 SET status = $1, updated_at = NOW()
-WHERE id = $2
+WHERE id = $2 AND status = 'Pending'
 RETURNING *;
