@@ -121,6 +121,7 @@ Do **not** commit `k8s/secrets.yaml` (it is gitignored).
 ### 2. Config and data plane
 ```bash
 kubectl apply -f k8s/configmap.yaml
+kubectl apply -f k8s/jaeger.yaml
 kubectl apply -f k8s/db-statefulset.yaml -f k8s/db-service.yaml
 kubectl apply -f k8s/backend-deployment.yaml -f k8s/backend-service.yaml -f k8s/backend-hpa.yaml
 kubectl apply -f k8s/ml-deployment.yaml -f k8s/ml-service.yaml -f k8s/ml-hpa.yaml

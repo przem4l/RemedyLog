@@ -219,7 +219,7 @@ func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Reques
 	}
 
 	if err := cfg.checkUserLimit(ctx, user); err != nil {
-		cfg.respondWithError(w, r, http.StatusForbidden, err.Error(), nil)
+		cfg.respondUserLimit(w, r, err, http.StatusForbidden)
 		return
 	}
 
@@ -353,7 +353,7 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 	}
 
 	if err := cfg.checkUserLimit(ctx, targetUser); err != nil {
-		cfg.respondWithError(w, r, http.StatusForbidden, err.Error(), nil)
+		cfg.respondUserLimit(w, r, err, http.StatusForbidden)
 		return
 	}
 

@@ -536,7 +536,7 @@ func (q *Queries) ResumeTicket(ctx context.Context, arg ResumeTicketParams) (Tic
 const suspendTicket = `-- name: SuspendTicket :one
 UPDATE tickets 
 SET is_suspended = TRUE, suspended_at = NOW(), updated_at = NOW() 
-WHERE id = $1 AND assigned_to = $2
+WHERE id = $1 AND assigned_to = $2 AND is_suspended = FALSE
 RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
 `
 
