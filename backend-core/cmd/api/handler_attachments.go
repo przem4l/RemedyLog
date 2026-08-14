@@ -131,14 +131,7 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	_, errAudit := cfg.DB.CreateAuditLog(ctx, database.CreateAuditLogParams{
-		TicketID: ticketID,
-		UserID:   user.ID,
-		Action:   "ATTACHMENT_ADDED",
-	})
-	if errAudit != nil {
-		cfg.Logger.Warn("Failed to create audit log", "error", errAudit, "ticket_id", ticketID, "action", "ATTACHMENT_ADDED")
-	}
+	cfg.audit(ctx, ticketID, user.ID, "ATTACHMENT_ADDED")
 
 	attachment.FileUrl = "/api/attachments/" + attachment.ID.String() + "/file"
 	cfg.respondWithJSON(w, http.StatusCreated, attachment)
