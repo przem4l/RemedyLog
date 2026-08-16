@@ -770,3 +770,76 @@ func TestHandlerTicketsResolve(t *testing.T) {
 		})
 	}
 }
+
+func TestHandlerTicketsAssign(t *testing.T) {
+	ticketID := uuid.New()
+	testUser := database.User{ID: uuid.New(), Role: "junior"}
+
+	cases := []struct {
+		name         string
+		setupMocks   func(db *database.MockQuerier)
+		expectedCode int
+	}{
+		{
+			name: "Success",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID: ticketID,
+				}, nil).Times(1)
+				db.EXPECT().LockUserForUpdate(gomock.Any(), testUser.ID).Return(testUser, nil).Times(1)
+				db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 3}, nil).Times(1)
+				db.EXPECT().GetActiveTicketsCount(gomock.Any(), gomock.Any()).Return(int64(0), nil).Times(1)
+				db.EXPECT().AssignTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{
+					ID:         ticketID,
+					AssignedTo: uuid.NullUUID{UUID: testUser.ID, Valid: true},
+				}, nil).Times(1)
+				db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
+			},
+			expectedCode: http.StatusOK,
+		},
+		{
+			name: "Already Assigned",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID:         ticketID,
+					AssignedTo: uuid.NullUUID{UUID: uuid.New(), Valid: true},
+				}, nil).Times(1)
+			},
+			expectedCode: http.StatusForbidden,
+		},
+		{
+			name: "Assign Race",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID: ticketID,
+				}, nil).Times(1)
+				db.EXPECT().LockUserForUpdate(gomock.Any(), testUser.ID).Return(testUser, nil).Times(1)
+				db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 3}, nil).Times(1)
+				db.EXPECT().GetActiveTicketsCount(gomock.Any(), gomock.Any()).Return(int64(0), nil).Times(1)
+				db.EXPECT().AssignTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{}, sql.ErrNoRows).Times(1)
+			},
+			expectedCode: http.StatusForbidden,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			testDB := database.NewMockQuerier(ctrl)
+			tc.setupMocks(testDB)
+			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
+
+			req := httptest.NewRequest("PUT", "/api/tickets/"+ticketID.String()+"/assign", nil)
+			req.SetPathValue("id", ticketID.String())
+			rec := httptest.NewRecorder()
+
+			cfg.handlerTicketsAssign(rec, req, testUser)
+
+			if rec.Code != tc.expectedCode {
+				t.Errorf("Expected status %d, got %d. Body: %s", tc.expectedCode, rec.Code, rec.Body.String())
+			}
+		})
+	}
+}

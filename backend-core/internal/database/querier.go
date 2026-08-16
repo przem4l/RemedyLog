@@ -60,6 +60,7 @@ type Querier interface {
 	RevokeAllRefreshTokensForUser(ctx context.Context, userID uuid.UUID) error
 	RevokeRefreshToken(ctx context.Context, token string) error
 	SuspendTicket(ctx context.Context, arg SuspendTicketParams) (Ticket, error)
+	TransferAssignedTicket(ctx context.Context, arg TransferAssignedTicketParams) (Ticket, error)
 	UnassignTicketAdmin(ctx context.Context, arg UnassignTicketAdminParams) (Ticket, error)
 	UnassignTicketOwner(ctx context.Context, arg UnassignTicketOwnerParams) (Ticket, error)
 	UpdateGlobalSetting(ctx context.Context, arg UpdateGlobalSettingParams) (GlobalSetting, error)

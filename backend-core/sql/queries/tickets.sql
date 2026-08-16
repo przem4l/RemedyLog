@@ -29,7 +29,7 @@ LIMIT $2 OFFSET $3;
 -- name: AssignTicket :one
 UPDATE tickets 
 SET assigned_to = $1, updated_at = NOW() 
-WHERE id = $2 
+WHERE id = $2 AND assigned_to IS NULL
 RETURNING *;
 
 -- name: SuspendTicket :one
@@ -75,6 +75,16 @@ SET assigned_to = $1,
     suspended_at = NULL,
     updated_at = NOW() 
 WHERE id = $2 
+RETURNING *;
+
+-- name: TransferAssignedTicket :one
+UPDATE tickets
+SET assigned_to = sqlc.arg('assigned_to'),
+    is_suspended = FALSE,
+    sla_deadline = sqlc.arg('sla_deadline'),
+    suspended_at = NULL,
+    updated_at = NOW()
+WHERE id = sqlc.arg('id') AND assigned_to = sqlc.arg('from_user')
 RETURNING *;
 
 -- name: GetActiveTicketsCount :one
