@@ -15,7 +15,7 @@ import (
 const assignTicket = `-- name: AssignTicket :one
 UPDATE tickets 
 SET assigned_to = $1, updated_at = NOW() 
-WHERE id = $2 
+WHERE id = $2 AND assigned_to IS NULL
 RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
 `
 
@@ -534,6 +534,51 @@ type SuspendTicketParams struct {
 
 func (q *Queries) SuspendTicket(ctx context.Context, arg SuspendTicketParams) (Ticket, error) {
 	row := q.db.QueryRowContext(ctx, suspendTicket, arg.ID, arg.AssignedTo)
+	var i Ticket
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Title,
+		&i.Description,
+		&i.Status,
+		&i.UserID,
+		&i.Category,
+		&i.Subcategory,
+		&i.Priority,
+		&i.SlaDeadline,
+		&i.AssignedTo,
+		&i.IsSuspended,
+		&i.SuspendedAt,
+	)
+	return i, err
+}
+
+const transferAssignedTicket = `-- name: TransferAssignedTicket :one
+UPDATE tickets
+SET assigned_to = $1,
+    is_suspended = FALSE,
+    sla_deadline = $2,
+    suspended_at = NULL,
+    updated_at = NOW()
+WHERE id = $3 AND assigned_to = $4
+RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
+`
+
+type TransferAssignedTicketParams struct {
+	AssignedTo  uuid.NullUUID
+	SlaDeadline sql.NullTime
+	ID          uuid.UUID
+	FromUser    uuid.NullUUID
+}
+
+func (q *Queries) TransferAssignedTicket(ctx context.Context, arg TransferAssignedTicketParams) (Ticket, error) {
+	row := q.db.QueryRowContext(ctx, transferAssignedTicket,
+		arg.AssignedTo,
+		arg.SlaDeadline,
+		arg.ID,
+		arg.FromUser,
+	)
 	var i Ticket
 	err := row.Scan(
 		&i.ID,

@@ -239,6 +239,10 @@ func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Reques
 		return assignErr
 	})
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			cfg.respondWithError(w, r, http.StatusForbidden, "Ticket is already assigned. Use handover or force-assign.", err)
+			return
+		}
 		cfg.respondUserLimit(w, r, err, http.StatusForbidden, "Couldn't assign ticket")
 		return
 	}

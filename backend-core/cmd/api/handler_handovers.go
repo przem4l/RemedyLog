@@ -146,7 +146,7 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 			if txErr != nil {
 				return txErr
 			}
-			return cfg.forceAssignHandoverTicket(ctx, q, handover.TicketID, user.ID)
+			return cfg.forceAssignHandoverTicket(ctx, q, handover.TicketID, handover.FromUser, user.ID)
 		})
 		if err != nil {
 			cfg.respondHandoverTxError(w, r, err, "Couldn't accept handover")
@@ -240,7 +240,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 			if txErr != nil {
 				return txErr
 			}
-			return cfg.forceAssignHandoverTicket(ctx, q, handover.TicketID, handover.ToUser)
+			return cfg.forceAssignHandoverTicket(ctx, q, handover.TicketID, handover.FromUser, handover.ToUser)
 		})
 		if err != nil {
 			cfg.respondHandoverTxError(w, r, err, "Couldn't accept handover")
@@ -265,7 +265,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 			if txErr != nil {
 				return txErr
 			}
-			return cfg.forceAssignHandoverTicket(ctx, q, handover.TicketID, *params.TargetUserID)
+			return cfg.forceAssignHandoverTicket(ctx, q, handover.TicketID, handover.FromUser, *params.TargetUserID)
 		})
 		if err != nil {
 			cfg.respondHandoverTxError(w, r, err, "Couldn't reassign handover")
@@ -280,7 +280,9 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 	}
 }
 
-func (cfg *apiConfig) forceAssignHandoverTicket(ctx context.Context, q database.Querier, ticketID, assignee uuid.UUID) error {
+var errHandoverAssignmentChanged = errors.New("ticket is no longer assigned to the handover sender")
+
+func (cfg *apiConfig) forceAssignHandoverTicket(ctx context.Context, q database.Querier, ticketID, fromUser, assignee uuid.UUID) error {
 	assigneeUser, err := q.GetUserById(ctx, assignee)
 	if err != nil {
 		return err
@@ -296,11 +298,15 @@ func (cfg *apiConfig) forceAssignHandoverTicket(ctx context.Context, q database.
 	if err != nil {
 		return err
 	}
-	_, err = q.ForceAssignTicket(ctx, database.ForceAssignTicketParams{
+	_, err = q.TransferAssignedTicket(ctx, database.TransferAssignedTicketParams{
 		AssignedTo:  uuid.NullUUID{UUID: assignee, Valid: true},
 		ID:          ticketID,
 		SlaDeadline: newDeadline,
+		FromUser:    uuid.NullUUID{UUID: fromUser, Valid: true},
 	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return errHandoverAssignmentChanged
+	}
 	return err
 }
 
@@ -308,6 +314,10 @@ func (cfg *apiConfig) respondHandoverTxError(w http.ResponseWriter, r *http.Requ
 	var limitErr *UserLimitError
 	if errors.As(err, &limitErr) {
 		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), err)
+		return
+	}
+	if errors.Is(err, errHandoverAssignmentChanged) {
+		cfg.respondWithError(w, r, http.StatusConflict, errHandoverAssignmentChanged.Error(), err)
 		return
 	}
 	if errors.Is(err, sql.ErrNoRows) {

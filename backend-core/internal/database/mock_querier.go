@@ -773,6 +773,21 @@ func (mr *MockQuerierMockRecorder) SuspendTicket(ctx, arg any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SuspendTicket", reflect.TypeOf((*MockQuerier)(nil).SuspendTicket), ctx, arg)
 }
 
+// TransferAssignedTicket mocks base method.
+func (m *MockQuerier) TransferAssignedTicket(ctx context.Context, arg TransferAssignedTicketParams) (Ticket, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "TransferAssignedTicket", ctx, arg)
+	ret0, _ := ret[0].(Ticket)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// TransferAssignedTicket indicates an expected call of TransferAssignedTicket.
+func (mr *MockQuerierMockRecorder) TransferAssignedTicket(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "TransferAssignedTicket", reflect.TypeOf((*MockQuerier)(nil).TransferAssignedTicket), ctx, arg)
+}
+
 // UnassignTicketAdmin mocks base method.
 func (m *MockQuerier) UnassignTicketAdmin(ctx context.Context, arg UnassignTicketAdminParams) (Ticket, error) {
 	m.ctrl.T.Helper()
