@@ -54,6 +54,9 @@ spec:
     - podSelector:
         matchLabels:
           app: backend
+    - podSelector:
+        matchLabels:
+          app: migrate
     ports:
     - protocol: TCP
       port: 5432

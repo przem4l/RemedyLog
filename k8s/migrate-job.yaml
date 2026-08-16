@@ -1,0 +1,45 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-migrate
+  namespace: remedylog
+  labels:
+    app: migrate
+spec:
+  backoffLimit: 4
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app: migrate
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+      containers:
+        - name: goose
+          image: przem4l/remedylog-backend:0.1.0
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "-c", "goose -dir /app/sql/schema postgres \"$DB_URL\" up"]
+          envFrom:
+            - configMapRef:
+                name: remedylog-configmap
+          env:
+            - name: DB_URL
+              valueFrom:
+                secretKeyRef:
+                  name: remedylog-secrets
+                  key: DATABASE_URL
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "50m"
+            limits:
+              memory: "256Mi"
+              cpu: "250m"

@@ -118,17 +118,30 @@ kubectl apply -f k8s/secrets.yaml
 ```
 Do **not** commit `k8s/secrets.yaml` (it is gitignored).
 
-### 2. Config and data plane
+### 2. Config, data plane, and migrations
 ```bash
 kubectl apply -f k8s/configmap.yaml
 kubectl apply -f k8s/jaeger.yaml
 kubectl apply -f k8s/db-statefulset.yaml -f k8s/db-service.yaml
+kubectl apply -f k8s/backend-uploads-pvc.yaml
+kubectl apply -f k8s/migrate-job.yaml
+kubectl wait --for=condition=complete job/db-migrate -n remedylog --timeout=120s
 kubectl apply -f k8s/backend-deployment.yaml -f k8s/backend-service.yaml -f k8s/backend-hpa.yaml
 kubectl apply -f k8s/ml-deployment.yaml -f k8s/ml-service.yaml -f k8s/ml-hpa.yaml
 kubectl apply -f k8s/networkpolicy.yaml -f k8s/pdb.yaml
 ```
 
-Image tags in Deployments are pinned to the SemVer in `VERSION` (currently `0.1.0`). After CD publishes a new version, update those tags to match before rolling out.
+Goose runs as a one-shot Job (`db-migrate`), not as an initContainer on every backend replica. Re-run migrations after a schema change with:
+
+```bash
+kubectl delete job db-migrate -n remedylog --ignore-not-found
+kubectl apply -f k8s/migrate-job.yaml
+kubectl wait --for=condition=complete job/db-migrate -n remedylog --timeout=120s
+```
+
+Backend pods share ticket attachments on PVC `backend-uploads-pvc` (Boot.dev `ReadWriteOnce`, 1Gi). That works on single-node labs (kind/minikube). Multi-node clusters need `ReadWriteMany` or object storage.
+
+Image tags in Deployments and the migrate Job are pinned to the SemVer in `VERSION` (currently `0.1.0`). After CD publishes a new version, update those tags to match before rolling out.
 
 ### 3. Gateway
 ```bash
