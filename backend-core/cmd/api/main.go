@@ -154,8 +154,8 @@ func run() error {
 	}
 
 	jwtSecret := os.Getenv("JWT_SECRET")
-	if jwtSecret == "" {
-		return fmt.Errorf("JWT_SECRET environment variable is not set")
+	if err := validateJWTSecret(env, jwtSecret); err != nil {
+		return err
 	}
 
 	corsOrigin := os.Getenv("CORS_ORIGIN")
@@ -247,6 +247,16 @@ func run() error {
 	return nil
 }
 
+func validateJWTSecret(env, secret string) error {
+	if secret == "" {
+		return fmt.Errorf("JWT_SECRET environment variable is not set")
+	}
+	if env == "production" && len(secret) < 32 {
+		return fmt.Errorf("JWT_SECRET must be at least 32 bytes in production")
+	}
+	return nil
+}
+
 func (cfg *apiConfig) handlerReadiness(w http.ResponseWriter, r *http.Request) {
 	if err := cfg.sqlDB.PingContext(r.Context()); err != nil {
 		cfg.respondWithError(w, r, http.StatusServiceUnavailable, "database unreachable", err)
@@ -308,13 +318,13 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 	mux.HandleFunc("GET /api/analytics/technician/{id}", cfg.middlewareAuth(cfg.handlerAnalyticsTechnician))
 
 	mux.HandleFunc("POST /api/routing-rules", cfg.middlewareRequireRole("senior", cfg.handlerRoutingRulesCreate))
-	mux.HandleFunc("GET /api/routing-rules", cfg.middlewareAuth(cfg.handlerRoutingRulesGet))
+	mux.HandleFunc("GET /api/routing-rules", cfg.middlewareRequireRole("junior", cfg.handlerRoutingRulesGet))
 
 	mux.HandleFunc("POST /api/vip-routing", cfg.middlewareRequireRole("admin", cfg.handlerVIPRoutingCreate))
 	mux.HandleFunc("GET /api/vip-routing", cfg.middlewareRequireRole("admin", cfg.handlerVIPRoutingGetAll))
 	mux.HandleFunc("DELETE /api/vip-routing/{id}", cfg.middlewareRequireRole("admin", cfg.handlerVIPRoutingDelete))
 
-	mux.HandleFunc("GET /api/role-limits", cfg.middlewareAuth(cfg.handlerRoleLimitsGet))
+	mux.HandleFunc("GET /api/role-limits", cfg.middlewareRequireRole("junior", cfg.handlerRoleLimitsGet))
 	mux.HandleFunc("PUT /api/role-limits/{role}", cfg.middlewareRequireRole("admin", cfg.handlerRoleLimitsUpdate))
 
 	mux.HandleFunc("GET /api/handovers/pending", cfg.middlewareAuth(cfg.handlerHandoversPending))

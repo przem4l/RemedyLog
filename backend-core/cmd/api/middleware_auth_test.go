@@ -94,3 +94,65 @@ func TestMiddlewareAuth(t *testing.T) {
 		t.Errorf("expected generic Unauthorized message, got %q", body["error"])
 	}
 }
+
+func TestMiddlewareRequireRole(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	testDB := database.NewMockQuerier(ctrl)
+	cfg := &apiConfig{
+		DB:        testDB,
+		JWTSecret: "test-secret",
+		Logger:    slog.New(slog.NewJSONHandler(io.Discard, nil)),
+	}
+
+	clientID := uuid.New()
+	juniorID := uuid.New()
+	clientToken, err := auth.MakeJWT(clientID, cfg.JWTSecret, time.Hour)
+	if err != nil {
+		t.Fatalf("make client jwt: %v", err)
+	}
+	juniorToken, err := auth.MakeJWT(juniorID, cfg.JWTSecret, time.Hour)
+	if err != nil {
+		t.Fatalf("make junior jwt: %v", err)
+	}
+
+	testDB.EXPECT().GetUserById(gomock.Any(), clientID).Return(database.User{
+		ID:   clientID,
+		Role: "client",
+	}, nil).AnyTimes()
+	testDB.EXPECT().GetUserById(gomock.Any(), juniorID).Return(database.User{
+		ID:   juniorID,
+		Role: "junior",
+	}, nil).AnyTimes()
+
+	called := false
+	handler := cfg.middlewareRequireRole("junior", func(w http.ResponseWriter, r *http.Request, user database.User) {
+		called = true
+		w.WriteHeader(http.StatusOK)
+	})
+
+	clientReq := httptest.NewRequest(http.MethodGet, "/api/routing-rules", nil)
+	clientReq.Header.Set("Authorization", "Bearer "+clientToken)
+	clientRec := httptest.NewRecorder()
+	handler.ServeHTTP(clientRec, clientReq)
+	if clientRec.Code != http.StatusForbidden {
+		t.Errorf("client expected 403, got %d", clientRec.Code)
+	}
+	if called {
+		t.Errorf("handler must not run for client")
+	}
+
+	called = false
+	juniorReq := httptest.NewRequest(http.MethodGet, "/api/routing-rules", nil)
+	juniorReq.Header.Set("Authorization", "Bearer "+juniorToken)
+	juniorRec := httptest.NewRecorder()
+	handler.ServeHTTP(juniorRec, juniorReq)
+	if juniorRec.Code != http.StatusOK {
+		t.Errorf("junior expected 200, got %d", juniorRec.Code)
+	}
+	if !called {
+		t.Errorf("handler should run for junior")
+	}
+}

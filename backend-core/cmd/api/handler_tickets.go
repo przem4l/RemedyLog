@@ -216,18 +216,13 @@ func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	ticketToAssign, err := cfg.DB.GetTicketById(ctx, ticketID)
-	if err != nil {
+	if _, err := cfg.DB.GetTicketById(ctx, ticketID); err != nil {
 		cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't find ticket", err)
-		return
-	}
-	if ticketToAssign.AssignedTo.Valid {
-		cfg.respondWithError(w, r, http.StatusForbidden, "Ticket is already assigned. Use handover or force-assign.", nil)
 		return
 	}
 
 	var ticket database.Ticket
-	err = cfg.withTx(ctx, func(q database.Querier) error {
+	err := cfg.withTx(ctx, func(q database.Querier) error {
 		if txErr := cfg.lockAndCheckUserLimit(ctx, q, user); txErr != nil {
 			return txErr
 		}
@@ -284,14 +279,12 @@ func (cfg *apiConfig) handlerTicketsUnassign(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	existing, err := cfg.DB.GetTicketById(ctx, ticketID)
+	newDeadline, err := cfg.extendSLAIfSuspended(ctx, cfg.DB, ticketID, time.Now())
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusNotFound, "Ticket not found", err)
-		return
-	}
-
-	newDeadline, err := cfg.deadlineAfterSuspend(ctx, existing, time.Now())
-	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			cfg.respondWithError(w, r, http.StatusNotFound, "Ticket not found", err)
+			return
+		}
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't recalculate SLA deadline", err)
 		return
 	}
@@ -346,26 +339,13 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	if err := cfg.checkUserLimit(ctx, cfg.DB, targetUser); err != nil {
-		cfg.respondUserLimit(w, r, err, http.StatusForbidden, "Couldn't check user workload limit")
-		return
-	}
-
-	existing, err := cfg.DB.GetTicketById(ctx, ticketID)
-	if err != nil {
-		cfg.respondWithError(w, r, http.StatusNotFound, "Ticket not found", err)
-		return
-	}
-
-	newDeadline, err := cfg.deadlineAfterSuspend(ctx, existing, time.Now())
-	if err != nil {
-		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't recalculate SLA deadline", err)
-		return
-	}
-
 	var ticket database.Ticket
 	err = cfg.withTx(ctx, func(q database.Querier) error {
 		if txErr := cfg.lockAndCheckUserLimit(ctx, q, targetUser); txErr != nil {
+			return txErr
+		}
+		newDeadline, txErr := cfg.extendSLAIfSuspended(ctx, q, ticketID, time.Now())
+		if txErr != nil {
 			return txErr
 		}
 		var assignErr error
@@ -377,6 +357,10 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 		return assignErr
 	})
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			cfg.respondWithError(w, r, http.StatusNotFound, "Ticket not found", err)
+			return
+		}
 		cfg.respondUserLimit(w, r, err, http.StatusForbidden, "Couldn't assign ticket")
 		return
 	}
@@ -395,14 +379,12 @@ func (cfg *apiConfig) handlerTicketsResume(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	existing, err := cfg.DB.GetTicketById(ctx, ticketID)
+	newDeadline, err := cfg.extendSLAIfSuspended(ctx, cfg.DB, ticketID, time.Now())
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusNotFound, "Ticket not found", err)
-		return
-	}
-
-	newDeadline, err := cfg.deadlineAfterSuspend(ctx, existing, time.Now())
-	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			cfg.respondWithError(w, r, http.StatusNotFound, "Ticket not found", err)
+			return
+		}
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't recalculate SLA deadline", err)
 		return
 	}

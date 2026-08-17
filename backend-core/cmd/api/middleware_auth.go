@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
 
+	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/auth"
 	"github.com/przem4l/remedylog/internal/database"
 )
@@ -92,4 +94,17 @@ func hasTicketAccess(user database.User, ticket database.Ticket) bool {
 		return true
 	}
 	return false
+}
+
+func (cfg *apiConfig) loadTicketWithAccess(w http.ResponseWriter, r *http.Request, ctx context.Context, user database.User, ticketID uuid.UUID) (database.Ticket, bool) {
+	ticket, err := cfg.DB.GetTicketById(ctx, ticketID)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't find ticket", err)
+		return database.Ticket{}, false
+	}
+	if !hasTicketAccess(user, ticket) {
+		cfg.respondWithError(w, r, http.StatusForbidden, "You don't have access to this ticket", nil)
+		return database.Ticket{}, false
+	}
+	return ticket, true
 }

@@ -106,3 +106,22 @@ func TestRoleLimitsUpdate(t *testing.T) {
 		})
 	}
 }
+
+func TestHandlerRoleLimitsGet(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	db := database.NewMockQuerier(ctrl)
+	db.EXPECT().GetAllRoleLimits(gomock.Any()).Return([]database.RoleSetting{
+		{RoleName: "junior", MaxConcurrentTickets: 3},
+	}, nil).Times(1)
+
+	cfg := &apiConfig{DB: db}
+	req := httptest.NewRequest(http.MethodGet, "/api/role-limits", nil)
+	rec := httptest.NewRecorder()
+	cfg.handlerRoleLimitsGet(rec, req, database.User{Role: "junior"})
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+}
