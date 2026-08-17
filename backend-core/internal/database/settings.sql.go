@@ -36,6 +36,44 @@ func (q *Queries) GetAllRoleLimits(ctx context.Context) ([]RoleSetting, error) {
 	return items, nil
 }
 
+const getBusinessHoursSettings = `-- name: GetBusinessHoursSettings :many
+SELECT key, value FROM global_settings
+WHERE key IN (
+    'business_hours_start',
+    'business_hours_end',
+    'business_days',
+    'business_timezone'
+)
+`
+
+type GetBusinessHoursSettingsRow struct {
+	Key   string
+	Value string
+}
+
+func (q *Queries) GetBusinessHoursSettings(ctx context.Context) ([]GetBusinessHoursSettingsRow, error) {
+	rows, err := q.db.QueryContext(ctx, getBusinessHoursSettings)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetBusinessHoursSettingsRow
+	for rows.Next() {
+		var i GetBusinessHoursSettingsRow
+		if err := rows.Scan(&i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getGlobalSetting = `-- name: GetGlobalSetting :one
 SELECT value FROM global_settings
 WHERE key = $1

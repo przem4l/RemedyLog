@@ -19,7 +19,7 @@ import (
 )
 
 func expectDefaultBusinessHours(db *database.MockQuerier) {
-	db.EXPECT().GetGlobalSetting(gomock.Any(), gomock.Any()).Return("", sql.ErrNoRows).AnyTimes()
+	db.EXPECT().GetBusinessHoursSettings(gomock.Any()).Return(nil, nil).AnyTimes()
 }
 
 func TestHandlerTicketsCreate(t *testing.T) {

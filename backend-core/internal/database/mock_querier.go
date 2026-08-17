@@ -385,6 +385,21 @@ func (mr *MockQuerierMockRecorder) GetAuditLogsForTicket(ctx, ticketID any) *gom
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAuditLogsForTicket", reflect.TypeOf((*MockQuerier)(nil).GetAuditLogsForTicket), ctx, ticketID)
 }
 
+// GetBusinessHoursSettings mocks base method.
+func (m *MockQuerier) GetBusinessHoursSettings(ctx context.Context) ([]GetBusinessHoursSettingsRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetBusinessHoursSettings", ctx)
+	ret0, _ := ret[0].([]GetBusinessHoursSettingsRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetBusinessHoursSettings indicates an expected call of GetBusinessHoursSettings.
+func (mr *MockQuerierMockRecorder) GetBusinessHoursSettings(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetBusinessHoursSettings", reflect.TypeOf((*MockQuerier)(nil).GetBusinessHoursSettings), ctx)
+}
+
 // GetCategoryBottlenecks mocks base method.
 func (m *MockQuerier) GetCategoryBottlenecks(ctx context.Context) ([]GetCategoryBottlenecksRow, error) {
 	m.ctrl.T.Helper()

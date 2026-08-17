@@ -12,24 +12,23 @@ import (
 )
 
 func (cfg *apiConfig) loadBusinessHours(ctx context.Context) (sla.Config, error) {
-	start, err := cfg.DB.GetGlobalSetting(ctx, sla.SettingStart)
-	if err != nil && err != sql.ErrNoRows {
-		return sla.Config{}, fmt.Errorf("load %s: %w", sla.SettingStart, err)
+	start, end, days, timezone, err := cfg.businessHoursValues(ctx)
+	if err != nil {
+		return sla.Config{}, err
 	}
-	end, err := cfg.DB.GetGlobalSetting(ctx, sla.SettingEnd)
-	if err != nil && err != sql.ErrNoRows {
-		return sla.Config{}, fmt.Errorf("load %s: %w", sla.SettingEnd, err)
-	}
-	days, err := cfg.DB.GetGlobalSetting(ctx, sla.SettingDays)
-	if err != nil && err != sql.ErrNoRows {
-		return sla.Config{}, fmt.Errorf("load %s: %w", sla.SettingDays, err)
-	}
-	timezone, err := cfg.DB.GetGlobalSetting(ctx, sla.SettingTimezone)
-	if err != nil && err != sql.ErrNoRows {
-		return sla.Config{}, fmt.Errorf("load %s: %w", sla.SettingTimezone, err)
-	}
-
 	return sla.ParseConfig(start, end, days, timezone)
+}
+
+func (cfg *apiConfig) businessHoursValues(ctx context.Context) (start, end, days, timezone string, err error) {
+	rows, err := cfg.DB.GetBusinessHoursSettings(ctx)
+	if err != nil {
+		return "", "", "", "", fmt.Errorf("load business hours: %w", err)
+	}
+	vals := make(map[string]string, 4)
+	for _, row := range rows {
+		vals[row.Key] = row.Value
+	}
+	return vals[sla.SettingStart], vals[sla.SettingEnd], vals[sla.SettingDays], vals[sla.SettingTimezone], nil
 }
 
 func (cfg *apiConfig) computeSLADeadline(ctx context.Context, from time.Time, hours int32) (time.Time, error) {

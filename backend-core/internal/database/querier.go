@@ -34,6 +34,7 @@ type Querier interface {
 	GetAttachmentById(ctx context.Context, id uuid.UUID) (TicketAttachment, error)
 	GetAttachmentsForTicket(ctx context.Context, ticketID uuid.UUID) ([]TicketAttachment, error)
 	GetAuditLogsForTicket(ctx context.Context, ticketID uuid.UUID) ([]AuditLog, error)
+	GetBusinessHoursSettings(ctx context.Context) ([]GetBusinessHoursSettingsRow, error)
 	GetCategoryBottlenecks(ctx context.Context) ([]GetCategoryBottlenecksRow, error)
 	GetCommentsForTicket(ctx context.Context, ticketID uuid.UUID) ([]TicketComment, error)
 	GetGlobalActiveTicketsCount(ctx context.Context) (int64, error)

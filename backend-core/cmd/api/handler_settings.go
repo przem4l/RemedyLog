@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -98,19 +97,7 @@ func (cfg *apiConfig) validateGlobalSetting(ctx context.Context, key, value stri
 }
 
 func (cfg *apiConfig) validateBusinessHoursSetting(ctx context.Context, key, value string) error {
-	start, err := cfg.settingOrEmpty(ctx, sla.SettingStart)
-	if err != nil {
-		return err
-	}
-	end, err := cfg.settingOrEmpty(ctx, sla.SettingEnd)
-	if err != nil {
-		return err
-	}
-	days, err := cfg.settingOrEmpty(ctx, sla.SettingDays)
-	if err != nil {
-		return err
-	}
-	timezone, err := cfg.settingOrEmpty(ctx, sla.SettingTimezone)
+	start, end, days, timezone, err := cfg.businessHoursValues(ctx)
 	if err != nil {
 		return err
 	}
@@ -130,15 +117,4 @@ func (cfg *apiConfig) validateBusinessHoursSetting(ctx context.Context, key, val
 		return fmt.Errorf("%w: %s", errInvalidSettingValue, err.Error())
 	}
 	return nil
-}
-
-func (cfg *apiConfig) settingOrEmpty(ctx context.Context, key string) (string, error) {
-	value, err := cfg.DB.GetGlobalSetting(ctx, key)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return "", nil
-		}
-		return "", err
-	}
-	return value, nil
 }

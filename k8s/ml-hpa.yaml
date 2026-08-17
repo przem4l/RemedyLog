@@ -1,4 +1,4 @@
-apiVersion: autoscaling/v1
+apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
   name: ml-hpa
@@ -8,6 +8,18 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: ml-deployment
-  minReplicas: 1
+  minReplicas: 2
   maxReplicas: 4
-  targetCPUUtilizationPercentage: 50
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 50
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 75
