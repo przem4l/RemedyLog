@@ -13,6 +13,15 @@ RETURNING *;
 SELECT value FROM global_settings
 WHERE key = $1;
 
+-- name: GetBusinessHoursSettings :many
+SELECT key, value FROM global_settings
+WHERE key IN (
+    'business_hours_start',
+    'business_hours_end',
+    'business_days',
+    'business_timezone'
+);
+
 -- name: UpdateGlobalSetting :one
 UPDATE global_settings
 SET value = $2, updated_at = NOW()

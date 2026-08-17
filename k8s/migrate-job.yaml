@@ -23,9 +23,6 @@ spec:
           image: przem4l/remedylog-backend:0.1.0
           imagePullPolicy: IfNotPresent
           command: ["sh", "-c", "goose -dir /app/sql/schema postgres \"$DB_URL\" up"]
-          envFrom:
-            - configMapRef:
-                name: remedylog-configmap
           env:
             - name: DB_URL
               valueFrom:

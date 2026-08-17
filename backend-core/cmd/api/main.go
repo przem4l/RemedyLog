@@ -53,7 +53,7 @@ func main() {
 }
 
 func run() error {
-	sensitiveKeys := []string{"password", "key", "api_key", "apikey", "secret", "pin", "creditcardno", "old_password", "new_password", "user"}
+	sensitiveKeys := []string{"password", "key", "api_key", "apikey", "secret", "pin", "creditcardno", "old_password", "new_password", "user", "token", "refresh_token", "access_token", "authorization"}
 
 	opts := &slog.HandlerOptions{
 		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {

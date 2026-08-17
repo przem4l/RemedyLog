@@ -1,6 +1,7 @@
 package sla
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -111,5 +112,75 @@ func TestParseConfigDefaults(t *testing.T) {
 	}
 	if cfg.Location.String() != "Europe/Warsaw" {
 		t.Fatalf("unexpected location: %s", cfg.Location)
+	}
+}
+
+func TestParseConfigErrors(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name     string
+		start    string
+		end      string
+		days     string
+		timezone string
+		wantSub  string
+	}{
+		{name: "invalid clock format", start: "9am", end: "", days: "", timezone: "", wantSub: SettingStart},
+		{name: "invalid hour", start: "25:00", end: "", days: "", timezone: "", wantSub: SettingStart},
+		{name: "invalid minute", start: "09:60", end: "", days: "", timezone: "", wantSub: SettingStart},
+		{name: "invalid end clock", start: "", end: "nope", days: "", timezone: "", wantSub: SettingEnd},
+		{name: "end before start", start: "17:00", end: "09:00", days: "", timezone: "", wantSub: SettingEnd},
+		{name: "end equals start", start: "09:00", end: "09:00", days: "", timezone: "", wantSub: SettingEnd},
+		{name: "invalid weekday token", start: "", end: "", days: "1,foo,5", timezone: "", wantSub: SettingDays},
+		{name: "weekday out of range", start: "", end: "", days: "0", timezone: "", wantSub: SettingDays},
+		{name: "empty weekday set", start: "", end: "", days: ",,", timezone: "", wantSub: SettingDays},
+		{name: "invalid timezone", start: "", end: "", days: "", timezone: "Not/AZone", wantSub: SettingTimezone},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := ParseConfig(tc.start, tc.end, tc.days, tc.timezone)
+			if err == nil {
+				t.Fatal("expected error")
+			}
+			if !strings.Contains(err.Error(), tc.wantSub) {
+				t.Fatalf("error %q should mention %q", err.Error(), tc.wantSub)
+			}
+		})
+	}
+}
+
+func TestParseConfigExplicitValues(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := ParseConfig("08:30", "16:15", "1,7", "UTC")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.StartHour != 8 || cfg.StartMin != 30 || cfg.EndHour != 16 || cfg.EndMin != 15 {
+		t.Fatalf("unexpected hours: %d:%d-%d:%d", cfg.StartHour, cfg.StartMin, cfg.EndHour, cfg.EndMin)
+	}
+	if !cfg.Days[time.Monday] || !cfg.Days[time.Sunday] || cfg.Days[time.Tuesday] {
+		t.Fatalf("unexpected days: %#v", cfg.Days)
+	}
+	if cfg.Location.String() != "UTC" {
+		t.Fatalf("unexpected location: %s", cfg.Location)
+	}
+}
+
+func TestAddBusinessDurationZeroOrNegative(t *testing.T) {
+	t.Parallel()
+
+	cfg := DefaultConfig()
+	cfg.Location = mustLoc(t)
+	from := warsawTime(t, 2026, time.August, 10, 10, 0)
+
+	if got := AddBusinessDuration(from, 0, cfg); !got.Equal(from) {
+		t.Fatalf("zero duration: got %v, want %v", got, from)
+	}
+	if got := AddBusinessDuration(from, -time.Hour, cfg); !got.Equal(from) {
+		t.Fatalf("negative duration: got %v, want %v", got, from)
 	}
 }
