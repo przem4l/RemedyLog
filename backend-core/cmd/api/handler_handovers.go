@@ -290,11 +290,7 @@ func (cfg *apiConfig) forceAssignHandoverTicket(ctx context.Context, q database.
 	if err := cfg.lockAndCheckUserLimit(ctx, q, assigneeUser); err != nil {
 		return err
 	}
-	ticket, err := q.GetTicketById(ctx, ticketID)
-	if err != nil {
-		return err
-	}
-	newDeadline, err := cfg.deadlineAfterSuspend(ctx, ticket, time.Now())
+	newDeadline, err := cfg.extendSLAIfSuspended(ctx, q, ticketID, time.Now())
 	if err != nil {
 		return err
 	}

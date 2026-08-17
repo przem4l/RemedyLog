@@ -643,9 +643,10 @@ func TestHandlerTicketsForceAssign(t *testing.T) {
 			name:    "Target Limit Exceeded",
 			reqBody: map[string]interface{}{"assigned_to": targetID},
 			setupMocks: func(db *database.MockQuerier) {
-				db.EXPECT().GetUserById(gomock.Any(), targetID).Return(database.User{ID: targetID, Role: "junior"}, nil).AnyTimes()
-				db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 5}, nil).AnyTimes()
-				db.EXPECT().GetActiveTicketsCount(gomock.Any(), gomock.Any()).Return(int64(5), nil).AnyTimes()
+				db.EXPECT().GetUserById(gomock.Any(), targetID).Return(database.User{ID: targetID, Role: "junior"}, nil).Times(1)
+				db.EXPECT().LockUserForUpdate(gomock.Any(), targetID).Return(database.User{ID: targetID, Role: "junior"}, nil).Times(1)
+				db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 5}, nil).Times(1)
+				db.EXPECT().GetActiveTicketsCount(gomock.Any(), gomock.Any()).Return(int64(5), nil).Times(1)
 			},
 			expectedCode: http.StatusForbidden,
 		},
@@ -804,6 +805,10 @@ func TestHandlerTicketsAssign(t *testing.T) {
 					ID:         ticketID,
 					AssignedTo: uuid.NullUUID{UUID: uuid.New(), Valid: true},
 				}, nil).Times(1)
+				db.EXPECT().LockUserForUpdate(gomock.Any(), testUser.ID).Return(testUser, nil).Times(1)
+				db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 3}, nil).Times(1)
+				db.EXPECT().GetActiveTicketsCount(gomock.Any(), gomock.Any()).Return(int64(0), nil).Times(1)
+				db.EXPECT().AssignTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{}, sql.ErrNoRows).Times(1)
 			},
 			expectedCode: http.StatusForbidden,
 		},

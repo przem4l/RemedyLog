@@ -17,14 +17,7 @@ func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	ticket, err := cfg.DB.GetTicketById(ctx, ticketID)
-	if err != nil {
-		cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't find ticket", err)
-		return
-	}
-
-	if !hasTicketAccess(user, ticket) {
-		cfg.respondWithError(w, r, http.StatusForbidden, "You don't have access to this ticket", nil)
+	if _, ok := cfg.loadTicketWithAccess(w, r, ctx, user, ticketID); !ok {
 		return
 	}
 
@@ -71,14 +64,7 @@ func (cfg *apiConfig) handlerCommentsGet(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
-	ticket, err := cfg.DB.GetTicketById(ctx, ticketID)
-	if err != nil {
-		cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't find ticket", err)
-		return
-	}
-
-	if !hasTicketAccess(user, ticket) {
-		cfg.respondWithError(w, r, http.StatusForbidden, "You don't have access to this ticket", nil)
+	if _, ok := cfg.loadTicketWithAccess(w, r, ctx, user, ticketID); !ok {
 		return
 	}
 

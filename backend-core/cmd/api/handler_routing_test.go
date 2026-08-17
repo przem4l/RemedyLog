@@ -99,3 +99,22 @@ func TestHandlerRoutingRulesCreate(t *testing.T) {
 		})
 	}
 }
+
+func TestHandlerRoutingRulesGet(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	testDB := database.NewMockQuerier(ctrl)
+	testDB.EXPECT().GetAllRoutingRules(gomock.Any()).Return([]database.RoutingRule{
+		{ID: uuid.New(), Category: "Hardware"},
+	}, nil).Times(1)
+
+	cfg := &apiConfig{DB: testDB}
+	req := httptest.NewRequest(http.MethodGet, "/api/routing-rules", nil)
+	rec := httptest.NewRecorder()
+	cfg.handlerRoutingRulesGet(rec, req, database.User{Role: "junior"})
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+}
