@@ -83,7 +83,7 @@ func (q *Queries) ClientApproveTicket(ctx context.Context, arg ClientApproveTick
 const closeTicket = `-- name: CloseTicket :one
 UPDATE tickets 
 SET status = 'Closed', updated_at = NOW() 
-WHERE id = $1
+WHERE id = $1 AND status = 'Client Approved'
 RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
 `
 
@@ -168,7 +168,8 @@ SET assigned_to = $1,
     sla_deadline = $3,
     suspended_at = NULL,
     updated_at = NOW() 
-WHERE id = $2 
+WHERE id = $2
+  AND status NOT IN ('Solved', 'Client Approved', 'Closed')
 RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
 `
 
@@ -451,7 +452,9 @@ func (q *Queries) ListUnassignedActiveTicketsByPriority(ctx context.Context, pri
 const resolveTicket = `-- name: ResolveTicket :one
 UPDATE tickets 
 SET status = 'Solved', updated_at = NOW() 
-WHERE id = $1 AND assigned_to = $2 AND status NOT IN ('Solved', 'Closed') AND is_suspended = FALSE
+WHERE id = $1 AND assigned_to = $2
+  AND status NOT IN ('Solved', 'Client Approved', 'Closed')
+  AND is_suspended = FALSE
 RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
 `
 
@@ -524,6 +527,7 @@ const suspendTicket = `-- name: SuspendTicket :one
 UPDATE tickets 
 SET is_suspended = TRUE, suspended_at = NOW(), updated_at = NOW() 
 WHERE id = $1 AND assigned_to = $2 AND is_suspended = FALSE
+  AND status NOT IN ('Solved', 'Client Approved', 'Closed')
 RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
 `
 
@@ -607,6 +611,7 @@ SET assigned_to = NULL,
     suspended_at = NULL,
     updated_at = NOW() 
 WHERE id = $1
+  AND status NOT IN ('Solved', 'Client Approved', 'Closed')
 RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
 `
 
@@ -645,6 +650,7 @@ SET assigned_to = NULL,
     suspended_at = NULL,
     updated_at = NOW() 
 WHERE id = $1 AND assigned_to = $2
+  AND status NOT IN ('Solved', 'Client Approved', 'Closed')
 RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
 `
 

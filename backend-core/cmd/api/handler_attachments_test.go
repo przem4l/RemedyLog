@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -211,5 +212,72 @@ func TestHandlerAttachmentsCreateValidation(t *testing.T) {
 
 	if rec.Code == http.StatusOK {
 		t.Errorf("Expected failure code for non-multipart body, got %d", rec.Code)
+	}
+}
+
+func TestHandlerAttachmentsCreateFailClosedLimit(t *testing.T) {
+	ticketID := uuid.New()
+	userID := uuid.New()
+	testUser := database.User{ID: userID, Role: "client"}
+
+	cases := []struct {
+		name         string
+		setupMocks   func(db *database.MockQuerier)
+		expectedCode int
+	}{
+		{
+			name: "Missing limit setting",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID:     ticketID,
+					UserID: userID,
+				}, nil).Times(1)
+				db.EXPECT().GetGlobalSetting(gomock.Any(), "MAX_UPLOAD_SIZE_BYTES").Return("", sql.ErrNoRows).Times(1)
+			},
+			expectedCode: http.StatusInternalServerError,
+		},
+		{
+			name: "Invalid limit value",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID:     ticketID,
+					UserID: userID,
+				}, nil).Times(1)
+				db.EXPECT().GetGlobalSetting(gomock.Any(), "MAX_UPLOAD_SIZE_BYTES").Return("not-a-number", nil).Times(1)
+			},
+			expectedCode: http.StatusInternalServerError,
+		},
+		{
+			name: "DB error loading limit",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID:     ticketID,
+					UserID: userID,
+				}, nil).Times(1)
+				db.EXPECT().GetGlobalSetting(gomock.Any(), "MAX_UPLOAD_SIZE_BYTES").Return("", errors.New("db down")).Times(1)
+			},
+			expectedCode: http.StatusInternalServerError,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			testDB := database.NewMockQuerier(ctrl)
+			tc.setupMocks(testDB)
+			cfg := &apiConfig{DB: testDB}
+
+			req := httptest.NewRequest("POST", "/api/tickets/"+ticketID.String()+"/attachments", bytes.NewReader([]byte("unused")))
+			req.SetPathValue("id", ticketID.String())
+			rec := httptest.NewRecorder()
+
+			cfg.handlerAttachmentsCreate(rec, req, testUser)
+
+			if rec.Code != tc.expectedCode {
+				t.Errorf("Expected status %d, got %d. Body: %s", tc.expectedCode, rec.Code, rec.Body.String())
+			}
+		})
 	}
 }
