@@ -139,7 +139,7 @@ kubectl apply -f k8s/migrate-job.yaml
 kubectl wait --for=condition=complete job/db-migrate -n remedylog --timeout=120s
 ```
 
-Backend pods share ticket attachments on PVC `backend-uploads-pvc` (Boot.dev `ReadWriteOnce`, 1Gi). That works on single-node labs (kind/minikube). Multi-node clusters need `ReadWriteMany` or object storage.
+Backend attachments use PVC `backend-uploads-pvc` (Boot.dev `ReadWriteOnce`, 1Gi). The backend Deployment and HPA are pinned to **1 replica** so the volume mounts cleanly on single-node labs (kind/minikube). Multi-node clusters need `ReadWriteMany` or object storage before raising replicas.
 
 Image tags in Deployments and the migrate Job are pinned to the SemVer in `VERSION` (currently `0.1.0`). After CD publishes a new version, update those tags to match before rolling out.
 

@@ -848,3 +848,61 @@ func TestHandlerTicketsAssign(t *testing.T) {
 		})
 	}
 }
+
+func TestHandlerTicketsClose(t *testing.T) {
+	ticketID := uuid.New()
+	testUser := database.User{ID: uuid.New(), Role: "senior"}
+
+	cases := []struct {
+		name         string
+		setupMocks   func(db *database.MockQuerier)
+		expectedCode int
+	}{
+		{
+			name: "Success from Client Approved",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().CloseTicket(gomock.Any(), ticketID).Return(database.Ticket{
+					ID:     ticketID,
+					Status: "Closed",
+				}, nil).Times(1)
+				db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
+			},
+			expectedCode: http.StatusOK,
+		},
+		{
+			name: "Wrong status",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().CloseTicket(gomock.Any(), ticketID).Return(database.Ticket{}, sql.ErrNoRows).Times(1)
+			},
+			expectedCode: http.StatusConflict,
+		},
+		{
+			name: "DB Error",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().CloseTicket(gomock.Any(), ticketID).Return(database.Ticket{}, errors.New("db error")).Times(1)
+			},
+			expectedCode: http.StatusInternalServerError,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			testDB := database.NewMockQuerier(ctrl)
+			tc.setupMocks(testDB)
+			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
+
+			req := httptest.NewRequest("PUT", "/api/tickets/"+ticketID.String()+"/close", nil)
+			req.SetPathValue("id", ticketID.String())
+			rec := httptest.NewRecorder()
+
+			cfg.handlerTicketsClose(rec, req, testUser)
+
+			if rec.Code != tc.expectedCode {
+				t.Errorf("Expected status %d, got %d. Body: %s", tc.expectedCode, rec.Code, rec.Body.String())
+			}
+		})
+	}
+}

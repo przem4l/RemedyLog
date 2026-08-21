@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -29,18 +30,14 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	limitStr, err := cfg.DB.GetGlobalSetting(ctx, "MAX_UPLOAD_SIZE_BYTES")
-	if err != nil {
-		limitStr = "5242880"
-	}
-	maxBytes, err := strconv.ParseInt(limitStr, 10, 64)
-	if err != nil {
-		maxBytes = 5242880
+	maxBytes, ok := cfg.uploadSizeLimit(w, r, ctx)
+	if !ok {
+		return
 	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
 
-	err = r.ParseMultipartForm(10 << 20)
+	err := r.ParseMultipartForm(10 << 20)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusBadRequest, fmt.Sprintf("File too large or malformed. Max size is %d bytes", maxBytes), err)
 		return
@@ -103,7 +100,14 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Error creating local file", err)
 		return
 	}
-	defer dst.Close()
+
+	persisted := false
+	defer func() {
+		_ = dst.Close()
+		if !persisted {
+			_ = os.Remove(filePath)
+		}
+	}()
 
 	if _, err := io.Copy(dst, file); err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Error saving file", err)
@@ -123,11 +127,30 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't save attachment to database", err)
 		return
 	}
+	persisted = true
 
 	cfg.audit(ctx, ticketID, user.ID, "ATTACHMENT_ADDED")
 
 	attachment.FileUrl = "/api/attachments/" + attachment.ID.String() + "/file"
 	cfg.respondWithJSON(w, http.StatusCreated, attachment)
+}
+
+func (cfg *apiConfig) uploadSizeLimit(w http.ResponseWriter, r *http.Request, ctx context.Context) (int64, bool) {
+	limitStr, err := cfg.DB.GetGlobalSetting(ctx, "MAX_UPLOAD_SIZE_BYTES")
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			cfg.respondWithError(w, r, http.StatusInternalServerError, "Upload size limit is not configured", err)
+			return 0, false
+		}
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't load upload size limit", err)
+		return 0, false
+	}
+	maxBytes, err := strconv.ParseInt(limitStr, 10, 64)
+	if err != nil || maxBytes <= 0 {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Upload size limit is invalid", err)
+		return 0, false
+	}
+	return maxBytes, true
 }
 
 func (cfg *apiConfig) handlerAttachmentsGet(w http.ResponseWriter, r *http.Request, user database.User) {

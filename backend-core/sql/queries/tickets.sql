@@ -36,6 +36,7 @@ RETURNING *;
 UPDATE tickets 
 SET is_suspended = TRUE, suspended_at = NOW(), updated_at = NOW() 
 WHERE id = $1 AND assigned_to = $2 AND is_suspended = FALSE
+  AND status NOT IN ('Solved', 'Client Approved', 'Closed')
 RETURNING *;
 
 -- name: ResumeTicket :one
@@ -55,6 +56,7 @@ SET assigned_to = NULL,
     suspended_at = NULL,
     updated_at = NOW() 
 WHERE id = $1 AND assigned_to = $2
+  AND status NOT IN ('Solved', 'Client Approved', 'Closed')
 RETURNING *;
 
 -- name: UnassignTicketAdmin :one
@@ -65,6 +67,7 @@ SET assigned_to = NULL,
     suspended_at = NULL,
     updated_at = NOW() 
 WHERE id = $1
+  AND status NOT IN ('Solved', 'Client Approved', 'Closed')
 RETURNING *;
 
 -- name: ForceAssignTicket :one
@@ -74,7 +77,8 @@ SET assigned_to = $1,
     sla_deadline = $3,
     suspended_at = NULL,
     updated_at = NOW() 
-WHERE id = $2 
+WHERE id = $2
+  AND status NOT IN ('Solved', 'Client Approved', 'Closed')
 RETURNING *;
 
 -- name: TransferAssignedTicket :one
@@ -113,7 +117,9 @@ SELECT COUNT(*) FROM tickets WHERE status NOT IN ('Solved', 'Client Approved', '
 -- name: ResolveTicket :one
 UPDATE tickets 
 SET status = 'Solved', updated_at = NOW() 
-WHERE id = $1 AND assigned_to = $2 AND status NOT IN ('Solved', 'Closed') AND is_suspended = FALSE
+WHERE id = $1 AND assigned_to = $2
+  AND status NOT IN ('Solved', 'Client Approved', 'Closed')
+  AND is_suspended = FALSE
 RETURNING *;
 
 -- name: ClientApproveTicket :one
@@ -125,5 +131,5 @@ RETURNING *;
 -- name: CloseTicket :one
 UPDATE tickets 
 SET status = 'Closed', updated_at = NOW() 
-WHERE id = $1
+WHERE id = $1 AND status = 'Client Approved'
 RETURNING *;

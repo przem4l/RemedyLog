@@ -500,22 +500,14 @@ func (cfg *apiConfig) handlerTicketsClose(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	ticketBefore, err := cfg.DB.GetTicketById(ctx, ticketID)
-	if err != nil {
-		cfg.respondWithError(w, r, http.StatusNotFound, "Ticket not found", err)
-		return
-	}
-
 	ticket, err := cfg.DB.CloseTicket(ctx, ticketID)
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			cfg.respondWithError(w, r, http.StatusConflict, "Ticket must be Client Approved before closing", err)
+			return
+		}
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Cannot close this ticket.", err)
 		return
-	}
-
-	if ticketBefore.Status != "Solved" && ticketBefore.Status != "Client Approved" && ticketBefore.Status != "Closed" {
-		if cfg.ActiveTicketsGauge != nil {
-			cfg.ActiveTicketsGauge.Dec()
-		}
 	}
 
 	cfg.audit(ctx, ticket.ID, user.ID, "TICKET_CLOSED")
