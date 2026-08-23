@@ -56,6 +56,21 @@ func (mr *MockQuerierMockRecorder) AssignTicket(ctx, arg any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AssignTicket", reflect.TypeOf((*MockQuerier)(nil).AssignTicket), ctx, arg)
 }
 
+// ClaimRefreshToken mocks base method.
+func (m *MockQuerier) ClaimRefreshToken(ctx context.Context, token string) (RefreshToken, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ClaimRefreshToken", ctx, token)
+	ret0, _ := ret[0].(RefreshToken)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ClaimRefreshToken indicates an expected call of ClaimRefreshToken.
+func (mr *MockQuerierMockRecorder) ClaimRefreshToken(ctx, token any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ClaimRefreshToken", reflect.TypeOf((*MockQuerier)(nil).ClaimRefreshToken), ctx, token)
+}
+
 // ClientApproveTicket mocks base method.
 func (m *MockQuerier) ClientApproveTicket(ctx context.Context, arg ClientApproveTicketParams) (Ticket, error) {
 	m.ctrl.T.Helper()

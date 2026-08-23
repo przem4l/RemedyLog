@@ -99,7 +99,7 @@ func hasTicketAccess(user database.User, ticket database.Ticket) bool {
 func (cfg *apiConfig) loadTicketWithAccess(w http.ResponseWriter, r *http.Request, ctx context.Context, user database.User, ticketID uuid.UUID) (database.Ticket, bool) {
 	ticket, err := cfg.DB.GetTicketById(ctx, ticketID)
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't find ticket", err)
+		cfg.respondNotFoundOrInternal(w, r, "Couldn't find ticket", err)
 		return database.Ticket{}, false
 	}
 	if !hasTicketAccess(user, ticket) {

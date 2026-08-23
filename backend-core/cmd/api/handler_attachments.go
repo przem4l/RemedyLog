@@ -189,7 +189,7 @@ func (cfg *apiConfig) handlerAttachmentFile(w http.ResponseWriter, r *http.Reque
 
 	attachment, err := cfg.DB.GetAttachmentById(ctx, attachmentID)
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't find attachment", err)
+		cfg.respondNotFoundOrInternal(w, r, "Couldn't find attachment", err)
 		return
 	}
 

@@ -217,7 +217,7 @@ func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Reques
 	}
 
 	if _, err := cfg.DB.GetTicketById(ctx, ticketID); err != nil {
-		cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't find ticket", err)
+		cfg.respondNotFoundOrInternal(w, r, "Couldn't find ticket", err)
 		return
 	}
 
@@ -253,6 +253,11 @@ func (cfg *apiConfig) handlerTicketsSuspend(w http.ResponseWriter, r *http.Reque
 
 	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
+		return
+	}
+
+	if _, err := cfg.DB.GetTicketById(ctx, ticketID); err != nil {
+		cfg.respondNotFoundOrInternal(w, r, "Couldn't find ticket", err)
 		return
 	}
 
@@ -335,7 +340,7 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 
 	targetUser, err := cfg.DB.GetUserById(ctx, params.AssignedTo)
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusNotFound, "Target user not found", err)
+		cfg.respondNotFoundOrInternal(w, r, "Target user not found", err)
 		return
 	}
 
@@ -443,7 +448,7 @@ func (cfg *apiConfig) handlerTicketsResolve(w http.ResponseWriter, r *http.Reque
 
 	existing, err := cfg.DB.GetTicketById(ctx, ticketID)
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't get ticket", err)
+		cfg.respondNotFoundOrInternal(w, r, "Couldn't get ticket", err)
 		return
 	}
 	if existing.IsSuspended {
@@ -474,6 +479,11 @@ func (cfg *apiConfig) handlerTicketsClientApprove(w http.ResponseWriter, r *http
 
 	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
 	if !ok {
+		return
+	}
+
+	if _, err := cfg.DB.GetTicketById(ctx, ticketID); err != nil {
+		cfg.respondNotFoundOrInternal(w, r, "Couldn't find ticket", err)
 		return
 	}
 

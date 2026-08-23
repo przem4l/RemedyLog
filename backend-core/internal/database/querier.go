@@ -12,6 +12,7 @@ import (
 
 type Querier interface {
 	AssignTicket(ctx context.Context, arg AssignTicketParams) (Ticket, error)
+	ClaimRefreshToken(ctx context.Context, token string) (RefreshToken, error)
 	ClientApproveTicket(ctx context.Context, arg ClientApproveTicketParams) (Ticket, error)
 	CloseTicket(ctx context.Context, id uuid.UUID) (Ticket, error)
 	CreateAttachment(ctx context.Context, arg CreateAttachmentParams) (TicketAttachment, error)

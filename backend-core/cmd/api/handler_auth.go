@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -12,6 +13,10 @@ import (
 	"github.com/przem4l/remedylog/internal/database"
 	"golang.org/x/crypto/bcrypt"
 )
+
+// dummyPasswordHash is used when the email is unknown so bcrypt still runs (timing).
+// #nosec G101 -- not a credential; fixed sentinel for CompareHashAndPassword
+const dummyPasswordHash = "$2b$10$T6KHxaBkJHE9eC3TF/7qa.qNfZxmRzSbgnwBTK6QMhM30qvjSsHwe"
 
 func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
@@ -27,14 +32,16 @@ func (cfg *apiConfig) handlerLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := cfg.DB.GetUserByEmail(ctx, params.Email)
-	if err != nil {
-		cfg.respondWithError(w, r, http.StatusUnauthorized, "Incorrect email or password", errors.New("invalid email or password"))
+	user, userFound, ok := cfg.loadUserForPasswordCheck(w, r, ctx, params.Email)
+	if !ok {
 		return
 	}
 
-	err = bcrypt.CompareHashAndPassword([]byte(user.HashedPassword), []byte(params.Password))
-	if err != nil {
+	hash := dummyPasswordHash
+	if userFound {
+		hash = user.HashedPassword
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(params.Password)); err != nil || !userFound {
 		cfg.respondWithError(w, r, http.StatusUnauthorized, "Incorrect email or password", errors.New("invalid email or password"))
 		return
 	}
@@ -77,15 +84,17 @@ func (cfg *apiConfig) handlerChangeInitialPassword(w http.ResponseWriter, r *htt
 		return
 	}
 
-	user, err := cfg.DB.GetUserByEmail(ctx, params.Email)
-	if err != nil {
-		cfg.respondWithError(w, r, http.StatusUnauthorized, "Incorrect email or password", errors.New("invalid email or password"))
+	user, userFound, ok := cfg.loadUserForPasswordCheck(w, r, ctx, params.Email)
+	if !ok {
 		return
 	}
 
-	err = bcrypt.CompareHashAndPassword([]byte(user.HashedPassword), []byte(params.OldPassword))
-	if err != nil {
-		cfg.respondWithError(w, r, http.StatusUnauthorized, "Incorrect email or password", errors.New("invalid old password"))
+	hash := dummyPasswordHash
+	if userFound {
+		hash = user.HashedPassword
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(params.OldPassword)); err != nil || !userFound {
+		cfg.respondWithError(w, r, http.StatusUnauthorized, "Incorrect email or password", errors.New("invalid email or password"))
 		return
 	}
 
@@ -142,33 +151,32 @@ func (cfg *apiConfig) handlerRefresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	stored, err := cfg.DB.GetRefreshToken(ctx, refreshToken)
+	claimed, err := cfg.DB.ClaimRefreshToken(ctx, refreshToken)
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), fmt.Errorf("couldn't get refresh token: %w", err))
-		return
-	}
-
-	if stored.RevokedAt.Valid {
-		if err := cfg.DB.RevokeAllRefreshTokensForUser(ctx, stored.UserID); err != nil {
-			cfg.Logger.Warn("Failed to revoke refresh tokens after reuse", "error", err, "user_id", stored.UserID)
+		if !errors.Is(err, sql.ErrNoRows) {
+			cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), fmt.Errorf("couldn't claim refresh token: %w", err))
+			return
 		}
-		cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), errors.New("refresh token reuse detected"))
+
+		existing, getErr := cfg.DB.GetRefreshToken(ctx, refreshToken)
+		if getErr != nil {
+			cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), fmt.Errorf("couldn't get refresh token: %w", getErr))
+			return
+		}
+		if existing.RevokedAt.Valid {
+			if err := cfg.DB.RevokeAllRefreshTokensForUser(ctx, existing.UserID); err != nil {
+				cfg.Logger.Warn("Failed to revoke refresh tokens after reuse", "error", err, "user_id", existing.UserID)
+			}
+			cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), errors.New("refresh token reuse detected"))
+			return
+		}
+		cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), errors.New("refresh token expired or already used"))
 		return
 	}
 
-	if time.Now().After(stored.ExpiresAt) {
-		cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), errors.New("refresh token expired"))
-		return
-	}
-
-	user, err := cfg.DB.GetUserById(ctx, stored.UserID)
+	user, err := cfg.DB.GetUserById(ctx, claimed.UserID)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), fmt.Errorf("couldn't get user for refresh token: %w", err))
-		return
-	}
-
-	if err := cfg.DB.RevokeRefreshToken(ctx, refreshToken); err != nil {
-		cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't rotate refresh token: %w", err))
 		return
 	}
 
@@ -228,4 +236,16 @@ func (cfg *apiConfig) issueTokens(ctx context.Context, userID uuid.UUID) (string
 	}
 
 	return accessToken, refreshToken, nil
+}
+
+func (cfg *apiConfig) loadUserForPasswordCheck(w http.ResponseWriter, r *http.Request, ctx context.Context, email string) (database.User, bool, bool) {
+	user, err := cfg.DB.GetUserByEmail(ctx, email)
+	if err == nil {
+		return user, true, true
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return database.User{}, false, true
+	}
+	cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't look up user: %w", err))
+	return database.User{}, false, false
 }

@@ -130,9 +130,8 @@ func TestHandlerRefresh(t *testing.T) {
 			name:        "Success",
 			tokenHeader: "Bearer valid_refresh_token",
 			setupMocks: func(db *database.MockQuerier) {
-				db.EXPECT().GetRefreshToken(gomock.Any(), "valid_refresh_token").Return(validToken, nil).Times(1)
+				db.EXPECT().ClaimRefreshToken(gomock.Any(), "valid_refresh_token").Return(validToken, nil).Times(1)
 				db.EXPECT().GetUserById(gomock.Any(), testUser.ID).Return(testUser, nil).Times(1)
-				db.EXPECT().RevokeRefreshToken(gomock.Any(), "valid_refresh_token").Return(nil).Times(1)
 				db.EXPECT().CreateRefreshToken(gomock.Any(), gomock.Any()).Return(database.RefreshToken{}, nil).Times(1)
 			},
 			expectedCode: http.StatusOK,
@@ -147,7 +146,8 @@ func TestHandlerRefresh(t *testing.T) {
 			name:        "Invalid Token",
 			tokenHeader: "Bearer invalid_token",
 			setupMocks: func(db *database.MockQuerier) {
-				db.EXPECT().GetRefreshToken(gomock.Any(), "invalid_token").Return(database.RefreshToken{}, errors.New("db error")).Times(1)
+				db.EXPECT().ClaimRefreshToken(gomock.Any(), "invalid_token").Return(database.RefreshToken{}, sql.ErrNoRows).Times(1)
+				db.EXPECT().GetRefreshToken(gomock.Any(), "invalid_token").Return(database.RefreshToken{}, sql.ErrNoRows).Times(1)
 			},
 			expectedCode: http.StatusUnauthorized,
 		},
@@ -155,6 +155,7 @@ func TestHandlerRefresh(t *testing.T) {
 			name:        "Reuse Detected",
 			tokenHeader: "Bearer reused_token",
 			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().ClaimRefreshToken(gomock.Any(), "reused_token").Return(database.RefreshToken{}, sql.ErrNoRows).Times(1)
 				db.EXPECT().GetRefreshToken(gomock.Any(), "reused_token").Return(database.RefreshToken{
 					Token:     "reused_token",
 					UserID:    testUser.ID,

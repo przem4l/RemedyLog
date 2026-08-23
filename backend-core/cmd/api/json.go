@@ -25,6 +25,14 @@ func (cfg *apiConfig) respondWithError(w http.ResponseWriter, r *http.Request, c
 	})
 }
 
+func (cfg *apiConfig) respondNotFoundOrInternal(w http.ResponseWriter, r *http.Request, notFoundMsg string, err error) {
+	if errors.Is(err, sql.ErrNoRows) {
+		cfg.respondWithError(w, r, http.StatusNotFound, notFoundMsg, err)
+		return
+	}
+	cfg.respondWithError(w, r, http.StatusInternalServerError, "Something went wrong on our end", err)
+}
+
 func (cfg *apiConfig) respondForbiddenOrInternal(w http.ResponseWriter, r *http.Request, forbiddenMsg string, err error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		cfg.respondWithError(w, r, http.StatusForbidden, forbiddenMsg, err)
