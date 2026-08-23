@@ -40,6 +40,7 @@ type apiConfig struct {
 	Logger                     *slog.Logger
 	JWTSecret                  string
 	CorsOrigin                 string
+	authLimiter                *authRateLimiter
 	ActiveTicketsGauge         prometheus.Gauge
 	HTTPRequestsTotal          *prometheus.CounterVec
 	HTTPRequestDurationSeconds *prometheus.HistogramVec
@@ -197,6 +198,7 @@ func run() error {
 		Logger:                     logger,
 		JWTSecret:                  jwtSecret,
 		CorsOrigin:                 corsOrigin,
+		authLimiter:                newAuthRateLimiter(),
 		ActiveTicketsGauge:         activeGauge,
 		HTTPRequestsTotal:          httpTotal,
 		HTTPRequestDurationSeconds: httpDuration,
@@ -285,11 +287,11 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 
 	mux.HandleFunc("POST /api/users", cfg.middlewareRequireRole("admin", cfg.handlerUsersCreate))
 	mux.HandleFunc("GET /api/users", cfg.middlewareAuth(cfg.handlerUsersGet))
-	mux.HandleFunc("POST /api/users/change-password", cfg.handlerChangeInitialPassword)
+	mux.HandleFunc("POST /api/users/change-password", cfg.middlewareAuthRateLimit(cfg.handlerChangeInitialPassword))
 
-	mux.HandleFunc("POST /api/login", cfg.handlerLogin)
-	mux.HandleFunc("POST /api/refresh", cfg.handlerRefresh)
-	mux.HandleFunc("POST /api/revoke", cfg.handlerRevoke)
+	mux.HandleFunc("POST /api/login", cfg.middlewareAuthRateLimit(cfg.handlerLogin))
+	mux.HandleFunc("POST /api/refresh", cfg.middlewareAuthRateLimit(cfg.handlerRefresh))
+	mux.HandleFunc("POST /api/revoke", cfg.middlewareAuthRateLimit(cfg.handlerRevoke))
 
 	mux.HandleFunc("POST /api/tickets", cfg.middlewareAuth(cfg.handlerTicketsCreate))
 	mux.HandleFunc("GET /api/tickets", cfg.middlewareAuth(cfg.handlerTicketsGet))

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"github.com/przem4l/remedylog/internal/database"
 )
 
@@ -52,19 +53,26 @@ func (cfg *apiConfig) handlerHandoversCreate(w http.ResponseWriter, r *http.Requ
 	}
 
 	ticket, err := cfg.DB.GetTicketById(ctx, ticketID)
-
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusNotFound, "Ticket not found", err)
+		cfg.respondNotFoundOrInternal(w, r, "Ticket not found", err)
 		return
 	}
 	if !ticket.AssignedTo.Valid || ticket.AssignedTo.UUID != user.ID {
 		cfg.respondWithError(w, r, http.StatusForbidden, "You do not own this ticket", nil)
 		return
 	}
+	if ticket.IsSuspended {
+		cfg.respondWithError(w, r, http.StatusConflict, "Resume the ticket before requesting a handover", nil)
+		return
+	}
+	if isTerminalTicketStatus(ticket.Status) {
+		cfg.respondWithError(w, r, http.StatusConflict, "Cannot handover a closed or resolved ticket", nil)
+		return
+	}
 
 	targetUser, err := cfg.DB.GetUserById(ctx, params.ToUser)
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusNotFound, "Target user not found", err)
+		cfg.respondNotFoundOrInternal(w, r, "Target user not found", err)
 		return
 	}
 
@@ -86,6 +94,11 @@ func (cfg *apiConfig) handlerHandoversCreate(w http.ResponseWriter, r *http.Requ
 		Reason:   dbReason,
 	})
 	if err != nil {
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) && pqErr.Code == "23505" {
+			cfg.respondWithError(w, r, http.StatusConflict, "A pending handover already exists for this ticket", err)
+			return
+		}
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't create handover request", err)
 		return
 	}
@@ -125,7 +138,7 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 
 	handover, err := cfg.DB.GetHandover(ctx, handoverID)
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusNotFound, "Handover not found", err)
+		cfg.respondNotFoundOrInternal(w, r, "Handover not found", err)
 		return
 	}
 	if handover.ToUser != user.ID || handover.Status != "Pending" {
@@ -143,6 +156,9 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 				ID:     handoverID,
 				Status: "Accepted",
 			})
+			if errors.Is(txErr, sql.ErrNoRows) {
+				return errHandoverNotPending
+			}
 			if txErr != nil {
 				return txErr
 			}
@@ -160,6 +176,10 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 			Status: "Rejected",
 		})
 		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				cfg.respondHandoverTxError(w, r, errHandoverNotPending, "Couldn't update handover status")
+				return
+			}
 			cfg.respondHandoverTxError(w, r, err, "Couldn't update handover status")
 			return
 		}
@@ -206,11 +226,11 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 
 	handover, err := cfg.DB.GetHandover(ctx, handoverID)
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusNotFound, "Handover not found", err)
+		cfg.respondNotFoundOrInternal(w, r, "Handover not found", err)
 		return
 	}
 	if handover.Status != "Pending" {
-		cfg.respondWithError(w, r, http.StatusBadRequest, "Handover is not pending", nil)
+		cfg.respondWithError(w, r, http.StatusConflict, errHandoverNotPending.Error(), nil)
 		return
 	}
 
@@ -223,6 +243,10 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 			ID:     handoverID,
 		})
 		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				cfg.respondHandoverTxError(w, r, errHandoverNotPending, "Couldn't cancel handover")
+				return
+			}
 			cfg.respondHandoverTxError(w, r, err, "Couldn't cancel handover")
 			return
 		}
@@ -237,6 +261,9 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 				Status: "Accepted",
 				ID:     handoverID,
 			})
+			if errors.Is(txErr, sql.ErrNoRows) {
+				return errHandoverNotPending
+			}
 			if txErr != nil {
 				return txErr
 			}
@@ -262,6 +289,9 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 				Status: "Cancelled",
 				ID:     handoverID,
 			})
+			if errors.Is(txErr, sql.ErrNoRows) {
+				return errHandoverNotPending
+			}
 			if txErr != nil {
 				return txErr
 			}
@@ -280,11 +310,27 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 	}
 }
 
-var errHandoverAssignmentChanged = errors.New("ticket is no longer assigned to the handover sender")
+var (
+	errHandoverAssignmentChanged = errors.New("ticket is no longer assigned to the handover sender")
+	errHandoverNotPending        = errors.New("handover is not pending")
+	errUserNotFound              = errors.New("user not found")
+)
+
+func isTerminalTicketStatus(status string) bool {
+	switch status {
+	case "Solved", "Client Approved", "Closed":
+		return true
+	default:
+		return false
+	}
+}
 
 func (cfg *apiConfig) forceAssignHandoverTicket(ctx context.Context, q database.Querier, ticketID, fromUser, assignee uuid.UUID) error {
 	assigneeUser, err := q.GetUserById(ctx, assignee)
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return errUserNotFound
+		}
 		return err
 	}
 	if err := cfg.lockAndCheckUserLimit(ctx, q, assigneeUser); err != nil {
@@ -312,12 +358,16 @@ func (cfg *apiConfig) respondHandoverTxError(w http.ResponseWriter, r *http.Requ
 		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), err)
 		return
 	}
+	if errors.Is(err, errUserNotFound) {
+		cfg.respondWithError(w, r, http.StatusNotFound, errUserNotFound.Error(), err)
+		return
+	}
 	if errors.Is(err, errHandoverAssignmentChanged) {
 		cfg.respondWithError(w, r, http.StatusConflict, errHandoverAssignmentChanged.Error(), err)
 		return
 	}
-	if errors.Is(err, sql.ErrNoRows) {
-		cfg.respondWithError(w, r, http.StatusConflict, "Handover is not pending", err)
+	if errors.Is(err, errHandoverNotPending) {
+		cfg.respondWithError(w, r, http.StatusConflict, errHandoverNotPending.Error(), err)
 		return
 	}
 	cfg.respondWithError(w, r, http.StatusInternalServerError, fallback, err)

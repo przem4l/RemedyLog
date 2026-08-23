@@ -41,9 +41,18 @@ func TestHandlerAttachmentsGet(t *testing.T) {
 			user:          testUserClient,
 			ticketIDParam: ticketID.String(),
 			setupMocks: func(db *database.MockQuerier) {
-				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{}, errors.New("not found")).Times(1)
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{}, sql.ErrNoRows).Times(1)
 			},
 			expectedCode: http.StatusNotFound,
+		},
+		{
+			name:          "Ticket Lookup DB Error",
+			user:          testUserClient,
+			ticketIDParam: ticketID.String(),
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{}, errors.New("db down")).Times(1)
+			},
+			expectedCode: http.StatusInternalServerError,
 		},
 		{
 			name:          "Forbidden (No Access)",
@@ -137,9 +146,16 @@ func TestHandlerAttachmentFile(t *testing.T) {
 		{
 			name: "Attachment Not Found",
 			setupMocks: func(db *database.MockQuerier) {
-				db.EXPECT().GetAttachmentById(gomock.Any(), attachmentID).Return(database.TicketAttachment{}, errors.New("not found")).Times(1)
+				db.EXPECT().GetAttachmentById(gomock.Any(), attachmentID).Return(database.TicketAttachment{}, sql.ErrNoRows).Times(1)
 			},
 			expectedCode: http.StatusNotFound,
+		},
+		{
+			name: "Attachment Lookup DB Error",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetAttachmentById(gomock.Any(), attachmentID).Return(database.TicketAttachment{}, errors.New("db down")).Times(1)
+			},
+			expectedCode: http.StatusInternalServerError,
 		},
 	}
 

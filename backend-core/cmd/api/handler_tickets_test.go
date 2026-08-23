@@ -368,6 +368,7 @@ func TestHandlerTicketsSuspend(t *testing.T) {
 		{
 			name: "Success",
 			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{ID: ticketID}, nil).Times(1)
 				db.EXPECT().SuspendTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{
 					ID:          ticketID,
 					IsSuspended: true,
@@ -377,8 +378,23 @@ func TestHandlerTicketsSuspend(t *testing.T) {
 			expectedCode: http.StatusOK,
 		},
 		{
+			name: "Not Found",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{}, sql.ErrNoRows).Times(1)
+			},
+			expectedCode: http.StatusNotFound,
+		},
+		{
+			name: "Lookup DB Error",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{}, errors.New("db down")).Times(1)
+			},
+			expectedCode: http.StatusInternalServerError,
+		},
+		{
 			name: "Not Assignee",
 			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{ID: ticketID}, nil).Times(1)
 				db.EXPECT().SuspendTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{}, sql.ErrNoRows).Times(1)
 			},
 			expectedCode: http.StatusForbidden,
@@ -386,6 +402,7 @@ func TestHandlerTicketsSuspend(t *testing.T) {
 		{
 			name: "DB Error",
 			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{ID: ticketID}, nil).Times(1)
 				db.EXPECT().SuspendTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{}, errors.New("db error")).Times(1)
 			},
 			expectedCode: http.StatusInternalServerError,
@@ -743,9 +760,16 @@ func TestHandlerTicketsResolve(t *testing.T) {
 		{
 			name: "Not Found",
 			setupMocks: func(db *database.MockQuerier) {
-				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{}, errors.New("no rows")).Times(1)
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{}, sql.ErrNoRows).Times(1)
 			},
 			expectedCode: http.StatusNotFound,
+		},
+		{
+			name: "Lookup DB Error",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{}, errors.New("db down")).Times(1)
+			},
+			expectedCode: http.StatusInternalServerError,
 		},
 	}
 

@@ -40,6 +40,7 @@ func TestHandlerHandoversCreate(t *testing.T) {
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:         ticketID,
+					Status:     "Open",
 					AssignedTo: uuid.NullUUID{UUID: testUser.ID, Valid: true},
 				}, nil).Times(1)
 
@@ -71,6 +72,7 @@ func TestHandlerHandoversCreate(t *testing.T) {
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:         ticketID,
+					Status:     "Open",
 					AssignedTo: uuid.NullUUID{UUID: testUser.ID, Valid: true},
 				}, nil).Times(1)
 
@@ -94,6 +96,7 @@ func TestHandlerHandoversCreate(t *testing.T) {
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:         ticketID,
+					Status:     "Open",
 					AssignedTo: uuid.NullUUID{UUID: testUser.ID, Valid: true},
 				}, nil).Times(1)
 
@@ -114,10 +117,55 @@ func TestHandlerHandoversCreate(t *testing.T) {
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:         ticketID,
+					Status:     "Open",
 					AssignedTo: uuid.NullUUID{UUID: uuid.New(), Valid: true},
 				}, nil).Times(1)
 			},
 			expectedCode: http.StatusForbidden,
+		},
+		{
+			name: "Fails When Ticket Is Closed",
+			reqBody: map[string]interface{}{
+				"to_user": targetUserID.String(),
+			},
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID:         ticketID,
+					Status:     "Closed",
+					AssignedTo: uuid.NullUUID{UUID: testUser.ID, Valid: true},
+				}, nil).Times(1)
+			},
+			expectedCode: http.StatusConflict,
+		},
+		{
+			name: "Fails When Ticket Is Suspended",
+			reqBody: map[string]interface{}{
+				"to_user": targetUserID.String(),
+			},
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID:          ticketID,
+					Status:      "Open",
+					IsSuspended: true,
+					AssignedTo:  uuid.NullUUID{UUID: testUser.ID, Valid: true},
+				}, nil).Times(1)
+			},
+			expectedCode: http.StatusConflict,
+		},
+		{
+			name: "Fails When Target User Missing",
+			reqBody: map[string]interface{}{
+				"to_user": targetUserID.String(),
+			},
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID:         ticketID,
+					Status:     "Open",
+					AssignedTo: uuid.NullUUID{UUID: testUser.ID, Valid: true},
+				}, nil).Times(1)
+				db.EXPECT().GetUserById(gomock.Any(), targetUserID).Return(database.User{}, sql.ErrNoRows).Times(1)
+			},
+			expectedCode: http.StatusNotFound,
 		},
 	}
 
