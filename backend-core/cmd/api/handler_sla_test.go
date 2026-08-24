@@ -47,6 +47,7 @@ func TestHandlerUpdateSLASetting(t *testing.T) {
 			priorityParam: "high",
 			reqBody:       map[string]int32{"deadline_hours": 4},
 			setupMocks: func(db *database.MockQuerier) {
+				expectDefaultBusinessHours(db)
 				db.EXPECT().UpdateSLAHours(gomock.Any(), database.UpdateSLAHoursParams{
 					PriorityLevel: "High",
 					DeadlineHours: 4,

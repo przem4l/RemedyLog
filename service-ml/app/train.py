@@ -1,7 +1,8 @@
 import logging
 import os
-import pickle
 from typing import Optional
+
+import joblib
 
 try:
     from app.model import build_and_train_model
@@ -15,9 +16,7 @@ def train_model(model_path: Optional[str] = None):
         model_path = os.path.join(current_dir, "data", "model.pkl")
 
     model = build_and_train_model()
-
-    with open(model_path, "wb") as f:
-        pickle.dump(model, f)
+    joblib.dump(model, model_path)
 
     logging.getLogger(__name__).info(
         "Saved trained model to disk",

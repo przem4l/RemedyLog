@@ -72,8 +72,8 @@ services:
       dockerfile: Dockerfile
     container_name: remedylog-ml
     restart: unless-stopped
-    ports:
-      - "8000:8000"
+    expose:
+      - "8000"
     environment:
       OTEL_EXPORTER_OTLP_ENDPOINT: "jaeger:4317"
       OTEL_EXPORTER_OTLP_INSECURE: "true"

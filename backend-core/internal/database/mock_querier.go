@@ -237,11 +237,12 @@ func (mr *MockQuerierMockRecorder) CreateVIPRouting(ctx, arg any) *gomock.Call {
 }
 
 // DeleteVIPRouting mocks base method.
-func (m *MockQuerier) DeleteVIPRouting(ctx context.Context, id uuid.UUID) error {
+func (m *MockQuerier) DeleteVIPRouting(ctx context.Context, id uuid.UUID) (int64, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "DeleteVIPRouting", ctx, id)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // DeleteVIPRouting indicates an expected call of DeleteVIPRouting.

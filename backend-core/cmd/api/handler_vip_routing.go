@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"net/http"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"github.com/przem4l/remedylog/internal/database"
 )
 
@@ -30,13 +33,13 @@ func (cfg *apiConfig) handlerVIPRoutingCreate(w http.ResponseWriter, r *http.Req
 
 	_, err := cfg.DB.GetUserById(ctx, params.ClientID)
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusNotFound, "Client user not found", err)
+		cfg.respondNotFoundOrInternal(w, r, "Client user not found", err)
 		return
 	}
 
 	_, err = cfg.DB.GetUserById(ctx, params.TechnicianID)
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusNotFound, "Technician user not found", err)
+		cfg.respondNotFoundOrInternal(w, r, "Technician user not found", err)
 		return
 	}
 
@@ -45,6 +48,11 @@ func (cfg *apiConfig) handlerVIPRoutingCreate(w http.ResponseWriter, r *http.Req
 		TechnicianID: params.TechnicianID,
 	})
 	if err != nil {
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) && pqErr.Code == "23505" {
+			cfg.respondWithError(w, r, http.StatusConflict, "VIP routing already exists for this client", err)
+			return
+		}
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't create VIP routing rule", err)
 		return
 	}
@@ -74,9 +82,13 @@ func (cfg *apiConfig) handlerVIPRoutingDelete(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	err := cfg.DB.DeleteVIPRouting(ctx, id)
+	rows, err := cfg.DB.DeleteVIPRouting(ctx, id)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't delete VIP routing", err)
+		return
+	}
+	if rows == 0 {
+		cfg.respondWithError(w, r, http.StatusNotFound, "VIP routing not found", sql.ErrNoRows)
 		return
 	}
 

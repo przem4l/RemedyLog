@@ -1,8 +1,9 @@
 import csv
 import logging
 import os
-import pickle
 from typing import Optional
+
+import joblib
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import make_pipeline
@@ -84,8 +85,7 @@ class TicketClassifier:
         model_path = os.path.join(current_dir, "data", "model.pkl")
 
         if os.path.exists(model_path):
-            with open(model_path, "rb") as f:
-                self.model = pickle.load(f)
+            self.model = joblib.load(model_path)
             logger.info(
                 "Loaded pretrained classifier model",
                 extra={
