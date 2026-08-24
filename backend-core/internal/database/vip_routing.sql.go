@@ -34,13 +34,16 @@ func (q *Queries) CreateVIPRouting(ctx context.Context, arg CreateVIPRoutingPara
 	return i, err
 }
 
-const deleteVIPRouting = `-- name: DeleteVIPRouting :exec
+const deleteVIPRouting = `-- name: DeleteVIPRouting :execrows
 DELETE FROM vip_routings WHERE id = $1
 `
 
-func (q *Queries) DeleteVIPRouting(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.ExecContext(ctx, deleteVIPRouting, id)
-	return err
+func (q *Queries) DeleteVIPRouting(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteVIPRouting, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const getAllVIPRoutings = `-- name: GetAllVIPRoutings :many

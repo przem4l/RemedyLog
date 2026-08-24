@@ -9,5 +9,5 @@ SELECT * FROM vip_routings WHERE client_id = $1;
 -- name: GetAllVIPRoutings :many
 SELECT * FROM vip_routings ORDER BY created_at DESC;
 
--- name: DeleteVIPRouting :exec
+-- name: DeleteVIPRouting :execrows
 DELETE FROM vip_routings WHERE id = $1;

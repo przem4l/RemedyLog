@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -46,9 +47,10 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 
 	var dbSubcategory sql.NullString
 	if params.Subcategory != nil {
-		dbSubcategory = sql.NullString{String: *params.Subcategory, Valid: true}
-	} else {
-		dbSubcategory = sql.NullString{Valid: false}
+		trimmed := strings.TrimSpace(*params.Subcategory)
+		if trimmed != "" {
+			dbSubcategory = sql.NullString{String: trimmed, Valid: true}
+		}
 	}
 
 	priority := params.Priority
@@ -79,10 +81,24 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 	var isAutoRouted bool
 
 	vipRouting, err := cfg.DB.GetVIPRoutingForClient(ctx, user.ID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't load VIP routing", err)
+		return
+	}
 	if err == nil {
 		vipUser, errUser := cfg.DB.GetUserById(ctx, vipRouting.TechnicianID)
+		if errUser != nil && !errors.Is(errUser, sql.ErrNoRows) {
+			cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't load VIP technician", errUser)
+			return
+		}
 		if errUser == nil {
-			if errLimit := cfg.checkUserLimit(ctx, cfg.DB, vipUser); errLimit == nil {
+			if errLimit := cfg.checkUserLimit(ctx, cfg.DB, vipUser); errLimit != nil {
+				var limitErr *UserLimitError
+				if !errors.As(errLimit, &limitErr) {
+					cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't check VIP technician workload", errLimit)
+					return
+				}
+			} else {
 				assignedTo = uuid.NullUUID{UUID: vipUser.ID, Valid: true}
 				isAutoRouted = true
 			}
@@ -91,21 +107,34 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 
 	if !isAutoRouted {
 		rules, err := cfg.DB.GetAllRoutingRules(ctx)
-		if err == nil {
-			for _, rule := range rules {
-				if rule.Category == params.Category {
-					if !rule.Subcategory.Valid || (dbSubcategory.Valid && rule.Subcategory.String == dbSubcategory.String) {
-						targetUser, err := cfg.DB.GetUserById(ctx, rule.AssignedTo)
-						if err == nil {
-							if errLimit := cfg.checkUserLimit(ctx, cfg.DB, targetUser); errLimit != nil {
-								continue
-							}
-							assignedTo = uuid.NullUUID{UUID: rule.AssignedTo, Valid: true}
-							isAutoRouted = true
-							break
-						}
+		if err != nil {
+			cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't load routing rules", err)
+			return
+		}
+		for _, rule := range rules {
+			if rule.Category != params.Category {
+				continue
+			}
+			if !rule.Subcategory.Valid || (dbSubcategory.Valid && rule.Subcategory.String == dbSubcategory.String) {
+				targetUser, err := cfg.DB.GetUserById(ctx, rule.AssignedTo)
+				if err != nil {
+					if errors.Is(err, sql.ErrNoRows) {
+						continue
 					}
+					cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't load routing assignee", err)
+					return
 				}
+				if errLimit := cfg.checkUserLimit(ctx, cfg.DB, targetUser); errLimit != nil {
+					var limitErr *UserLimitError
+					if !errors.As(errLimit, &limitErr) {
+						cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't check routing assignee workload", errLimit)
+						return
+					}
+					continue
+				}
+				assignedTo = uuid.NullUUID{UUID: rule.AssignedTo, Valid: true}
+				isAutoRouted = true
+				break
 			}
 		}
 	}
@@ -133,6 +162,9 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 				var limitErr *UserLimitError
 				if !errors.As(txErr, &limitErr) {
 					return txErr
+				}
+				if cfg.Logger != nil {
+					cfg.Logger.Warn("auto-route skipped: assignee at capacity", "assignee_id", assigneeID, "ticket_title", params.Title)
 				}
 				createParams.AssignedTo = uuid.NullUUID{}
 			}

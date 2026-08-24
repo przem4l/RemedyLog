@@ -24,7 +24,7 @@ type Querier interface {
 	CreateTicket(ctx context.Context, arg CreateTicketParams) (Ticket, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	CreateVIPRouting(ctx context.Context, arg CreateVIPRoutingParams) (VipRouting, error)
-	DeleteVIPRouting(ctx context.Context, id uuid.UUID) error
+	DeleteVIPRouting(ctx context.Context, id uuid.UUID) (int64, error)
 	ForceAssignTicket(ctx context.Context, arg ForceAssignTicketParams) (Ticket, error)
 	GetActiveTicketsCount(ctx context.Context, assignedTo uuid.NullUUID) (int64, error)
 	GetAllPendingHandovers(ctx context.Context) ([]TicketHandover, error)

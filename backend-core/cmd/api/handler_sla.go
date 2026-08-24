@@ -41,37 +41,41 @@ func (cfg *apiConfig) handlerUpdateSLA(w http.ResponseWriter, r *http.Request, u
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 
-	setting, err := cfg.DB.UpdateSLAHours(ctx, database.UpdateSLAHoursParams{
-		PriorityLevel: priority,
-		DeadlineHours: params.DeadlineHours,
+	bh, err := cfg.loadBusinessHours(ctx)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't load business hours", err)
+		return
+	}
+
+	var setting database.SlaSetting
+	err = cfg.withTx(ctx, func(q database.Querier) error {
+		var txErr error
+		setting, txErr = q.UpdateSLAHours(ctx, database.UpdateSLAHoursParams{
+			PriorityLevel: priority,
+			DeadlineHours: params.DeadlineHours,
+		})
+		if txErr != nil {
+			return txErr
+		}
+		return recalculateUnassignedTicketSLAs(ctx, q, bh, priority, params.DeadlineHours)
 	})
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't update SLA setting", err)
 		return
 	}
 
-	if err := cfg.recalculateUnassignedTicketSLAs(ctx, priority, params.DeadlineHours); err != nil {
-		cfg.respondWithError(w, r, http.StatusInternalServerError, "Updated SLA but couldn't recalculate pending tickets", err)
-		return
-	}
-
 	cfg.respondWithJSON(w, http.StatusOK, setting)
 }
 
-func (cfg *apiConfig) recalculateUnassignedTicketSLAs(ctx context.Context, priority string, hours int32) error {
-	bh, err := cfg.loadBusinessHours(ctx)
-	if err != nil {
-		return err
-	}
-
-	tickets, err := cfg.DB.ListUnassignedActiveTicketsByPriority(ctx, priority)
+func recalculateUnassignedTicketSLAs(ctx context.Context, q database.Querier, bh sla.Config, priority string, hours int32) error {
+	tickets, err := q.ListUnassignedActiveTicketsByPriority(ctx, priority)
 	if err != nil {
 		return err
 	}
 
 	for _, ticket := range tickets {
 		deadline := sla.AddBusinessDuration(ticket.CreatedAt, time.Duration(hours)*time.Hour, bh)
-		if err := cfg.DB.UpdateTicketSLADeadline(ctx, database.UpdateTicketSLADeadlineParams{
+		if err := q.UpdateTicketSLADeadline(ctx, database.UpdateTicketSLADeadlineParams{
 			ID:          ticket.ID,
 			SlaDeadline: sql.NullTime{Time: deadline, Valid: true},
 		}); err != nil {
