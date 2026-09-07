@@ -49,7 +49,7 @@ func (cfg *apiConfig) handlerRoutingRulesCreate(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	cfg.respondWithJSON(w, http.StatusCreated, rule)
+	cfg.respondWithJSON(w, http.StatusCreated, databaseRoutingRuleToRoutingRule(rule))
 }
 
 func (cfg *apiConfig) handlerRoutingRulesGet(w http.ResponseWriter, r *http.Request, user database.User) {
@@ -62,5 +62,5 @@ func (cfg *apiConfig) handlerRoutingRulesGet(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	cfg.respondWithJSON(w, http.StatusOK, rules)
+	cfg.respondWithJSON(w, http.StatusOK, databaseRoutingRulesToRoutingRules(rules))
 }

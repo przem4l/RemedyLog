@@ -26,5 +26,5 @@ func (cfg *apiConfig) handlerAuditLogsGet(w http.ResponseWriter, r *http.Request
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch audit logs", err)
 		return
 	}
-	cfg.respondWithJSON(w, http.StatusOK, logs)
+	cfg.respondWithJSON(w, http.StatusOK, databaseAuditLogsToAuditLogs(logs))
 }

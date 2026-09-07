@@ -103,7 +103,7 @@ func (cfg *apiConfig) handlerHandoversCreate(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	cfg.respondWithJSON(w, http.StatusCreated, handover)
+	cfg.respondWithJSON(w, http.StatusCreated, databaseHandoverToHandover(handover))
 }
 
 func (cfg *apiConfig) handlerHandoversPending(w http.ResponseWriter, r *http.Request, user database.User) {
@@ -116,7 +116,7 @@ func (cfg *apiConfig) handlerHandoversPending(w http.ResponseWriter, r *http.Req
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch handovers", err)
 		return
 	}
-	cfg.respondWithJSON(w, http.StatusOK, handovers)
+	cfg.respondWithJSON(w, http.StatusOK, databaseHandoversToHandovers(handovers))
 }
 
 func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Request, user database.User) {
@@ -190,7 +190,7 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	cfg.respondWithJSON(w, http.StatusOK, updatedHandover)
+	cfg.respondWithJSON(w, http.StatusOK, databaseHandoverToHandover(updatedHandover))
 }
 
 func (cfg *apiConfig) handlerHandoversGetAllPending(w http.ResponseWriter, r *http.Request, user database.User) {
@@ -202,7 +202,7 @@ func (cfg *apiConfig) handlerHandoversGetAllPending(w http.ResponseWriter, r *ht
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch pending handovers", err)
 		return
 	}
-	cfg.respondWithJSON(w, http.StatusOK, handovers)
+	cfg.respondWithJSON(w, http.StatusOK, databaseHandoversToHandovers(handovers))
 }
 
 func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *http.Request, user database.User) {
@@ -252,7 +252,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 		}
 
 		cfg.audit(ctx, handover.TicketID, user.ID, "HANDOVER_ADMIN_CANCELLED")
-		cfg.respondWithJSON(w, http.StatusOK, updatedHandover)
+		cfg.respondWithJSON(w, http.StatusOK, databaseHandoverToHandover(updatedHandover))
 
 	case "accept":
 		err := cfg.withTx(ctx, func(q database.Querier) error {
@@ -275,7 +275,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 		}
 
 		cfg.audit(ctx, handover.TicketID, user.ID, "HANDOVER_ADMIN_ACCEPTED")
-		cfg.respondWithJSON(w, http.StatusOK, updatedHandover)
+		cfg.respondWithJSON(w, http.StatusOK, databaseHandoverToHandover(updatedHandover))
 
 	case "reassign":
 		if params.TargetUserID == nil {
@@ -303,7 +303,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 		}
 
 		cfg.audit(ctx, handover.TicketID, user.ID, "HANDOVER_ADMIN_REASSIGNED")
-		cfg.respondWithJSON(w, http.StatusOK, updatedHandover)
+		cfg.respondWithJSON(w, http.StatusOK, databaseHandoverToHandover(updatedHandover))
 
 	default:
 		cfg.respondWithError(w, r, http.StatusBadRequest, "Invalid action. Must be 'accept', 'cancel', or 'reassign'", nil)

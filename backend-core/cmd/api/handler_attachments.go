@@ -131,8 +131,7 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 
 	cfg.audit(ctx, ticketID, user.ID, "ATTACHMENT_ADDED")
 
-	attachment.FileUrl = "/api/attachments/" + attachment.ID.String() + "/file"
-	cfg.respondWithJSON(w, http.StatusCreated, attachment)
+	cfg.respondWithJSON(w, http.StatusCreated, databaseAttachmentToAttachment(attachment))
 }
 
 func (cfg *apiConfig) uploadSizeLimit(w http.ResponseWriter, r *http.Request, ctx context.Context) (int64, bool) {
@@ -172,10 +171,7 @@ func (cfg *apiConfig) handlerAttachmentsGet(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	for i := range attachments {
-		attachments[i].FileUrl = "/api/attachments/" + attachments[i].ID.String() + "/file"
-	}
-	cfg.respondWithJSON(w, http.StatusOK, attachments)
+	cfg.respondWithJSON(w, http.StatusOK, databaseAttachmentsToAttachments(attachments))
 }
 
 func (cfg *apiConfig) handlerAttachmentFile(w http.ResponseWriter, r *http.Request, user database.User) {

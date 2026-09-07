@@ -74,7 +74,20 @@ func (cfg *apiConfig) handlerUpdateGlobalSetting(w http.ResponseWriter, r *http.
 		return
 	}
 
-	cfg.respondWithJSON(w, http.StatusOK, setting)
+	cfg.respondWithJSON(w, http.StatusOK, databaseGlobalSettingToGlobalSetting(setting))
+}
+
+func (cfg *apiConfig) handlerGetGlobalSettings(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	settings, err := cfg.DB.GetAllGlobalSettings(ctx)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch settings", err)
+		return
+	}
+
+	cfg.respondWithJSON(w, http.StatusOK, databaseGlobalSettingsToGlobalSettings(settings))
 }
 
 func (cfg *apiConfig) validateGlobalSetting(ctx context.Context, key, value string) error {

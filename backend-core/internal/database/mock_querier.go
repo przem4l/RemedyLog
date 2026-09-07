@@ -281,6 +281,21 @@ func (mr *MockQuerierMockRecorder) GetActiveTicketsCount(ctx, assignedTo any) *g
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetActiveTicketsCount", reflect.TypeOf((*MockQuerier)(nil).GetActiveTicketsCount), ctx, assignedTo)
 }
 
+// GetAllGlobalSettings mocks base method.
+func (m *MockQuerier) GetAllGlobalSettings(ctx context.Context) ([]GlobalSetting, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetAllGlobalSettings", ctx)
+	ret0, _ := ret[0].([]GlobalSetting)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetAllGlobalSettings indicates an expected call of GetAllGlobalSettings.
+func (mr *MockQuerierMockRecorder) GetAllGlobalSettings(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAllGlobalSettings", reflect.TypeOf((*MockQuerier)(nil).GetAllGlobalSettings), ctx)
+}
+
 // GetAllPendingHandovers mocks base method.
 func (m *MockQuerier) GetAllPendingHandovers(ctx context.Context) ([]TicketHandover, error) {
 	m.ctrl.T.Helper()
@@ -324,6 +339,21 @@ func (m *MockQuerier) GetAllRoutingRules(ctx context.Context) ([]RoutingRule, er
 func (mr *MockQuerierMockRecorder) GetAllRoutingRules(ctx any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAllRoutingRules", reflect.TypeOf((*MockQuerier)(nil).GetAllRoutingRules), ctx)
+}
+
+// GetAllSLASettings mocks base method.
+func (m *MockQuerier) GetAllSLASettings(ctx context.Context) ([]SlaSetting, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetAllSLASettings", ctx)
+	ret0, _ := ret[0].([]SlaSetting)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetAllSLASettings indicates an expected call of GetAllSLASettings.
+func (mr *MockQuerierMockRecorder) GetAllSLASettings(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAllSLASettings", reflect.TypeOf((*MockQuerier)(nil).GetAllSLASettings), ctx)
 }
 
 // GetAllTickets mocks base method.

@@ -3,6 +3,18 @@ SELECT deadline_hours
 FROM sla_settings 
 WHERE priority_level = $1;
 
+-- name: GetAllSLASettings :many
+SELECT *
+FROM sla_settings
+ORDER BY
+    CASE priority_level
+        WHEN 'Critical' THEN 1
+        WHEN 'High' THEN 2
+        WHEN 'Medium' THEN 3
+        WHEN 'Low' THEN 4
+        ELSE 5
+    END;
+
 -- name: UpdateSLAHours :one
 UPDATE sla_settings
 SET deadline_hours = $2, updated_at = NOW()
@@ -12,6 +24,11 @@ RETURNING *;
 -- name: GetGlobalSetting :one
 SELECT value FROM global_settings
 WHERE key = $1;
+
+-- name: GetAllGlobalSettings :many
+SELECT *
+FROM global_settings
+ORDER BY key;
 
 -- name: GetBusinessHoursSettings :many
 SELECT key, value FROM global_settings

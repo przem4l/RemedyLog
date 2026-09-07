@@ -57,7 +57,7 @@ func (cfg *apiConfig) handlerVIPRoutingCreate(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	cfg.respondWithJSON(w, http.StatusCreated, vipRouting)
+	cfg.respondWithJSON(w, http.StatusCreated, databaseVIPRoutingToVIPRouting(vipRouting))
 }
 
 func (cfg *apiConfig) handlerVIPRoutingGetAll(w http.ResponseWriter, r *http.Request, user database.User) {
@@ -70,7 +70,7 @@ func (cfg *apiConfig) handlerVIPRoutingGetAll(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	cfg.respondWithJSON(w, http.StatusOK, routings)
+	cfg.respondWithJSON(w, http.StatusOK, databaseVIPRoutingsToVIPRoutings(routings))
 }
 
 func (cfg *apiConfig) handlerVIPRoutingDelete(w http.ResponseWriter, r *http.Request, user database.User) {
