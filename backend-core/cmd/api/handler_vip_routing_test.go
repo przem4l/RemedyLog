@@ -141,6 +141,13 @@ func TestHandlerVIPRoutingGetAllAndDelete(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Errorf("Expected 200 OK, got %d", rec.Code)
 		}
+		var routings []VIPRouting
+		if err := json.NewDecoder(rec.Body).Decode(&routings); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if len(routings) != 1 || routings[0].ID != ruleID {
+			t.Errorf("expected snake_case VIP DTO, got %+v", routings)
+		}
 	})
 
 	t.Run("Delete Success", func(t *testing.T) {

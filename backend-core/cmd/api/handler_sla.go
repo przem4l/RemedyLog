@@ -64,7 +64,20 @@ func (cfg *apiConfig) handlerUpdateSLA(w http.ResponseWriter, r *http.Request, u
 		return
 	}
 
-	cfg.respondWithJSON(w, http.StatusOK, setting)
+	cfg.respondWithJSON(w, http.StatusOK, databaseSLASettingToSLASetting(setting))
+}
+
+func (cfg *apiConfig) handlerGetSLASettings(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	settings, err := cfg.DB.GetAllSLASettings(ctx)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch SLA settings", err)
+		return
+	}
+
+	cfg.respondWithJSON(w, http.StatusOK, databaseSLASettingsToSLASettings(settings))
 }
 
 func recalculateUnassignedTicketSLAs(ctx context.Context, q database.Querier, bh sla.Config, priority string, hours int32) error {

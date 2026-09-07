@@ -114,6 +114,75 @@ func TestHandlerUpdateSLASetting(t *testing.T) {
 			if rec.Code != tc.expectedCode {
 				t.Errorf("Expected status %d, got %d. Body: %s", tc.expectedCode, rec.Code, rec.Body.String())
 			}
+			if rec.Code == http.StatusOK {
+				var setting SLASetting
+				if err := json.NewDecoder(rec.Body).Decode(&setting); err != nil {
+					t.Fatalf("decode: %v", err)
+				}
+				if setting.PriorityLevel != "High" || setting.DeadlineHours != 4 {
+					t.Errorf("expected SLA DTO, got %+v", setting)
+				}
+			}
+		})
+	}
+}
+
+func TestHandlerGetSLASettings(t *testing.T) {
+	testUserSenior := database.User{ID: uuid.New(), Role: "senior"}
+
+	cases := []struct {
+		name         string
+		setupMocks   func(db *database.MockQuerier)
+		expectedCode int
+		check        func(t *testing.T, rec *httptest.ResponseRecorder)
+	}{
+		{
+			name: "DB Error",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetAllSLASettings(gomock.Any()).Return(nil, errors.New("db error")).Times(1)
+			},
+			expectedCode: http.StatusInternalServerError,
+		},
+		{
+			name: "Success",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetAllSLASettings(gomock.Any()).Return([]database.SlaSetting{
+					{PriorityLevel: "Critical", DeadlineHours: 1, UpdatedAt: time.Now()},
+					{PriorityLevel: "High", DeadlineHours: 4, UpdatedAt: time.Now()},
+				}, nil).Times(1)
+			},
+			expectedCode: http.StatusOK,
+			check: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var settings []SLASetting
+				if err := json.NewDecoder(rec.Body).Decode(&settings); err != nil {
+					t.Fatalf("decode: %v", err)
+				}
+				if len(settings) != 2 || settings[0].PriorityLevel != "Critical" || settings[0].DeadlineHours != 1 {
+					t.Errorf("unexpected SLA list: %+v", settings)
+				}
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			testDB := database.NewMockQuerier(ctrl)
+			tc.setupMocks(testDB)
+			cfg := &apiConfig{DB: testDB}
+
+			req := httptest.NewRequest(http.MethodGet, "/api/sla", nil)
+			rec := httptest.NewRecorder()
+			cfg.handlerGetSLASettings(rec, req, testUserSenior)
+
+			if rec.Code != tc.expectedCode {
+				t.Errorf("Expected status %d, got %d. Body: %s", tc.expectedCode, rec.Code, rec.Body.String())
+			}
+			if tc.check != nil {
+				tc.check(t, rec)
+			}
 		})
 	}
 }

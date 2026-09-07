@@ -312,8 +312,10 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 	mux.HandleFunc("PUT /api/tickets/{id}/client_approve", cfg.middlewareAuth(cfg.handlerTicketsClientApprove))
 	mux.HandleFunc("PUT /api/tickets/{id}/close", cfg.middlewareRequireRole("senior", cfg.handlerTicketsClose))
 
+	mux.HandleFunc("GET /api/settings", cfg.middlewareRequireRole("senior", cfg.handlerGetGlobalSettings))
 	mux.HandleFunc("PUT /api/settings/{key}", cfg.middlewareRequireRole("senior", cfg.handlerUpdateGlobalSetting))
 
+	mux.HandleFunc("GET /api/sla", cfg.middlewareRequireRole("senior", cfg.handlerGetSLASettings))
 	mux.HandleFunc("PUT /api/sla/{priority}", cfg.middlewareRequireRole("senior", cfg.handlerUpdateSLA))
 
 	mux.HandleFunc("GET /api/analytics/overview", cfg.middlewareRequireRole("senior", cfg.handlerAnalyticsOverview))

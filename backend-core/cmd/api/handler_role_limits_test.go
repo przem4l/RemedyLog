@@ -46,12 +46,15 @@ func TestRoleLimitsUpdate(t *testing.T) {
 			},
 			expectedCode: http.StatusOK,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
-				var setting database.RoleSetting
+				var setting RoleLimit
 				if err := json.NewDecoder(rec.Body).Decode(&setting); err != nil {
 					t.Fatalf("Failed to decode response: %v", err)
 				}
 				if setting.MaxConcurrentTickets != 15 {
 					t.Errorf("Expected limit 15, got %d", setting.MaxConcurrentTickets)
+				}
+				if setting.RoleName != "senior" {
+					t.Errorf("Expected role_name senior, got %s", setting.RoleName)
 				}
 			},
 		},
@@ -123,5 +126,12 @@ func TestHandlerRoleLimitsGet(t *testing.T) {
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	var limits []RoleLimit
+	if err := json.NewDecoder(rec.Body).Decode(&limits); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(limits) != 1 || limits[0].MaxConcurrentTickets != 3 {
+		t.Errorf("unexpected limits: %+v", limits)
 	}
 }

@@ -101,8 +101,11 @@ func TestHandlerAnalyticsTechnician(t *testing.T) {
 				if err := json.NewDecoder(rec.Body).Decode(&stats); err != nil {
 					t.Fatalf("Failed to decode response: %v", err)
 				}
-				if stats["ActiveTickets"].(float64) != 10 {
-					t.Errorf("Expected 10 assigned tickets, got %v", stats["ActiveTickets"])
+				if stats["active_tickets"].(float64) != 10 {
+					t.Errorf("Expected 10 assigned tickets, got %v", stats["active_tickets"])
+				}
+				if _, ok := stats["ActiveTickets"]; ok {
+					t.Error("expected snake_case active_tickets, got ActiveTickets")
 				}
 			},
 		},

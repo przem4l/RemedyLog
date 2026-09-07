@@ -52,7 +52,7 @@ func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Reque
 
 	cfg.audit(ctx, ticketID, user.ID, "COMMENT_ADDED")
 
-	cfg.respondWithJSON(w, http.StatusCreated, comment)
+	cfg.respondWithJSON(w, http.StatusCreated, databaseCommentToComment(comment))
 }
 
 func (cfg *apiConfig) handlerCommentsGet(w http.ResponseWriter, r *http.Request, user database.User) {
@@ -74,5 +74,5 @@ func (cfg *apiConfig) handlerCommentsGet(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
-	cfg.respondWithJSON(w, http.StatusOK, comments)
+	cfg.respondWithJSON(w, http.StatusOK, databaseCommentsToComments(comments))
 }

@@ -42,12 +42,15 @@ func TestHandlerAuditLogsGet(t *testing.T) {
 			},
 			expectedCode: http.StatusOK,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
-				var resLogs []database.AuditLog
+				var resLogs []AuditLog
 				if err := json.NewDecoder(rec.Body).Decode(&resLogs); err != nil {
 					t.Fatalf("Could not decode response: %v", err)
 				}
 				if len(resLogs) != 1 {
 					t.Errorf("Expected 1 audit log, got %d", len(resLogs))
+				}
+				if resLogs[0].TicketID != ticketID || resLogs[0].Action != "STATUS_CHANGE" {
+					t.Errorf("expected snake_case audit DTO, got %+v", resLogs[0])
 				}
 			},
 		},

@@ -47,12 +47,15 @@ func TestHandlerRoutingRulesCreate(t *testing.T) {
 			},
 			expectedCode: http.StatusCreated,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
-				var rule database.RoutingRule
+				var rule RoutingRule
 				if err := json.NewDecoder(rec.Body).Decode(&rule); err != nil {
 					t.Fatalf("Failed to decode response: %v", err)
 				}
 				if rule.Category != "Hardware" {
 					t.Errorf("Expected category 'Hardware', got '%s'", rule.Category)
+				}
+				if rule.AssignedTo != techID {
+					t.Errorf("Expected assigned_to %s, got %s", techID, rule.AssignedTo)
 				}
 			},
 		},
@@ -116,5 +119,12 @@ func TestHandlerRoutingRulesGet(t *testing.T) {
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	var rules []RoutingRule
+	if err := json.NewDecoder(rec.Body).Decode(&rules); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(rules) != 1 || rules[0].Category != "Hardware" {
+		t.Errorf("unexpected rules: %+v", rules)
 	}
 }

@@ -9,6 +9,35 @@ import (
 	"context"
 )
 
+const getAllGlobalSettings = `-- name: GetAllGlobalSettings :many
+SELECT key, value, updated_at
+FROM global_settings
+ORDER BY key
+`
+
+func (q *Queries) GetAllGlobalSettings(ctx context.Context) ([]GlobalSetting, error) {
+	rows, err := q.db.QueryContext(ctx, getAllGlobalSettings)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GlobalSetting
+	for rows.Next() {
+		var i GlobalSetting
+		if err := rows.Scan(&i.Key, &i.Value, &i.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getAllRoleLimits = `-- name: GetAllRoleLimits :many
 SELECT role_name, max_concurrent_tickets, updated_at FROM role_settings
 `
@@ -23,6 +52,42 @@ func (q *Queries) GetAllRoleLimits(ctx context.Context) ([]RoleSetting, error) {
 	for rows.Next() {
 		var i RoleSetting
 		if err := rows.Scan(&i.RoleName, &i.MaxConcurrentTickets, &i.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getAllSLASettings = `-- name: GetAllSLASettings :many
+SELECT priority_level, deadline_hours, updated_at
+FROM sla_settings
+ORDER BY
+    CASE priority_level
+        WHEN 'Critical' THEN 1
+        WHEN 'High' THEN 2
+        WHEN 'Medium' THEN 3
+        WHEN 'Low' THEN 4
+        ELSE 5
+    END
+`
+
+func (q *Queries) GetAllSLASettings(ctx context.Context) ([]SlaSetting, error) {
+	rows, err := q.db.QueryContext(ctx, getAllSLASettings)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SlaSetting
+	for rows.Next() {
+		var i SlaSetting
+		if err := rows.Scan(&i.PriorityLevel, &i.DeadlineHours, &i.UpdatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

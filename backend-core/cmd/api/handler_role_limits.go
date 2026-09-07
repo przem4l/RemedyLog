@@ -46,7 +46,7 @@ func (cfg *apiConfig) handlerRoleLimitsUpdate(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	cfg.respondWithJSON(w, http.StatusOK, setting)
+	cfg.respondWithJSON(w, http.StatusOK, databaseRoleSettingToRoleLimit(setting))
 }
 
 func (cfg *apiConfig) handlerRoleLimitsGet(w http.ResponseWriter, r *http.Request, user database.User) {
@@ -59,5 +59,5 @@ func (cfg *apiConfig) handlerRoleLimitsGet(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	cfg.respondWithJSON(w, http.StatusOK, limits)
+	cfg.respondWithJSON(w, http.StatusOK, databaseRoleSettingsToRoleLimits(limits))
 }

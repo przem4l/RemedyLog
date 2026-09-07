@@ -47,12 +47,15 @@ func TestHandlerCommentsCreate(t *testing.T) {
 			},
 			expectedCode: http.StatusCreated,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
-				var resComment database.TicketComment
+				var resComment Comment
 				if err := json.NewDecoder(rec.Body).Decode(&resComment); err != nil {
 					t.Fatalf("Could not decode response: %v", err)
 				}
 				if resComment.Content != "Printer is blinking red again!" {
 					t.Errorf("Expected content, got %s", resComment.Content)
+				}
+				if resComment.TicketID != ticketID {
+					t.Errorf("Expected ticket_id %s, got %s", ticketID, resComment.TicketID)
 				}
 			},
 		},
