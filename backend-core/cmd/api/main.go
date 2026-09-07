@@ -287,6 +287,7 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 
 	mux.HandleFunc("POST /api/users", cfg.middlewareRequireRole("admin", cfg.handlerUsersCreate))
 	mux.HandleFunc("GET /api/users", cfg.middlewareAuth(cfg.handlerUsersGet))
+	mux.HandleFunc("GET /api/users/list", cfg.middlewareRequireRole("junior", cfg.handlerUsersList))
 	mux.HandleFunc("POST /api/users/change-password", cfg.middlewareAuthRateLimit(cfg.handlerChangeInitialPassword))
 
 	mux.HandleFunc("POST /api/login", cfg.middlewareAuthRateLimit(cfg.handlerLogin))
@@ -295,6 +296,7 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 
 	mux.HandleFunc("POST /api/tickets", cfg.middlewareAuth(cfg.handlerTicketsCreate))
 	mux.HandleFunc("GET /api/tickets", cfg.middlewareAuth(cfg.handlerTicketsGet))
+	mux.HandleFunc("GET /api/tickets/{id}", cfg.middlewareAuth(cfg.handlerTicketsGetByID))
 	mux.HandleFunc("POST /api/tickets/suggest-category", cfg.middlewareAuth(cfg.handlerTicketsSuggestCategory))
 	mux.HandleFunc("PUT /api/tickets/{id}/assign", cfg.middlewareRequireRole("junior", cfg.handlerTicketsAssign))
 	mux.HandleFunc("PUT /api/tickets/{id}/unassign", cfg.middlewareRequireRole("junior", cfg.handlerTicketsUnassign))

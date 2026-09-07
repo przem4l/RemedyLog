@@ -746,6 +746,21 @@ func (mr *MockQuerierMockRecorder) ListUnassignedActiveTicketsByPriority(ctx, pr
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListUnassignedActiveTicketsByPriority", reflect.TypeOf((*MockQuerier)(nil).ListUnassignedActiveTicketsByPriority), ctx, priority)
 }
 
+// ListUsers mocks base method.
+func (m *MockQuerier) ListUsers(ctx context.Context) ([]User, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListUsers", ctx)
+	ret0, _ := ret[0].([]User)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListUsers indicates an expected call of ListUsers.
+func (mr *MockQuerierMockRecorder) ListUsers(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListUsers", reflect.TypeOf((*MockQuerier)(nil).ListUsers), ctx)
+}
+
 // LockUserForUpdate mocks base method.
 func (m *MockQuerier) LockUserForUpdate(ctx context.Context, id uuid.UUID) (User, error) {
 	m.ctrl.T.Helper()

@@ -68,3 +68,16 @@ func (cfg *apiConfig) handlerUsersCreate(w http.ResponseWriter, r *http.Request,
 func (cfg *apiConfig) handlerUsersGet(w http.ResponseWriter, r *http.Request, user database.User) {
 	cfg.respondWithJSON(w, http.StatusOK, databaseUserToUser(user))
 }
+
+func (cfg *apiConfig) handlerUsersList(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	users, err := cfg.DB.ListUsers(ctx)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch users", err)
+		return
+	}
+
+	cfg.respondWithJSON(w, http.StatusOK, databaseUsersToUsers(users))
+}
