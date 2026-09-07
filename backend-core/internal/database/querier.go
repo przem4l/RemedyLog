@@ -58,6 +58,7 @@ type Querier interface {
 	GetVIPRoutingForClient(ctx context.Context, clientID uuid.UUID) (VipRouting, error)
 	GetWorkloadDistribution(ctx context.Context) ([]GetWorkloadDistributionRow, error)
 	ListUnassignedActiveTicketsByPriority(ctx context.Context, priority string) ([]Ticket, error)
+	ListUsers(ctx context.Context) ([]User, error)
 	LockUserForUpdate(ctx context.Context, id uuid.UUID) (User, error)
 	ResolveTicket(ctx context.Context, arg ResolveTicketParams) (Ticket, error)
 	ResumeTicket(ctx context.Context, arg ResumeTicketParams) (Ticket, error)

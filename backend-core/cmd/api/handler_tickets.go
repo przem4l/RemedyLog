@@ -239,6 +239,23 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 	cfg.respondWithJSON(w, http.StatusOK, databaseTicketsToTickets(tickets))
 }
 
+func (cfg *apiConfig) handlerTicketsGetByID(w http.ResponseWriter, r *http.Request, user database.User) {
+	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
+	if !ok {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	ticket, ok := cfg.loadTicketWithAccess(w, r, ctx, user, ticketID)
+	if !ok {
+		return
+	}
+
+	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
+}
+
 func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Request, user database.User) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()

@@ -33,6 +33,14 @@ func databaseUserToUser(dbUser database.User) User {
 	}
 }
 
+func databaseUsersToUsers(dbUsers []database.User) []User {
+	users := make([]User, 0, len(dbUsers))
+	for _, dbUser := range dbUsers {
+		users = append(users, databaseUserToUser(dbUser))
+	}
+	return users
+}
+
 type Ticket struct {
 	ID          uuid.UUID  `json:"id"`
 	CreatedAt   time.Time  `json:"created_at"`

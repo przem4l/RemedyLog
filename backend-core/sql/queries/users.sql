@@ -14,6 +14,10 @@ SELECT * FROM users WHERE id = $1 FOR UPDATE;
 -- name: GetUserByEmail :one
 SELECT * FROM users WHERE email = $1;
 
+-- name: ListUsers :many
+SELECT * FROM users
+ORDER BY email;
+
 -- name: UpdateUserPassword :one
 UPDATE users 
 SET hashed_password = $1, 

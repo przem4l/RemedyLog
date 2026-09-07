@@ -356,6 +356,142 @@ func TestHandlerTicketsGet(t *testing.T) {
 	}
 }
 
+func TestHandlerTicketsGetByID(t *testing.T) {
+	ticketID := uuid.New()
+	ownerID := uuid.New()
+	assigneeID := uuid.New()
+	otherID := uuid.New()
+
+	cases := []struct {
+		name          string
+		user          database.User
+		ticketIDParam string
+		setupMocks    func(db *database.MockQuerier)
+		expectedCode  int
+		checkResponse func(t *testing.T, rec *httptest.ResponseRecorder)
+	}{
+		{
+			name:          "Invalid UUID",
+			user:          database.User{ID: ownerID, Role: "client"},
+			ticketIDParam: "not-a-uuid",
+			setupMocks:    func(db *database.MockQuerier) {},
+			expectedCode:  http.StatusBadRequest,
+		},
+		{
+			name:          "Not found",
+			user:          database.User{ID: ownerID, Role: "client"},
+			ticketIDParam: ticketID.String(),
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{}, sql.ErrNoRows).Times(1)
+			},
+			expectedCode: http.StatusNotFound,
+		},
+		{
+			name:          "DB error",
+			user:          database.User{ID: ownerID, Role: "client"},
+			ticketIDParam: ticketID.String(),
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{}, errors.New("db down")).Times(1)
+			},
+			expectedCode: http.StatusInternalServerError,
+		},
+		{
+			name:          "Forbidden for other client",
+			user:          database.User{ID: otherID, Role: "client"},
+			ticketIDParam: ticketID.String(),
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID:     ticketID,
+					UserID: ownerID,
+					Title:  "Secret",
+				}, nil).Times(1)
+			},
+			expectedCode: http.StatusForbidden,
+		},
+		{
+			name:          "Owner success",
+			user:          database.User{ID: ownerID, Role: "client"},
+			ticketIDParam: ticketID.String(),
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID:     ticketID,
+					UserID: ownerID,
+					Title:  "Mine",
+				}, nil).Times(1)
+			},
+			expectedCode: http.StatusOK,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var got Ticket
+				if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+					t.Fatalf("decode: %v", err)
+				}
+				if got.ID != ticketID || got.Title != "Mine" || got.UserID != ownerID {
+					t.Errorf("unexpected ticket DTO: %+v", got)
+				}
+			},
+		},
+		{
+			name:          "Assignee success",
+			user:          database.User{ID: assigneeID, Role: "junior"},
+			ticketIDParam: ticketID.String(),
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID:         ticketID,
+					UserID:     ownerID,
+					Title:      "Assigned",
+					AssignedTo: uuid.NullUUID{UUID: assigneeID, Valid: true},
+				}, nil).Times(1)
+			},
+			expectedCode: http.StatusOK,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var got Ticket
+				if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+					t.Fatalf("decode: %v", err)
+				}
+				if got.Title != "Assigned" || got.AssignedTo == nil || *got.AssignedTo != assigneeID {
+					t.Errorf("unexpected assigned ticket: %+v", got)
+				}
+			},
+		},
+		{
+			name:          "Senior can read any ticket",
+			user:          database.User{ID: uuid.New(), Role: "senior"},
+			ticketIDParam: ticketID.String(),
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID:     ticketID,
+					UserID: ownerID,
+					Title:  "Any",
+				}, nil).Times(1)
+			},
+			expectedCode: http.StatusOK,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			testDB := database.NewMockQuerier(ctrl)
+			tc.setupMocks(testDB)
+			cfg := &apiConfig{DB: testDB}
+
+			req := httptest.NewRequest(http.MethodGet, "/api/tickets/"+tc.ticketIDParam, nil)
+			req.SetPathValue("id", tc.ticketIDParam)
+			rec := httptest.NewRecorder()
+			cfg.handlerTicketsGetByID(rec, req, tc.user)
+
+			if rec.Code != tc.expectedCode {
+				t.Errorf("Expected status %d, got %d. Body: %s", tc.expectedCode, rec.Code, rec.Body.String())
+			}
+			if tc.checkResponse != nil {
+				tc.checkResponse(t, rec)
+			}
+		})
+	}
+}
+
 func TestHandlerTicketsSuspend(t *testing.T) {
 	ticketID := uuid.New()
 	testUser := database.User{ID: uuid.New(), Role: "junior"}
