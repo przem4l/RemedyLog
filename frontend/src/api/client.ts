@@ -1,0 +1,164 @@
+import type { ErrorBody, SessionResponse, User } from "../types/api";
+
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+export class PasswordChangeRequiredError extends ApiError {
+  constructor() {
+    super(403, "PASSWORD_CHANGE_REQUIRED");
+    this.name = "PasswordChangeRequiredError";
+  }
+}
+
+export type TokenStore = {
+  getAccess: () => string | null;
+  setAccess: (token: string | null) => void;
+  getRefresh: () => string | null;
+  setRefresh: (token: string | null) => void;
+  clear: () => void;
+};
+
+type RequestOptions = RequestInit & {
+  skipAuth?: boolean;
+  skipRefresh?: boolean;
+};
+
+export function createApiClient(
+  store: TokenStore,
+  fetchImpl: typeof fetch = fetch,
+) {
+  async function parseError(res: Response): Promise<ApiError> {
+    let message = res.statusText;
+    try {
+      const body = (await res.json()) as ErrorBody;
+      if (body.error) {
+        message = body.error;
+      }
+    } catch {
+      // keep status text
+    }
+    return new ApiError(res.status, message);
+  }
+
+  function applySession(session: SessionResponse): SessionResponse {
+    store.setAccess(session.token);
+    store.setRefresh(session.refresh_token);
+    return session;
+  }
+
+  async function refreshSession(): Promise<boolean> {
+    const refresh = store.getRefresh();
+    if (!refresh) {
+      return false;
+    }
+
+    const res = await fetchImpl("/api/refresh", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${refresh}` },
+    });
+    if (!res.ok) {
+      store.clear();
+      return false;
+    }
+
+    const body = (await res.json()) as { token: string; refresh_token: string };
+    store.setAccess(body.token);
+    store.setRefresh(body.refresh_token);
+    return true;
+  }
+
+  async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+    const headers = new Headers(options.headers);
+    if (options.body && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+
+    const access = store.getAccess();
+    if (!options.skipAuth && access) {
+      headers.set("Authorization", `Bearer ${access}`);
+    }
+
+    const res = await fetchImpl(path, { ...options, headers });
+    if (res.status === 401 && !options.skipAuth && !options.skipRefresh) {
+      const ok = await refreshSession();
+      if (ok) {
+        return request<T>(path, { ...options, skipRefresh: true });
+      }
+    }
+    if (!res.ok) {
+      throw await parseError(res);
+    }
+    if (res.status === 204) {
+      return undefined as T;
+    }
+    return (await res.json()) as T;
+  }
+
+  return {
+    async login(email: string, password: string): Promise<SessionResponse> {
+      try {
+        const session = await request<SessionResponse>("/api/login", {
+          method: "POST",
+          skipAuth: true,
+          skipRefresh: true,
+          body: JSON.stringify({ email, password }),
+        });
+        return applySession(session);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 403) {
+          throw new PasswordChangeRequiredError();
+        }
+        throw err;
+      }
+    },
+
+    async changePassword(
+      email: string,
+      oldPassword: string,
+      newPassword: string,
+    ): Promise<SessionResponse> {
+      const session = await request<SessionResponse>("/api/users/change-password", {
+        method: "POST",
+        skipAuth: true,
+        skipRefresh: true,
+        body: JSON.stringify({
+          email,
+          old_password: oldPassword,
+          new_password: newPassword,
+        }),
+      });
+      return applySession(session);
+    },
+
+    async me(): Promise<User> {
+      return request<User>("/api/users");
+    },
+
+    async logout(): Promise<void> {
+      const refresh = store.getRefresh();
+      try {
+        if (refresh) {
+          await request<void>("/api/revoke", {
+            method: "POST",
+            skipAuth: true,
+            skipRefresh: true,
+            headers: { Authorization: `Bearer ${refresh}` },
+          });
+        }
+      } finally {
+        store.clear();
+      }
+    },
+
+    request,
+  };
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>;

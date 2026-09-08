@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  ApiError,
+  createApiClient,
+  PasswordChangeRequiredError,
+  type TokenStore,
+} from "../src/api/client";
+
+function memoryStore(): TokenStore {
+  let access: string | null = null;
+  let refresh: string | null = null;
+  return {
+    getAccess: () => access,
+    setAccess: (token) => {
+      access = token;
+    },
+    getRefresh: () => refresh,
+    setRefresh: (token) => {
+      refresh = token;
+    },
+    clear: () => {
+      access = null;
+      refresh = null;
+    },
+  };
+}
+
+function authHeader(init?: RequestInit): string | null {
+  const headers = init?.headers;
+  if (!headers) {
+    return null;
+  }
+  if (headers instanceof Headers) {
+    return headers.get("Authorization");
+  }
+  if (Array.isArray(headers)) {
+    const found = headers.find(([key]) => key.toLowerCase() === "authorization");
+    return found?.[1] ?? null;
+  }
+  return headers.Authorization ?? headers.authorization ?? null;
+}
+
+function jsonResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+describe("createApiClient", () => {
+  it("stores tokens on login", async () => {
+    const store = memoryStore();
+    const client = createApiClient(store, async () =>
+      jsonResponse(200, {
+        token: "access-1",
+        refresh_token: "refresh-1",
+        user: { id: "1", email: "a@b.c", role: "junior", created_at: "", updated_at: "" },
+      }),
+    );
+
+    const session = await client.login("a@b.c", "Secret1!");
+    expect(session.user.email).toBe("a@b.c");
+    expect(store.getAccess()).toBe("access-1");
+    expect(store.getRefresh()).toBe("refresh-1");
+  });
+
+  it("maps login 403 to password change required", async () => {
+    const client = createApiClient(memoryStore(), async () =>
+      jsonResponse(403, { error: "Forbidden" }),
+    );
+
+    await expect(client.login("a@b.c", "Secret1!")).rejects.toBeInstanceOf(
+      PasswordChangeRequiredError,
+    );
+  });
+
+  it("refreshes once on 401 and retries", async () => {
+    const store = memoryStore();
+    store.setAccess("expired");
+    store.setRefresh("refresh-old");
+
+    const calls: string[] = [];
+    const client = createApiClient(store, async (input, init) => {
+      const path = String(input);
+      calls.push(`${init?.method ?? "GET"} ${path}`);
+
+      if (path === "/api/refresh") {
+        expect(authHeader(init)).toBe("Bearer refresh-old");
+        return jsonResponse(200, { token: "access-2", refresh_token: "refresh-2" });
+      }
+      if (path === "/api/users") {
+        const auth = authHeader(init);
+        if (auth === "Bearer expired") {
+          return jsonResponse(401, { error: "Unauthorized" });
+        }
+        expect(auth).toBe("Bearer access-2");
+        return jsonResponse(200, {
+          id: "1",
+          email: "a@b.c",
+          role: "junior",
+          created_at: "",
+          updated_at: "",
+        });
+      }
+      throw new Error(`unexpected ${path}`);
+    });
+
+    const me = await client.me();
+    expect(me.email).toBe("a@b.c");
+    expect(store.getAccess()).toBe("access-2");
+    expect(store.getRefresh()).toBe("refresh-2");
+    expect(calls).toEqual(["GET /api/users", "POST /api/refresh", "GET /api/users"]);
+  });
+
+  it("surfaces API error text", async () => {
+    const client = createApiClient(memoryStore(), async () =>
+      jsonResponse(401, { error: "Incorrect email or password" }),
+    );
+
+    await expect(client.login("a@b.c", "nope")).rejects.toMatchObject({
+      status: 401,
+      message: "Incorrect email or password",
+    } satisfies Partial<ApiError>);
+  });
+});

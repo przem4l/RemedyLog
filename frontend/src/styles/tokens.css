@@ -1,0 +1,28 @@
+:root {
+  --bg: #000000;
+  --text: #ffffff;
+  --muted: #8e8e93;
+  --accent: #3b82f6;
+  --danger: #ff453a;
+  --ok: #30d158;
+  --surface: #111111;
+  --space: 1.5rem;
+  --font: Ubuntu, ui-sans-serif, system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+}
