@@ -4,6 +4,60 @@
   padding: 4rem var(--space) var(--space);
 }
 
+.page-app {
+  max-width: 720px;
+  padding-top: 1.5rem;
+  padding-bottom: 6rem;
+}
+
+.shell {
+  min-height: 100%;
+}
+
+.dock {
+  position: fixed;
+  z-index: 10;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  justify-content: space-around;
+  gap: 0.25rem;
+  padding: 0.45rem 0.5rem calc(0.45rem + env(safe-area-inset-bottom));
+  background: var(--bg);
+}
+
+.dock-link {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 0.7rem;
+}
+
+.dock-link.active {
+  color: var(--accent);
+}
+
+@media (min-width: 768px) {
+  .page-app {
+    padding-top: 5.5rem;
+    padding-bottom: 2rem;
+  }
+
+  .dock {
+    top: 0;
+    bottom: auto;
+    max-width: 720px;
+    margin: 0 auto;
+    padding-top: calc(0.45rem + env(safe-area-inset-top));
+    padding-bottom: 0.45rem;
+  }
+}
+
 .brand {
   font-size: 1.5rem;
   font-weight: 700;
