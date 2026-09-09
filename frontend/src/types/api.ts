@@ -31,3 +31,11 @@ export type Ticket = {
   assigned_to?: string;
   is_suspended: boolean;
 };
+
+export type AnalyticsOverview = {
+  total_tickets: number;
+  open_tickets: number;
+  resolved_tickets: number;
+  in_progress_tickets: number;
+  sla_breach_rate: number;
+};
