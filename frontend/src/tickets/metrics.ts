@@ -11,6 +11,32 @@ export function formatBreachRate(rate: number): string {
   return `${Math.round(rate)}%`;
 }
 
+export type QueueFilter = "all" | "mine" | "inbox" | "paused";
+
+export const queueFilters: { id: QueueFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "mine", label: "Mine" },
+  { id: "inbox", label: "Inbox" },
+  { id: "paused", label: "Paused" },
+];
+
+export function filterTickets(
+  tickets: Ticket[],
+  filter: QueueFilter,
+  userId: string,
+): Ticket[] {
+  switch (filter) {
+    case "mine":
+      return tickets.filter((ticket) => ticket.assigned_to === userId);
+    case "inbox":
+      return tickets.filter((ticket) => ticket.status === "Open" && !ticket.assigned_to);
+    case "paused":
+      return tickets.filter((ticket) => ticket.is_suspended);
+    default:
+      return tickets;
+  }
+}
+
 export function queueMetrics(
   tickets: Ticket[],
   role: string,
