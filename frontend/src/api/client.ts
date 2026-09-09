@@ -1,4 +1,4 @@
-import type { ErrorBody, SessionResponse, User } from "../types/api";
+import type { ErrorBody, SessionResponse, Ticket, User } from "../types/api";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -139,6 +139,14 @@ export function createApiClient(
 
     async me(): Promise<User> {
       return request<User>("/api/users");
+    },
+
+    async listTickets(limit = 25, offset = 0): Promise<Ticket[]> {
+      const params = new URLSearchParams({
+        limit: String(limit),
+        offset: String(offset),
+      });
+      return request<Ticket[]>(`/api/tickets?${params}`);
     },
 
     async logout(): Promise<void> {

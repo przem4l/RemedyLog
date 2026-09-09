@@ -15,3 +15,19 @@ export type SessionResponse = {
 export type ErrorBody = {
   error: string;
 };
+
+export type Ticket = {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  title: string;
+  description: string;
+  status: string;
+  user_id: string;
+  category: string;
+  subcategory: string | null;
+  priority: string;
+  sla_deadline?: string;
+  assigned_to?: string;
+  is_suspended: boolean;
+};
