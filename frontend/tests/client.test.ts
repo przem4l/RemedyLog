@@ -135,4 +135,22 @@ describe("createApiClient", () => {
 
     await expect(client.listTickets(25, 25)).resolves.toEqual([]);
   });
+
+  it("fetches analytics overview", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/analytics/overview");
+      expect(authHeader(init)).toBe("Bearer tok");
+      return jsonResponse(200, {
+        total_tickets: 1,
+        open_tickets: 1,
+        resolved_tickets: 0,
+        in_progress_tickets: 0,
+        sla_breach_rate: 0,
+      });
+    });
+
+    await expect(client.analyticsOverview()).resolves.toMatchObject({ open_tickets: 1 });
+  });
 });

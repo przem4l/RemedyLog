@@ -1,4 +1,4 @@
-import type { ErrorBody, SessionResponse, Ticket, User } from "../types/api";
+import type { AnalyticsOverview, ErrorBody, SessionResponse, Ticket, User } from "../types/api";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -147,6 +147,10 @@ export function createApiClient(
         offset: String(offset),
       });
       return request<Ticket[]>(`/api/tickets?${params}`);
+    },
+
+    async analyticsOverview(): Promise<AnalyticsOverview> {
+      return request<AnalyticsOverview>("/api/analytics/overview");
     },
 
     async logout(): Promise<void> {

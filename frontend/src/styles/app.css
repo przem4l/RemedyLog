@@ -64,6 +64,10 @@
   margin: 0 0 2.5rem;
 }
 
+.page-app .brand {
+  margin-bottom: 1.5rem;
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -214,4 +218,34 @@
 
 .pill-inline {
   width: auto;
+}
+
+.metric-strip {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 0.75rem;
+  margin: 0 0 2rem;
+}
+
+.metric-label {
+  margin: 0 0 0.35rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.metric-value {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.metric-value.accent {
+  color: var(--accent);
+}
+
+.metric-value.danger {
+  color: var(--danger);
 }

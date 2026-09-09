@@ -3,15 +3,18 @@ import { Link } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
+import { MetricStrip } from "../components/MetricStrip";
 import { TicketRow } from "../components/TicketRow";
 import { can } from "../rbac";
-import type { Ticket } from "../types/api";
+import { queueMetrics } from "../tickets/metrics";
+import type { AnalyticsOverview, Ticket } from "../types/api";
 
 const pageSize = 25;
 
 export function HomePage() {
   const { user, client } = useAuth();
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
+  const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -23,9 +26,14 @@ export function HomePage() {
       setBusy(true);
       setError("");
       try {
-        const page = await client.listTickets(pageSize, 0);
+        const senior = can(user?.role ?? "client", "senior");
+        const [page, stats] = await Promise.all([
+          client.listTickets(pageSize, 0),
+          senior ? client.analyticsOverview().catch(() => null) : Promise.resolve(null),
+        ]);
         if (!cancelled) {
           setTickets(page);
+          setOverview(stats);
           setHasMore(page.length === pageSize);
         }
       } catch (err) {
@@ -44,7 +52,7 @@ export function HomePage() {
     return () => {
       cancelled = true;
     };
-  }, [client]);
+  }, [client, user?.role]);
 
   async function loadMore() {
     if (!tickets || busy) {
@@ -66,10 +74,14 @@ export function HomePage() {
   const emptyMessage = can(user?.role ?? "client", "junior")
     ? "Queue is empty."
     : "No tickets yet — create the first one.";
+  const metrics = tickets
+    ? queueMetrics(tickets, user?.role ?? "client", user?.id ?? "", overview)
+    : null;
 
   return (
     <main className="page page-app">
       <h1 className="brand">Queue</h1>
+      {metrics ? <MetricStrip cells={metrics} /> : null}
       {error ? <p className="error">{error}</p> : null}
       {tickets === null ? <p className="muted">Loading…</p> : null}
       {tickets && tickets.length === 0 && !error ? (
