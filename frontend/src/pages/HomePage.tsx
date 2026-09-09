@@ -1,8 +1,101 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router";
+
+import { ApiError } from "../api/client";
+import { useAuth } from "../auth/AuthProvider";
+import { TicketRow } from "../components/TicketRow";
+import { can } from "../rbac";
+import type { Ticket } from "../types/api";
+
+const pageSize = 25;
+
 export function HomePage() {
+  const { user, client } = useAuth();
+  const [tickets, setTickets] = useState<Ticket[] | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      setBusy(true);
+      setError("");
+      try {
+        const page = await client.listTickets(pageSize, 0);
+        if (!cancelled) {
+          setTickets(page);
+          setHasMore(page.length === pageSize);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof ApiError ? err.message : "Something went wrong.");
+          setTickets([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setBusy(false);
+        }
+      }
+    }
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [client]);
+
+  async function loadMore() {
+    if (!tickets || busy) {
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const page = await client.listTickets(pageSize, tickets.length);
+      setTickets([...tickets, ...page]);
+      setHasMore(page.length === pageSize);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Something went wrong.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const emptyMessage = can(user?.role ?? "client", "junior")
+    ? "Queue is empty."
+    : "No tickets yet — create the first one.";
+
   return (
     <main className="page page-app">
       <h1 className="brand">Queue</h1>
-      <p className="muted">Ticket list comes next.</p>
+      {error ? <p className="error">{error}</p> : null}
+      {tickets === null ? <p className="muted">Loading…</p> : null}
+      {tickets && tickets.length === 0 && !error ? (
+        <p className="muted">
+          {emptyMessage}{" "}
+          {!can(user?.role ?? "client", "junior") ? (
+            <Link className="link" to="/tickets/new">
+              New ticket
+            </Link>
+          ) : null}
+        </p>
+      ) : null}
+      {tickets && tickets.length > 0 ? (
+        <ul className="ticket-list">
+          {tickets.map((ticket) => (
+            <li key={ticket.id}>
+              <TicketRow ticket={ticket} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {hasMore ? (
+        <button className="pill pill-inline" type="button" disabled={busy} onClick={() => void loadMore()}>
+          Load more
+        </button>
+      ) : null}
     </main>
   );
 }

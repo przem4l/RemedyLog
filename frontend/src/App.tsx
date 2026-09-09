@@ -16,6 +16,7 @@ export function App() {
       <Route element={<AppShell />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/tickets/new" element={<PlaceholderPage title="New ticket" />} />
+        <Route path="/tickets/:id" element={<PlaceholderPage title="Ticket" />} />
         <Route
           path="/handovers"
           element={

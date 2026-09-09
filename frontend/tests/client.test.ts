@@ -123,4 +123,16 @@ describe("createApiClient", () => {
       message: "Incorrect email or password",
     } satisfies Partial<ApiError>);
   });
+
+  it("lists tickets with limit and offset", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/tickets?limit=25&offset=25");
+      expect(authHeader(init)).toBe("Bearer tok");
+      return jsonResponse(200, []);
+    });
+
+    await expect(client.listTickets(25, 25)).resolves.toEqual([]);
+  });
 });
