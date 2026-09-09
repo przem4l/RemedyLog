@@ -3,10 +3,11 @@ import { Link } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
+import { FilterChips } from "../components/FilterChips";
 import { MetricStrip } from "../components/MetricStrip";
 import { TicketRow } from "../components/TicketRow";
 import { can } from "../rbac";
-import { queueMetrics } from "../tickets/metrics";
+import { filterTickets, queueMetrics, type QueueFilter } from "../tickets/metrics";
 import type { AnalyticsOverview, Ticket } from "../types/api";
 
 const pageSize = 25;
@@ -18,6 +19,7 @@ export function HomePage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [hasMore, setHasMore] = useState(false);
+  const [filter, setFilter] = useState<QueueFilter>("all");
 
   useEffect(() => {
     let cancelled = false;
@@ -77,11 +79,13 @@ export function HomePage() {
   const metrics = tickets
     ? queueMetrics(tickets, user?.role ?? "client", user?.id ?? "", overview)
     : null;
+  const visible = tickets ? filterTickets(tickets, filter, user?.id ?? "") : [];
 
   return (
     <main className="page page-app">
       <h1 className="brand">Queue</h1>
       {metrics ? <MetricStrip cells={metrics} /> : null}
+      {tickets ? <FilterChips value={filter} onChange={setFilter} /> : null}
       {error ? <p className="error">{error}</p> : null}
       {tickets === null ? <p className="muted">Loading…</p> : null}
       {tickets && tickets.length === 0 && !error ? (
@@ -94,9 +98,12 @@ export function HomePage() {
           ) : null}
         </p>
       ) : null}
-      {tickets && tickets.length > 0 ? (
+      {tickets && tickets.length > 0 && visible.length === 0 ? (
+        <p className="muted">No tickets match this filter.</p>
+      ) : null}
+      {visible.length > 0 ? (
         <ul className="ticket-list">
-          {tickets.map((ticket) => (
+          {visible.map((ticket) => (
             <li key={ticket.id}>
               <TicketRow ticket={ticket} />
             </li>

@@ -224,7 +224,7 @@
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
   gap: 0.75rem;
-  margin: 0 0 2rem;
+  margin: 0 0 1rem;
 }
 
 .metric-label {
@@ -248,4 +248,27 @@
 
 .metric-value.danger {
   color: var(--danger);
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0 0 1.25rem;
+}
+
+.chip {
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.4rem 0.85rem;
+  cursor: pointer;
+}
+
+.chip.active {
+  background: var(--surface);
+  color: var(--accent);
 }

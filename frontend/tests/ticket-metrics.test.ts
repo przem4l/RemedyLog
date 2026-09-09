@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatBreachRate, queueMetrics } from "../src/tickets/metrics";
+import { filterTickets, formatBreachRate, queueMetrics } from "../src/tickets/metrics";
 import type { Ticket } from "../src/types/api";
 
 function ticket(overrides: Partial<Ticket> = {}): Ticket {
@@ -81,5 +81,27 @@ describe("queueMetrics", () => {
       sla_breach_rate: 0,
     });
     expect(cells[2]).toMatchObject({ value: "0%", tone: "accent" });
+  });
+});
+
+describe("filterTickets", () => {
+  const rows = [
+    ticket({ id: "open", status: "Open" }),
+    ticket({ id: "mine", status: "Open", assigned_to: "junior-1" }),
+    ticket({ id: "paused", status: "Open", assigned_to: "junior-1", is_suspended: true }),
+  ];
+
+  it("keeps the full page on All", () => {
+    expect(filterTickets(rows, "all", "junior-1").map((row) => row.id)).toEqual([
+      "open",
+      "mine",
+      "paused",
+    ]);
+  });
+
+  it("filters Mine, Inbox, and Paused client-side", () => {
+    expect(filterTickets(rows, "mine", "junior-1").map((row) => row.id)).toEqual(["mine", "paused"]);
+    expect(filterTickets(rows, "inbox", "junior-1").map((row) => row.id)).toEqual(["open"]);
+    expect(filterTickets(rows, "paused", "junior-1").map((row) => row.id)).toEqual(["paused"]);
   });
 });
