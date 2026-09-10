@@ -80,7 +80,9 @@
   font-size: 1rem;
 }
 
-.field input {
+.field input,
+.field select,
+.field textarea {
   width: 100%;
   border: 0;
   border-radius: 999px;
@@ -90,7 +92,15 @@
   padding: 0.85rem 1.1rem;
 }
 
-.field input:focus {
+.field textarea {
+  border-radius: 1.25rem;
+  min-height: 8rem;
+  resize: vertical;
+}
+
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
   outline: 1px solid var(--accent);
 }
 

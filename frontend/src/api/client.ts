@@ -153,6 +153,25 @@ export function createApiClient(
       return request<AnalyticsOverview>("/api/analytics/overview");
     },
 
+    async createTicket(input: {
+      title: string;
+      description: string;
+      priority: string;
+      category: string;
+      subcategory?: string | null;
+    }): Promise<Ticket> {
+      return request<Ticket>("/api/tickets", {
+        method: "POST",
+        body: JSON.stringify({
+          title: input.title,
+          description: input.description,
+          priority: input.priority,
+          category: input.category,
+          subcategory: input.subcategory || null,
+        }),
+      });
+    },
+
     async logout(): Promise<void> {
       const refresh = store.getRefresh();
       try {

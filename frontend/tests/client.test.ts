@@ -153,4 +153,31 @@ describe("createApiClient", () => {
 
     await expect(client.analyticsOverview()).resolves.toMatchObject({ open_tickets: 1 });
   });
+
+  it("creates a ticket with snake_case fields", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/tickets");
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(String(init?.body))).toEqual({
+        title: "Printer jam",
+        description: "stuck",
+        priority: "Low",
+        category: "Hardware",
+        subcategory: "Printer",
+      });
+      return jsonResponse(201, { id: "t1", title: "Printer jam" });
+    });
+
+    await expect(
+      client.createTicket({
+        title: "Printer jam",
+        description: "stuck",
+        priority: "Low",
+        category: "Hardware",
+        subcategory: "Printer",
+      }),
+    ).resolves.toMatchObject({ id: "t1" });
+  });
 });
