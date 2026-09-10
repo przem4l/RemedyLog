@@ -6,6 +6,7 @@ import { ChangePasswordPage } from "./pages/ChangePasswordPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { MePage } from "./pages/MePage";
+import { NewTicketPage } from "./pages/NewTicketPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
 
 export function App() {
@@ -15,7 +16,7 @@ export function App() {
       <Route path="/change-password" element={<ChangePasswordPage />} />
       <Route element={<AppShell />}>
         <Route path="/" element={<HomePage />} />
-        <Route path="/tickets/new" element={<PlaceholderPage title="New ticket" />} />
+        <Route path="/tickets/new" element={<NewTicketPage />} />
         <Route path="/tickets/:id" element={<PlaceholderPage title="Ticket" />} />
         <Route
           path="/handovers"
