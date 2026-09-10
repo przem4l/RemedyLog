@@ -39,3 +39,8 @@ export type AnalyticsOverview = {
   in_progress_tickets: number;
   sla_breach_rate: number;
 };
+
+export type CategorySuggestion = {
+  category: string;
+  subcategory?: string | null;
+};

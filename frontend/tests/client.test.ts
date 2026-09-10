@@ -180,4 +180,23 @@ describe("createApiClient", () => {
       }),
     ).resolves.toMatchObject({ id: "t1" });
   });
+
+  it("asks the API to suggest a category", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/tickets/suggest-category");
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(String(init?.body))).toEqual({
+        title: "Printer jam",
+        description: "out of paper",
+      });
+      return jsonResponse(200, { category: "Hardware", subcategory: "Printer" });
+    });
+
+    await expect(client.suggestCategory("Printer jam", "out of paper")).resolves.toEqual({
+      category: "Hardware",
+      subcategory: "Printer",
+    });
+  });
 });

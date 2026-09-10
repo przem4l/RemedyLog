@@ -1,10 +1,16 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
+import type { CategorySuggestion } from "../types/api";
 import {
+  applyCategorySuggestion,
+  clipForSuggest,
+  matchesSuggestion,
+  readyForSuggest,
   subcategoriesFor,
+  suggestDebounceMs,
   ticketCategoryNames,
   ticketPriorities,
 } from "../tickets/catalog";
@@ -17,9 +23,58 @@ export function NewTicketPage() {
   const [priority, setPriority] = useState<(typeof ticketPriorities)[number]>("Low");
   const [category, setCategory] = useState(ticketCategoryNames[0]);
   const [subcategory, setSubcategory] = useState(subcategoriesFor(ticketCategoryNames[0])[0] ?? "");
+  const [suggestion, setSuggestion] = useState<CategorySuggestion | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const userPicked = useRef(false);
   const subs = useMemo(() => subcategoriesFor(category), [category]);
+
+  useEffect(() => {
+    if (!readyForSuggest(title, description)) {
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void client
+        .suggestCategory(title.trim(), clipForSuggest(description))
+        .then((next) => {
+          if (cancelled) {
+            return;
+          }
+          setSuggestion(next);
+          if (!userPicked.current) {
+            const applied = applyCategorySuggestion(next);
+            setCategory(applied.category);
+            setSubcategory(applied.subcategory);
+          }
+        })
+        .catch(() => {
+          // ML failure must not block create.
+        });
+    }, suggestDebounceMs);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [client, title, description]);
+
+  function pickCategory(next: (typeof ticketCategoryNames)[number]) {
+    userPicked.current = true;
+    setCategory(next);
+    setSubcategory(subcategoriesFor(next)[0] ?? "");
+  }
+
+  function applySuggestion() {
+    if (!suggestion) {
+      return;
+    }
+    const applied = applyCategorySuggestion(suggestion);
+    userPicked.current = false;
+    setCategory(applied.category);
+    setSubcategory(applied.subcategory);
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -69,6 +124,19 @@ export function NewTicketPage() {
             required
           />
         </label>
+        {suggestion ? (
+          <div className="chip-row">
+            <button
+              type="button"
+              className={
+                matchesSuggestion(category, subcategory, suggestion) ? "chip active" : "chip"
+              }
+              onClick={applySuggestion}
+            >
+              Suggested
+            </button>
+          </div>
+        ) : null}
         <label className="field">
           <span>Priority</span>
           <select
@@ -86,11 +154,7 @@ export function NewTicketPage() {
           <span>Category</span>
           <select
             value={category}
-            onChange={(event) => {
-              const next = event.target.value as (typeof ticketCategoryNames)[number];
-              setCategory(next);
-              setSubcategory(subcategoriesFor(next)[0] ?? "");
-            }}
+            onChange={(event) => pickCategory(event.target.value as (typeof ticketCategoryNames)[number])}
           >
             {ticketCategoryNames.map((item) => (
               <option key={item} value={item}>
@@ -102,7 +166,14 @@ export function NewTicketPage() {
         {subs.length > 0 ? (
           <label className="field">
             <span>Subcategory</span>
-            <select value={subcategory} onChange={(event) => setSubcategory(event.target.value)} required>
+            <select
+              value={subcategory}
+              onChange={(event) => {
+                userPicked.current = true;
+                setSubcategory(event.target.value);
+              }}
+              required
+            >
               {subs.map((item) => (
                 <option key={item} value={item}>
                   {item}
