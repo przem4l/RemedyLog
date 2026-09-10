@@ -1,4 +1,4 @@
-import type { AnalyticsOverview, ErrorBody, SessionResponse, Ticket, User } from "../types/api";
+import type { AnalyticsOverview, CategorySuggestion, ErrorBody, SessionResponse, Ticket, User } from "../types/api";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -169,6 +169,13 @@ export function createApiClient(
           category: input.category,
           subcategory: input.subcategory || null,
         }),
+      });
+    },
+
+    async suggestCategory(title: string, description: string): Promise<CategorySuggestion> {
+      return request<CategorySuggestion>("/api/tickets/suggest-category", {
+        method: "POST",
+        body: JSON.stringify({ title, description }),
       });
     },
 
