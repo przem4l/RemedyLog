@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatSlaLabel, formatTicketMeta, slaKind, statusProgress } from "../src/tickets/format";
+import { formatSlaLabel, formatTicketMeta, shortId, slaKind, statusProgress, ticketDetailMetrics } from "../src/tickets/format";
 import type { Ticket } from "../src/types/api";
 
 function ticket(overrides: Partial<Ticket> = {}): Ticket {
@@ -49,5 +49,20 @@ describe("ticket format", () => {
     expect(
       formatTicketMeta(ticket({ sla_deadline: "2026-09-08T15:00:00Z" }), now),
     ).toBe("High · Hardware/Printer · 3h left · 1/3");
+  });
+
+  it("builds detail metrics for SLA, priority, and status", () => {
+    expect(shortId("e3068596-ebe4-4abb-a026-19e364916056")).toBe("e3068596");
+    expect(ticketDetailMetrics(ticket({ sla_deadline: "2026-09-08T15:00:00Z" }), now)).toEqual([
+      { label: "SLA", value: "3h left", tone: "accent" },
+      { label: "Priority", value: "High" },
+      { label: "Status", value: "Open" },
+    ]);
+    expect(
+      ticketDetailMetrics(
+        ticket({ is_suspended: true, sla_deadline: "2026-09-08T15:00:00Z", status: "Open" }),
+        now,
+      )[2],
+    ).toEqual({ label: "Status", value: "Open · Paused" });
   });
 });

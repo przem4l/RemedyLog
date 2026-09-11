@@ -8,6 +8,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { MePage } from "./pages/MePage";
 import { NewTicketPage } from "./pages/NewTicketPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
+import { TicketPage } from "./pages/TicketPage";
 
 export function App() {
   return (
@@ -17,7 +18,7 @@ export function App() {
       <Route element={<AppShell />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/tickets/new" element={<NewTicketPage />} />
-        <Route path="/tickets/:id" element={<PlaceholderPage title="Ticket" />} />
+        <Route path="/tickets/:id" element={<TicketPage />} />
         <Route
           path="/handovers"
           element={

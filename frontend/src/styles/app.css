@@ -260,6 +260,28 @@
   color: var(--danger);
 }
 
+.metric-value.muted {
+  color: var(--muted);
+}
+
+.ticket-detail-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  margin: 0 0 1.5rem;
+}
+
+.ticket-detail-head .ticket-title {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.ticket-body {
+  margin: 0 0 1.5rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
 .chip-row {
   display: flex;
   flex-wrap: wrap;
@@ -281,4 +303,19 @@
 .chip.active {
   background: var(--surface);
   color: var(--accent);
+}
+
+.ticket-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 2rem;
+}
+
+.action-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
 }
