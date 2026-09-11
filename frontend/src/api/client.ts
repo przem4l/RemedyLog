@@ -1,4 +1,5 @@
 import type { AnalyticsOverview, CategorySuggestion, ErrorBody, SessionResponse, Ticket, User } from "../types/api";
+import type { TicketActionId } from "../tickets/actions";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -177,6 +178,14 @@ export function createApiClient(
         method: "POST",
         body: JSON.stringify({ title, description }),
       });
+    },
+
+    async getTicket(id: string): Promise<Ticket> {
+      return request<Ticket>(`/api/tickets/${id}`);
+    },
+
+    async updateTicket(id: string, action: TicketActionId): Promise<Ticket> {
+      return request<Ticket>(`/api/tickets/${id}/${action}`, { method: "PUT" });
     },
 
     async logout(): Promise<void> {

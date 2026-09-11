@@ -4,7 +4,7 @@ import type { AnalyticsOverview, Ticket } from "../types/api";
 export type MetricCell = {
   label: string;
   value: string;
-  tone?: "default" | "accent" | "danger";
+  tone?: "default" | "accent" | "danger" | "muted";
 };
 
 export function formatBreachRate(rate: number): string {

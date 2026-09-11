@@ -199,4 +199,30 @@ describe("createApiClient", () => {
       subcategory: "Printer",
     });
   });
+
+  it("loads a ticket by id", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/tickets/t1");
+      expect(authHeader(init)).toBe("Bearer tok");
+      return jsonResponse(200, { id: "t1", title: "Printer jam" });
+    });
+
+    await expect(client.getTicket("t1")).resolves.toMatchObject({ id: "t1" });
+  });
+
+  it("updates a ticket with a lifecycle PUT", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/tickets/t1/assign");
+      expect(init?.method).toBe("PUT");
+      return jsonResponse(200, { id: "t1", assigned_to: "junior-1" });
+    });
+
+    await expect(client.updateTicket("t1", "assign")).resolves.toMatchObject({
+      assigned_to: "junior-1",
+    });
+  });
 });

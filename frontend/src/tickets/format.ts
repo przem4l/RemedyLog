@@ -1,4 +1,5 @@
 import type { Ticket } from "../types/api";
+import type { MetricCell } from "./metrics";
 
 export function statusProgress(status: string): string {
   switch (status) {
@@ -58,4 +59,29 @@ export function formatTicketMeta(ticket: Ticket, now = new Date()): string {
   return [ticket.priority, category, formatSlaLabel(ticket, now), statusProgress(ticket.status)]
     .filter((part) => part.length > 0)
     .join(" · ");
+}
+
+export function shortId(id: string): string {
+  return id.slice(0, 8);
+}
+
+export function formatTimestamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
+  return date.toLocaleString();
+}
+
+export function ticketDetailMetrics(ticket: Ticket, now = new Date()): MetricCell[] {
+  const sla = formatSlaLabel(ticket, now) || "—";
+  const kind = slaKind(ticket, now);
+  return [
+    { label: "SLA", value: sla, tone: kind },
+    { label: "Priority", value: ticket.priority },
+    {
+      label: "Status",
+      value: ticket.is_suspended ? `${ticket.status} · Paused` : ticket.status,
+    },
+  ];
 }
