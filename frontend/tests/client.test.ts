@@ -283,6 +283,41 @@ describe("createApiClient", () => {
 
     await expect(client.attachmentFile("a1")).resolves.toBeTruthy();
   });
+
+  it("lists audit logs for a ticket", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/tickets/t1/logs");
+      expect(authHeader(init)).toBe("Bearer tok");
+      return jsonResponse(200, [{ id: "l1", action: "TICKET_RESOLVED" }]);
+    });
+
+    await expect(client.listAuditLogs("t1")).resolves.toMatchObject([
+      { id: "l1", action: "TICKET_RESOLVED" },
+    ]);
+  });
+
+  it("lists pending handovers and responds", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      const path = String(input);
+      if (path === "/api/handovers/pending") {
+        expect(authHeader(init)).toBe("Bearer tok");
+        return jsonResponse(200, []);
+      }
+      expect(path).toBe("/api/handovers/h1/respond");
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(String(init?.body))).toEqual({ status: "Accepted" });
+      return jsonResponse(200, { id: "h1", status: "Accepted" });
+    });
+
+    await expect(client.listPendingHandovers()).resolves.toEqual([]);
+    await expect(client.respondHandover("h1", "Accepted")).resolves.toMatchObject({
+      status: "Accepted",
+    });
+  });
 });
 
 function contentType(init?: RequestInit): string | null {

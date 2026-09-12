@@ -7,6 +7,7 @@ import { CategoryThumb } from "../components/CategoryThumb";
 import { MetricStrip } from "../components/MetricStrip";
 import { TicketActions } from "../components/TicketActions";
 import { TicketAttachments } from "../components/TicketAttachments";
+import { TicketAudit } from "../components/TicketAudit";
 import { TicketThread } from "../components/TicketThread";
 import { ticketActions, type TicketActionId } from "../tickets/actions";
 import { isAllowedImage } from "../tickets/attachments";
@@ -15,7 +16,7 @@ import {
   shortId,
   ticketDetailMetrics,
 } from "../tickets/format";
-import type { Attachment, Comment, Ticket } from "../types/api";
+import type { Attachment, AuditLog, Comment, Ticket } from "../types/api";
 
 export function TicketPage() {
   const { id } = useParams();
@@ -24,10 +25,12 @@ export function TicketPage() {
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [logs, setLogs] = useState<AuditLog[]>([]);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
   const [commentError, setCommentError] = useState("");
   const [attachError, setAttachError] = useState("");
+  const [logError, setLogError] = useState("");
   const [busy, setBusy] = useState(false);
   const [commentBusy, setCommentBusy] = useState(false);
   const [attachBusy, setAttachBusy] = useState(false);
@@ -52,9 +55,11 @@ export function TicketPage() {
       setActionError("");
       setCommentError("");
       setAttachError("");
+      setLogError("");
       setTicket(null);
       setComments([]);
       setAttachments([]);
+      setLogs([]);
       try {
         const next = await client.getTicket(ticketId);
         if (cancelled) {
@@ -79,6 +84,16 @@ export function TicketPage() {
         } catch (err) {
           if (!cancelled) {
             setAttachError(err instanceof ApiError ? err.message : "Couldn't load attachments.");
+          }
+        }
+        try {
+          const audit = await client.listAuditLogs(ticketId);
+          if (!cancelled) {
+            setLogs(audit);
+          }
+        } catch (err) {
+          if (!cancelled) {
+            setLogError(err instanceof ApiError ? err.message : "Couldn't load audit.");
           }
         }
       } catch (err) {
@@ -109,6 +124,7 @@ export function TicketPage() {
     setActionError("");
     try {
       setTicket(await client.updateTicket(ticket.id, action));
+      await refreshLogs(ticket.id);
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : "Something went wrong.");
     } finally {
@@ -125,6 +141,7 @@ export function TicketPage() {
     try {
       const next = await client.createComment(ticket.id, content);
       setComments((prev) => [...prev, next]);
+      await refreshLogs(ticket.id);
     } catch (err) {
       setCommentError(err instanceof ApiError ? err.message : "Something went wrong.");
       throw err;
@@ -146,11 +163,21 @@ export function TicketPage() {
     try {
       const next = await client.uploadAttachment(ticket.id, file);
       setAttachments((prev) => [...prev, next]);
+      await refreshLogs(ticket.id);
     } catch (err) {
       setAttachError(err instanceof ApiError ? err.message : "Something went wrong.");
       throw err;
     } finally {
       setAttachBusy(false);
+    }
+  }
+
+  async function refreshLogs(ticketId: string) {
+    try {
+      setLogs(await client.listAuditLogs(ticketId));
+      setLogError("");
+    } catch (err) {
+      setLogError(err instanceof ApiError ? err.message : "Couldn't load audit.");
     }
   }
 
@@ -206,6 +233,7 @@ export function TicketPage() {
             onUpload={onUpload}
             loadFile={loadFile}
           />
+          <TicketAudit logs={logs} userId={user?.id ?? ""} error={logError} />
         </>
       ) : null}
     </main>

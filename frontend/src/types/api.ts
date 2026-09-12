@@ -63,3 +63,24 @@ export type Attachment = {
   size_bytes: number;
   created_at: string;
 };
+
+export type AuditLog = {
+  id: string;
+  ticket_id: string;
+  user_id: string;
+  action: string;
+  created_at: string;
+};
+
+export type Handover = {
+  id: string;
+  ticket_id: string;
+  from_user: string;
+  to_user: string;
+  status: string;
+  reason: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type HandoverResponse = "Accepted" | "Rejected";
