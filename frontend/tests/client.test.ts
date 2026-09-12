@@ -225,4 +225,77 @@ describe("createApiClient", () => {
       assigned_to: "junior-1",
     });
   });
+
+  it("lists and creates comments", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      const path = String(input);
+      if (path === "/api/tickets/t1/comments" && (init?.method ?? "GET") === "GET") {
+        return jsonResponse(200, []);
+      }
+      expect(path).toBe("/api/tickets/t1/comments");
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(String(init?.body))).toEqual({ content: "still jammed" });
+      return jsonResponse(201, { id: "c1", content: "still jammed" });
+    });
+
+    await expect(client.listComments("t1")).resolves.toEqual([]);
+    await expect(client.createComment("t1", "still jammed")).resolves.toMatchObject({
+      id: "c1",
+    });
+  });
+
+  it("lists and uploads attachments without a JSON content type", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const file = new File(["x"], "jam.jpg", { type: "image/jpeg" });
+    const client = createApiClient(store, async (input, init) => {
+      const path = String(input);
+      if (path === "/api/tickets/t1/attachments" && (init?.method ?? "GET") === "GET") {
+        expect(authHeader(init)).toBe("Bearer tok");
+        return jsonResponse(200, []);
+      }
+      expect(path).toBe("/api/tickets/t1/attachments");
+      expect(init?.method).toBe("POST");
+      expect(init?.body).toBeInstanceOf(FormData);
+      expect((init?.body as FormData).get("attachment")).toBe(file);
+      expect(contentType(init)).toBeNull();
+      expect(authHeader(init)).toBe("Bearer tok");
+      return jsonResponse(201, { id: "a1", file_name: "jam.jpg" });
+    });
+
+    await expect(client.listAttachments("t1")).resolves.toEqual([]);
+    await expect(client.uploadAttachment("t1", file)).resolves.toMatchObject({ id: "a1" });
+  });
+
+  it("fetches an attachment file as a blob", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/attachments/a1/file");
+      expect(authHeader(init)).toBe("Bearer tok");
+      return new Response("img", {
+        status: 200,
+        headers: { "Content-Type": "image/jpeg" },
+      });
+    });
+
+    await expect(client.attachmentFile("a1")).resolves.toBeTruthy();
+  });
 });
+
+function contentType(init?: RequestInit): string | null {
+  const headers = init?.headers;
+  if (!headers) {
+    return null;
+  }
+  if (headers instanceof Headers) {
+    return headers.get("Content-Type");
+  }
+  if (Array.isArray(headers)) {
+    const found = headers.find(([key]) => key.toLowerCase() === "content-type");
+    return found?.[1] ?? null;
+  }
+  return headers["Content-Type"] ?? headers["content-type"] ?? null;
+}
