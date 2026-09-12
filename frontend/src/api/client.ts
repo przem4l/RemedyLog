@@ -1,5 +1,5 @@
-import type { AnalyticsOverview, Attachment, AuditLog, CategorySuggestion, Comment, ErrorBody, Handover, HandoverResponse, SessionResponse, Ticket, User } from "../types/api";
-import type { TicketActionId } from "../tickets/actions";
+import type { AnalyticsOverview, Attachment, AuditLog, CategorySuggestion, Comment, ErrorBody, Handover, HandoverAdminAction, HandoverResponse, SessionResponse, Ticket, User } from "../types/api";
+import type { TicketLifecycleId } from "../tickets/actions";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -194,8 +194,19 @@ export function createApiClient(
       return request<Ticket>(`/api/tickets/${id}`);
     },
 
-    async updateTicket(id: string, action: TicketActionId): Promise<Ticket> {
+    async updateTicket(id: string, action: TicketLifecycleId): Promise<Ticket> {
       return request<Ticket>(`/api/tickets/${id}/${action}`, { method: "PUT" });
+    },
+
+    async listUsers(): Promise<User[]> {
+      return request<User[]>("/api/users/list");
+    },
+
+    async createHandover(ticketId: string, toUser: string, reason: string): Promise<Handover> {
+      return request<Handover>(`/api/tickets/${ticketId}/handover`, {
+        method: "POST",
+        body: JSON.stringify({ to_user: toUser, reason }),
+      });
     },
 
     async listComments(ticketId: string): Promise<Comment[]> {
@@ -238,6 +249,17 @@ export function createApiClient(
       return request<Handover>(`/api/handovers/${id}/respond`, {
         method: "POST",
         body: JSON.stringify({ status }),
+      });
+    },
+
+    async listAllHandovers(): Promise<Handover[]> {
+      return request<Handover[]>("/api/handovers/all");
+    },
+
+    async resolveHandover(id: string, action: HandoverAdminAction): Promise<Handover> {
+      return request<Handover>(`/api/handovers/${id}/admin_resolve`, {
+        method: "PUT",
+        body: JSON.stringify({ action }),
       });
     },
 

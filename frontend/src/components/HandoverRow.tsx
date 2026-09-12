@@ -1,16 +1,16 @@
 import { Link } from "react-router";
 
 import { formatTimestamp, shortId } from "../tickets/format";
-import type { Handover, HandoverResponse } from "../types/api";
+import type { Handover } from "../types/api";
 
 export function HandoverRow({
   handover,
   busy,
-  onRespond,
+  actions,
 }: {
   handover: Handover;
   busy: boolean;
-  onRespond: (status: HandoverResponse) => void;
+  actions: { label: string; onClick: () => void }[];
 }) {
   return (
     <div className="handover-row">
@@ -26,22 +26,17 @@ export function HandoverRow({
         {formatTimestamp(handover.created_at)}
       </p>
       <div className="handover-actions">
-        <button
-          className="pill pill-inline"
-          type="button"
-          disabled={busy}
-          onClick={() => onRespond("Accepted")}
-        >
-          Accept
-        </button>
-        <button
-          className="pill pill-inline"
-          type="button"
-          disabled={busy}
-          onClick={() => onRespond("Rejected")}
-        >
-          Reject
-        </button>
+        {actions.map((action) => (
+          <button
+            key={action.label}
+            className="pill pill-inline"
+            type="button"
+            disabled={busy}
+            onClick={action.onClick}
+          >
+            {action.label}
+          </button>
+        ))}
       </div>
     </div>
   );

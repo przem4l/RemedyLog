@@ -318,6 +318,51 @@ describe("createApiClient", () => {
       status: "Accepted",
     });
   });
+
+  it("lists users and creates a handover", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      const path = String(input);
+      if (path === "/api/users/list") {
+        expect(authHeader(init)).toBe("Bearer tok");
+        return jsonResponse(200, [{ id: "u2", email: "mid@ghost.local", role: "mid" }]);
+      }
+      expect(path).toBe("/api/tickets/t1/handover");
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(String(init?.body))).toEqual({
+        to_user: "u2",
+        reason: "need backup",
+      });
+      return jsonResponse(201, { id: "h1", to_user: "u2" });
+    });
+
+    await expect(client.listUsers()).resolves.toMatchObject([{ id: "u2" }]);
+    await expect(client.createHandover("t1", "u2", "need backup")).resolves.toMatchObject({
+      id: "h1",
+    });
+  });
+
+  it("lists all pending handovers and admin-resolves them", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      const path = String(input);
+      if (path === "/api/handovers/all") {
+        expect(authHeader(init)).toBe("Bearer tok");
+        return jsonResponse(200, [{ id: "h1", status: "Pending" }]);
+      }
+      expect(path).toBe("/api/handovers/h1/admin_resolve");
+      expect(init?.method).toBe("PUT");
+      expect(JSON.parse(String(init?.body))).toEqual({ action: "cancel" });
+      return jsonResponse(200, { id: "h1", status: "Cancelled" });
+    });
+
+    await expect(client.listAllHandovers()).resolves.toMatchObject([{ id: "h1" }]);
+    await expect(client.resolveHandover("h1", "cancel")).resolves.toMatchObject({
+      status: "Cancelled",
+    });
+  });
 });
 
 function contentType(init?: RequestInit): string | null {

@@ -1,6 +1,5 @@
-import { useState } from "react";
-
 import type { TicketAction, TicketActionId } from "../tickets/actions";
+import { useConfirmAction } from "./useConfirmAction";
 
 export function TicketActions({
   primary,
@@ -13,9 +12,7 @@ export function TicketActions({
   busy: boolean;
   onAction: (id: TicketActionId) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const extras = primary ? overflow : [];
-  const visible = primary ? [] : overflow;
+  const { request, dialog } = useConfirmAction(busy);
 
   if (!primary && overflow.length === 0) {
     return null;
@@ -24,51 +21,31 @@ export function TicketActions({
   return (
     <div className="ticket-actions">
       {primary ? (
-        <button className="pill" type="button" disabled={busy} onClick={() => onAction(primary.id)}>
+        <button
+          className="pill"
+          type="button"
+          disabled={busy}
+          onClick={() => request(primary.id, () => onAction(primary.id))}
+        >
           {primary.label}
         </button>
       ) : null}
-      {visible.map((action) => (
-        <button
-          key={action.id}
-          className={visible.length === 1 ? "pill" : "pill pill-inline"}
-          type="button"
-          disabled={busy}
-          onClick={() => onAction(action.id)}
-        >
-          {action.label}
-        </button>
-      ))}
-      {extras.length > 0 ? (
-        <div className="action-more">
-          <button
-            className="chip"
-            type="button"
-            aria-expanded={open}
-            aria-label="More actions"
-            disabled={busy}
-            onClick={() => setOpen((current) => !current)}
-          >
-            …
-          </button>
-          {open
-            ? extras.map((action) => (
-                <button
-                  key={action.id}
-                  className="chip"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    setOpen(false);
-                    onAction(action.id);
-                  }}
-                >
-                  {action.label}
-                </button>
-              ))
-            : null}
+      {overflow.length > 0 ? (
+        <div className="action-secondary">
+          {overflow.map((action) => (
+            <button
+              key={action.id}
+              className="pill pill-inline"
+              type="button"
+              disabled={busy}
+              onClick={() => request(action.id, () => onAction(action.id))}
+            >
+              {action.label}
+            </button>
+          ))}
         </div>
       ) : null}
+      {dialog}
     </div>
   );
 }

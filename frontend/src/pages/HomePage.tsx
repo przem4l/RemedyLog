@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { FilterChips } from "../components/FilterChips";
 import { MetricStrip } from "../components/MetricStrip";
 import { TicketRow } from "../components/TicketRow";
+import { useConfirmAction } from "../components/useConfirmAction";
 import { can } from "../rbac";
 import { filterTickets, queueMetrics, type QueueFilter } from "../tickets/metrics";
 import type { AnalyticsOverview, Ticket } from "../types/api";
@@ -14,12 +15,17 @@ const pageSize = 25;
 
 export function HomePage() {
   const { user, client } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const flash = (location.state as { flash?: string } | null)?.flash;
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [claimingId, setClaimingId] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [filter, setFilter] = useState<QueueFilter>("all");
+  const { request, dialog } = useConfirmAction(Boolean(claimingId));
 
   useEffect(() => {
     let cancelled = false;
@@ -73,17 +79,46 @@ export function HomePage() {
     }
   }
 
+  async function claim(ticketId: string) {
+    if (claimingId) {
+      return;
+    }
+    setClaimingId(ticketId);
+    setError("");
+    try {
+      await client.updateTicket(ticketId, "assign");
+      navigate(`/tickets/${ticketId}`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Something went wrong.");
+    } finally {
+      setClaimingId(null);
+    }
+  }
+
   const emptyMessage = can(user?.role ?? "client", "junior")
     ? "Queue is empty."
     : "No tickets yet — create the first one.";
   const metrics = tickets
     ? queueMetrics(tickets, user?.role ?? "client", user?.id ?? "", overview)
     : null;
-  const visible = tickets ? filterTickets(tickets, filter, user?.id ?? "") : [];
+  const visible = tickets
+    ? filterTickets(tickets, filter, user?.id ?? "", user?.role ?? "client")
+    : [];
+  const staff = can(user?.role ?? "client", "junior");
+  const senior = can(user?.role ?? "client", "senior");
+  const filterEmpty =
+    tickets && tickets.length > 0 && visible.length === 0
+      ? filter === "all" && staff && !senior
+        ? "Your tickets will show here. Unassigned work is under Inbox."
+        : filter === "inbox"
+          ? "No unassigned tickets to claim."
+          : "No tickets match this filter."
+      : "";
 
   return (
     <main className="page page-app">
       <h1 className="brand">Queue</h1>
+      {flash ? <p className="muted">{flash}</p> : null}
       {metrics ? <MetricStrip cells={metrics} /> : null}
       {tickets ? <FilterChips value={filter} onChange={setFilter} /> : null}
       {error ? <p className="error">{error}</p> : null}
@@ -98,14 +133,17 @@ export function HomePage() {
           ) : null}
         </p>
       ) : null}
-      {tickets && tickets.length > 0 && visible.length === 0 ? (
-        <p className="muted">No tickets match this filter.</p>
-      ) : null}
+      {filterEmpty ? <p className="muted">{filterEmpty}</p> : null}
       {visible.length > 0 ? (
         <ul className="ticket-list">
           {visible.map((ticket) => (
             <li key={ticket.id}>
-              <TicketRow ticket={ticket} />
+              <TicketRow
+                ticket={ticket}
+                user={user ?? { id: "", role: "client" }}
+                busy={claimingId === ticket.id}
+                onClaim={() => request("assign", () => void claim(ticket.id))}
+              />
             </li>
           ))}
         </ul>
@@ -115,6 +153,7 @@ export function HomePage() {
           Load more
         </button>
       ) : null}
+      {dialog}
     </main>
   );
 }

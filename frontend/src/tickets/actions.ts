@@ -1,7 +1,7 @@
 import { can } from "../rbac";
 import type { Ticket } from "../types/api";
 
-export type TicketActionId =
+export type TicketLifecycleId =
   | "assign"
   | "unassign"
   | "suspend"
@@ -9,6 +9,8 @@ export type TicketActionId =
   | "resolve"
   | "client_approve"
   | "close";
+
+export type TicketActionId = TicketLifecycleId | "handover";
 
 export type TicketAction = {
   id: TicketActionId;
@@ -46,6 +48,7 @@ export function ticketActions(
   }
   if (active && mine && !ticket.is_suspended) {
     available.push({ id: "resolve", label: "Resolve" });
+    available.push({ id: "handover", label: "Handover" });
   }
   if (owned && ticket.status === "Solved") {
     available.push({ id: "client_approve", label: "Approve" });
@@ -58,4 +61,37 @@ export function ticketActions(
   const primary = primaryId ? (available.find((action) => action.id === primaryId) ?? null) : null;
   const overflow = available.filter((action) => action.id !== primary?.id);
   return { primary, overflow };
+}
+
+export type ConfirmActionId =
+  | TicketActionId
+  | "accept_handover"
+  | "reject_handover"
+  | "cancel_handover";
+
+export function confirmActionCopy(id: ConfirmActionId): string {
+  switch (id) {
+    case "assign":
+      return "Assign this ticket to you?";
+    case "unassign":
+      return "Unassign this ticket?";
+    case "suspend":
+      return "Suspend this ticket?";
+    case "resume":
+      return "Resume this ticket?";
+    case "resolve":
+      return "Resolve this ticket?";
+    case "client_approve":
+      return "Approve this ticket?";
+    case "close":
+      return "Close this ticket?";
+    case "handover":
+      return "Request a handover?";
+    case "accept_handover":
+      return "Accept this handover?";
+    case "reject_handover":
+      return "Reject this handover?";
+    case "cancel_handover":
+      return "Cancel this handover?";
+  }
 }

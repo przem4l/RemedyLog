@@ -1,10 +1,11 @@
 import { Link } from "react-router";
 
+import { canClaimTicket, canOpenTicket } from "../tickets/access";
 import { formatSlaLabel, slaKind, statusProgress } from "../tickets/format";
 import type { Ticket } from "../types/api";
 import { CategoryThumb } from "./CategoryThumb";
 
-export function TicketRow({ ticket, now }: { ticket: Ticket; now?: Date }) {
+function TicketCopy({ ticket, now }: { ticket: Ticket; now?: Date }) {
   const at = now ?? new Date();
   const kind = slaKind(ticket, at);
   const sla = formatSlaLabel(ticket, at);
@@ -13,25 +14,60 @@ export function TicketRow({ ticket, now }: { ticket: Ticket; now?: Date }) {
     : ticket.category;
 
   return (
-    <Link to={`/tickets/${ticket.id}`} className="ticket-row">
-      <CategoryThumb category={ticket.category} />
-      <span className="ticket-copy">
-        <span className="ticket-title">
-          {ticket.priority === "Critical" ? <span className="dot-critical" /> : null}
-          {ticket.title}
-        </span>
-        <span className="ticket-meta">
-          {ticket.priority} · {category}
-          {sla ? (
-            <>
-              {" · "}
-              <span className={`sla-${kind}`}>{sla}</span>
-            </>
-          ) : null}
-          {" · "}
-          {statusProgress(ticket.status)}
-        </span>
+    <span className="ticket-copy">
+      <span className="ticket-title">
+        {ticket.priority === "Critical" ? <span className="dot-critical" /> : null}
+        {ticket.title}
       </span>
-    </Link>
+      <span className="ticket-meta">
+        {ticket.priority} · {category}
+        {sla ? (
+          <>
+            {" · "}
+            <span className={`sla-${kind}`}>{sla}</span>
+          </>
+        ) : null}
+        {" · "}
+        {statusProgress(ticket.status)}
+      </span>
+    </span>
+  );
+}
+
+export function TicketRow({
+  ticket,
+  user,
+  busy,
+  onClaim,
+  now,
+}: {
+  ticket: Ticket;
+  user: { id: string; role: string };
+  busy?: boolean;
+  onClaim?: () => void;
+  now?: Date;
+}) {
+  const openable = canOpenTicket(ticket, user);
+  const claimable = canClaimTicket(ticket, user);
+
+  if (openable) {
+    return (
+      <Link to={`/tickets/${ticket.id}`} className="ticket-row">
+        <CategoryThumb category={ticket.category} />
+        <TicketCopy ticket={ticket} now={now} />
+      </Link>
+    );
+  }
+
+  return (
+    <div className="ticket-row">
+      <CategoryThumb category={ticket.category} />
+      <TicketCopy ticket={ticket} now={now} />
+      {claimable && onClaim ? (
+        <button className="pill pill-inline" type="button" disabled={busy} onClick={onClaim}>
+          Assign to me
+        </button>
+      ) : null}
+    </div>
   );
 }
