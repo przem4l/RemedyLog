@@ -1,4 +1,4 @@
-import type { AnalyticsOverview, CategorySuggestion, ErrorBody, SessionResponse, Ticket, User } from "../types/api";
+import type { AnalyticsOverview, Attachment, CategorySuggestion, Comment, ErrorBody, SessionResponse, Ticket, User } from "../types/api";
 import type { TicketActionId } from "../tickets/actions";
 
 export class ApiError extends Error {
@@ -75,9 +75,9 @@ export function createApiClient(
     return true;
   }
 
-  async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  async function send(path: string, options: RequestOptions = {}): Promise<Response> {
     const headers = new Headers(options.headers);
-    if (options.body && !headers.has("Content-Type")) {
+    if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
 
@@ -90,16 +90,26 @@ export function createApiClient(
     if (res.status === 401 && !options.skipAuth && !options.skipRefresh) {
       const ok = await refreshSession();
       if (ok) {
-        return request<T>(path, { ...options, skipRefresh: true });
+        return send(path, { ...options, skipRefresh: true });
       }
     }
     if (!res.ok) {
       throw await parseError(res);
     }
+    return res;
+  }
+
+  async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+    const res = await send(path, options);
     if (res.status === 204) {
       return undefined as T;
     }
     return (await res.json()) as T;
+  }
+
+  async function requestBlob(path: string, options: RequestOptions = {}): Promise<Blob> {
+    const res = await send(path, options);
+    return res.blob();
   }
 
   return {
@@ -186,6 +196,34 @@ export function createApiClient(
 
     async updateTicket(id: string, action: TicketActionId): Promise<Ticket> {
       return request<Ticket>(`/api/tickets/${id}/${action}`, { method: "PUT" });
+    },
+
+    async listComments(ticketId: string): Promise<Comment[]> {
+      return request<Comment[]>(`/api/tickets/${ticketId}/comments`);
+    },
+
+    async createComment(ticketId: string, content: string): Promise<Comment> {
+      return request<Comment>(`/api/tickets/${ticketId}/comments`, {
+        method: "POST",
+        body: JSON.stringify({ content }),
+      });
+    },
+
+    async listAttachments(ticketId: string): Promise<Attachment[]> {
+      return request<Attachment[]>(`/api/tickets/${ticketId}/attachments`);
+    },
+
+    async uploadAttachment(ticketId: string, file: File): Promise<Attachment> {
+      const body = new FormData();
+      body.append("attachment", file);
+      return request<Attachment>(`/api/tickets/${ticketId}/attachments`, {
+        method: "POST",
+        body,
+      });
+    },
+
+    async attachmentFile(id: string): Promise<Blob> {
+      return requestBlob(`/api/attachments/${id}/file`);
     },
 
     async logout(): Promise<void> {

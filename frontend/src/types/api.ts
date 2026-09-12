@@ -44,3 +44,22 @@ export type CategorySuggestion = {
   category: string;
   subcategory?: string | null;
 };
+
+export type Comment = {
+  id: string;
+  ticket_id: string;
+  user_id: string;
+  content: string;
+  created_at: string;
+};
+
+export type Attachment = {
+  id: string;
+  ticket_id: string;
+  user_id: string;
+  file_name: string;
+  file_url: string;
+  mime_type: string;
+  size_bytes: number;
+  created_at: string;
+};

@@ -1,0 +1,65 @@
+import { useState, type FormEvent } from "react";
+
+import { formatTimestamp, shortId } from "../tickets/format";
+import type { Comment } from "../types/api";
+
+export function TicketThread({
+  comments,
+  userId,
+  busy,
+  error,
+  onSend,
+}: {
+  comments: Comment[];
+  userId: string;
+  busy: boolean;
+  error: string;
+  onSend: (content: string) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState("");
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    const content = draft.trim();
+    if (!content || busy) {
+      return;
+    }
+    try {
+      await onSend(content);
+      setDraft("");
+    } catch {
+      // parent surfaces the error
+    }
+  }
+
+  return (
+    <section className="thread" aria-label="Comments">
+      {comments.length === 0 ? <p className="muted">No comments yet.</p> : null}
+      {comments.map((comment) => (
+        <article key={comment.id} className="comment">
+          <p className="ticket-meta">
+            {comment.user_id === userId ? "You" : shortId(comment.user_id)}
+            {" · "}
+            {formatTimestamp(comment.created_at)}
+          </p>
+          <p className="comment-body">{comment.content}</p>
+        </article>
+      ))}
+      {error ? <p className="error">{error}</p> : null}
+      <form className="composer" onSubmit={(event) => void onSubmit(event)}>
+        <label className="field">
+          <span>Comment</span>
+          <textarea
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            maxLength={5000}
+            required
+          />
+        </label>
+        <button className="pill" type="submit" disabled={busy || draft.trim().length === 0}>
+          Send
+        </button>
+      </form>
+    </section>
+  );
+}
