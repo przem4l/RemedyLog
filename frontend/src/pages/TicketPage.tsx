@@ -1,26 +1,29 @@
 import { useCallback, useEffect, useState } from "react";
-import { useLocation, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { CategoryThumb } from "../components/CategoryThumb";
 import { MetricStrip } from "../components/MetricStrip";
+import { HandoverForm } from "../components/HandoverForm";
 import { TicketActions } from "../components/TicketActions";
 import { TicketAttachments } from "../components/TicketAttachments";
 import { TicketAudit } from "../components/TicketAudit";
 import { TicketThread } from "../components/TicketThread";
 import { ticketActions, type TicketActionId } from "../tickets/actions";
 import { isAllowedImage } from "../tickets/attachments";
+import { handoverTargets } from "../tickets/handover";
 import {
   formatTimestamp,
   shortId,
   ticketDetailMetrics,
 } from "../tickets/format";
-import type { Attachment, AuditLog, Comment, Ticket } from "../types/api";
+import type { Attachment, AuditLog, Comment, Ticket, User } from "../types/api";
 
 export function TicketPage() {
   const { id } = useParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const { client, user } = useAuth();
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
@@ -34,6 +37,10 @@ export function TicketPage() {
   const [busy, setBusy] = useState(false);
   const [commentBusy, setCommentBusy] = useState(false);
   const [attachBusy, setAttachBusy] = useState(false);
+  const [handoverOpen, setHandoverOpen] = useState(false);
+  const [handoverUsers, setHandoverUsers] = useState<User[] | null>(null);
+  const [handoverError, setHandoverError] = useState("");
+  const [handoverFlash, setHandoverFlash] = useState("");
   const [now, setNow] = useState(() => new Date());
   const flash = (location.state as { flash?: string } | null)?.flash;
   const loadFile = useCallback((fileId: string) => client.attachmentFile(fileId), [client]);
@@ -56,6 +63,9 @@ export function TicketPage() {
       setCommentError("");
       setAttachError("");
       setLogError("");
+      setHandoverOpen(false);
+      setHandoverError("");
+      setHandoverFlash("");
       setTicket(null);
       setComments([]);
       setAttachments([]);
@@ -97,9 +107,15 @@ export function TicketPage() {
           }
         }
       } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof ApiError ? err.message : "Something went wrong.");
+        if (cancelled) {
+          return;
         }
+        const message = err instanceof ApiError ? err.message : "Something went wrong.";
+        if (err instanceof ApiError && (err.status === 403 || err.status === 404)) {
+          navigate("/", { replace: true, state: { flash: message } });
+          return;
+        }
+        setError(message);
       }
     }
 
@@ -107,7 +123,7 @@ export function TicketPage() {
     return () => {
       cancelled = true;
     };
-  }, [client, id]);
+  }, [client, id, navigate]);
 
   const category = ticket
     ? ticket.subcategory
@@ -120,6 +136,20 @@ export function TicketPage() {
     if (!ticket || busy) {
       return;
     }
+    if (action === "handover") {
+      setHandoverFlash("");
+      setHandoverError("");
+      setHandoverOpen(true);
+      if (handoverUsers === null) {
+        try {
+          setHandoverUsers(await client.listUsers());
+        } catch (err) {
+          setHandoverError(err instanceof ApiError ? err.message : "Couldn't load users.");
+          setHandoverUsers([]);
+        }
+      }
+      return;
+    }
     setBusy(true);
     setActionError("");
     try {
@@ -127,6 +157,23 @@ export function TicketPage() {
       await refreshLogs(ticket.id);
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : "Something went wrong.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onHandover(toUser: string, reason: string) {
+    if (!ticket) {
+      return;
+    }
+    setBusy(true);
+    setHandoverError("");
+    try {
+      await client.createHandover(ticket.id, toUser, reason);
+      setHandoverOpen(false);
+      setHandoverFlash("Handover requested.");
+    } catch (err) {
+      setHandoverError(err instanceof ApiError ? err.message : "Something went wrong.");
     } finally {
       setBusy(false);
     }
@@ -184,7 +231,14 @@ export function TicketPage() {
   return (
     <main className="page page-app">
       {flash ? <p className="muted">{flash}</p> : null}
-      {error ? <p className="error">{error}</p> : null}
+      {error ? (
+        <>
+          <p className="error">{error}</p>
+          <Link className="link" to="/">
+            Back to queue
+          </Link>
+        </>
+      ) : null}
       {!ticket && !error ? <p className="muted">Loading…</p> : null}
       {ticket ? (
         <>
@@ -211,6 +265,7 @@ export function TicketPage() {
             Updated {formatTimestamp(ticket.updated_at)}
           </p>
           {actionError ? <p className="error">{actionError}</p> : null}
+          {handoverFlash ? <p className="muted">{handoverFlash}</p> : null}
           {actions ? (
             <TicketActions
               primary={actions.primary}
@@ -218,6 +273,19 @@ export function TicketPage() {
               busy={busy}
               onAction={(action) => void onAction(action)}
             />
+          ) : null}
+          {handoverOpen ? (
+            handoverUsers === null ? (
+              <p className="muted">Loading…</p>
+            ) : (
+              <HandoverForm
+                users={handoverTargets(handoverUsers, user?.id ?? "")}
+                busy={busy}
+                error={handoverError}
+                onSubmit={onHandover}
+                onCancel={() => setHandoverOpen(false)}
+              />
+            )
           ) : null}
           <TicketThread
             comments={comments}

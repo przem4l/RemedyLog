@@ -91,9 +91,21 @@ describe("filterTickets", () => {
     ticket({ id: "paused", status: "Open", assigned_to: "junior-1", is_suspended: true }),
   ];
 
-  it("keeps the full page on All", () => {
+  it("keeps the full page on All for senior and client", () => {
     expect(filterTickets(rows, "all", "junior-1").map((row) => row.id)).toEqual([
       "open",
+      "mine",
+      "paused",
+    ]);
+    expect(filterTickets(rows, "all", "junior-1", "senior").map((row) => row.id)).toEqual([
+      "open",
+      "mine",
+      "paused",
+    ]);
+  });
+
+  it("hides unassigned inbox tickets from All for junior", () => {
+    expect(filterTickets(rows, "all", "junior-1", "junior").map((row) => row.id)).toEqual([
       "mine",
       "paused",
     ]);

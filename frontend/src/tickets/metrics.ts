@@ -24,6 +24,7 @@ export function filterTickets(
   tickets: Ticket[],
   filter: QueueFilter,
   userId: string,
+  role = "client",
 ): Ticket[] {
   switch (filter) {
     case "mine":
@@ -33,6 +34,11 @@ export function filterTickets(
     case "paused":
       return tickets.filter((ticket) => ticket.is_suspended);
     default:
+      if (can(role, "junior") && !can(role, "senior")) {
+        return tickets.filter(
+          (ticket) => ticket.user_id === userId || ticket.assigned_to === userId,
+        );
+      }
       return tickets;
   }
 }

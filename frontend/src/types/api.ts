@@ -84,3 +84,5 @@ export type Handover = {
 };
 
 export type HandoverResponse = "Accepted" | "Rejected";
+
+export type HandoverAdminAction = "accept" | "cancel";

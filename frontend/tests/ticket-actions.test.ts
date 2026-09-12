@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ticketActions } from "../src/tickets/actions";
+import { confirmActionCopy, ticketActions } from "../src/tickets/actions";
 import type { Ticket } from "../src/types/api";
 
 function ticket(overrides: Partial<Ticket> = {}): Ticket {
@@ -33,7 +33,23 @@ describe("ticketActions", () => {
       role: "junior",
     });
     expect(primary).toEqual({ id: "resolve", label: "Resolve" });
-    expect(overflow.map((action) => action.id)).toEqual(["unassign", "suspend"]);
+    expect(overflow.map((action) => action.id)).toEqual(["unassign", "suspend", "handover"]);
+  });
+
+  it("offers handover only to the assignee of an active ticket", () => {
+    const mine = ticket({ assigned_to: "junior-1" });
+    expect(ticketActions(mine, { id: "junior-1", role: "junior" }).overflow.map((a) => a.id)).toContain(
+      "handover",
+    );
+    expect(
+      ticketActions(ticket({ assigned_to: "junior-1", is_suspended: true }), {
+        id: "junior-1",
+        role: "junior",
+      }).overflow.map((action) => action.id),
+    ).not.toContain("handover");
+    expect(
+      ticketActions(mine, { id: "senior-1", role: "senior" }).overflow.map((action) => action.id),
+    ).not.toContain("handover");
   });
 
   it("offers Approve only to the owner of a Solved ticket", () => {
@@ -43,6 +59,19 @@ describe("ticketActions", () => {
       label: "Approve",
     });
     expect(ticketActions(solved, { id: "junior-1", role: "junior" }).primary).toBeNull();
+  });
+
+  it("has confirm copy for ticket and handover mutations", () => {
+    expect(confirmActionCopy("assign")).toBe("Assign this ticket to you?");
+    expect(confirmActionCopy("unassign")).toBe("Unassign this ticket?");
+    expect(confirmActionCopy("resume")).toBe("Resume this ticket?");
+    expect(confirmActionCopy("resolve")).toBe("Resolve this ticket?");
+    expect(confirmActionCopy("client_approve")).toBe("Approve this ticket?");
+    expect(confirmActionCopy("close")).toBe("Close this ticket?");
+    expect(confirmActionCopy("handover")).toBe("Request a handover?");
+    expect(confirmActionCopy("accept_handover")).toBe("Accept this handover?");
+    expect(confirmActionCopy("reject_handover")).toBe("Reject this handover?");
+    expect(confirmActionCopy("cancel_handover")).toBe("Cancel this handover?");
   });
 
   it("lets senior close a Client Approved ticket", () => {
