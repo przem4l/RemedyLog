@@ -176,6 +176,22 @@
   text-decoration: none;
 }
 
+.handover-row {
+  padding: 0.85rem 0;
+}
+
+.handover-row .ticket-title {
+  color: inherit;
+  text-decoration: none;
+}
+
+.handover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+}
+
 .ticket-thumb {
   display: flex;
   flex: 0 0 44px;
@@ -380,4 +396,20 @@
 
 .dropzone input {
   display: none;
+}
+
+.audit {
+  margin-top: 2.5rem;
+}
+
+.audit summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 1rem;
+}
+
+.audit-row {
+  margin: 0.85rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
 }

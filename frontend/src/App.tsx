@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from "react-router";
 import { AppShell } from "./components/AppShell";
 import { RequireRole } from "./components/RequireRole";
 import { ChangePasswordPage } from "./pages/ChangePasswordPage";
+import { HandoversPage } from "./pages/HandoversPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { MePage } from "./pages/MePage";
@@ -23,7 +24,7 @@ export function App() {
           path="/handovers"
           element={
             <RequireRole min="junior">
-              <PlaceholderPage title="Handovers" />
+              <HandoversPage />
             </RequireRole>
           }
         />

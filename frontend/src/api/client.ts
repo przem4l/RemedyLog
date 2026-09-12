@@ -1,4 +1,4 @@
-import type { AnalyticsOverview, Attachment, CategorySuggestion, Comment, ErrorBody, SessionResponse, Ticket, User } from "../types/api";
+import type { AnalyticsOverview, Attachment, AuditLog, CategorySuggestion, Comment, ErrorBody, Handover, HandoverResponse, SessionResponse, Ticket, User } from "../types/api";
 import type { TicketActionId } from "../tickets/actions";
 
 export class ApiError extends Error {
@@ -224,6 +224,21 @@ export function createApiClient(
 
     async attachmentFile(id: string): Promise<Blob> {
       return requestBlob(`/api/attachments/${id}/file`);
+    },
+
+    async listAuditLogs(ticketId: string): Promise<AuditLog[]> {
+      return request<AuditLog[]>(`/api/tickets/${ticketId}/logs`);
+    },
+
+    async listPendingHandovers(): Promise<Handover[]> {
+      return request<Handover[]>("/api/handovers/pending");
+    },
+
+    async respondHandover(id: string, status: HandoverResponse): Promise<Handover> {
+      return request<Handover>(`/api/handovers/${id}/respond`, {
+        method: "POST",
+        body: JSON.stringify({ status }),
+      });
     },
 
     async logout(): Promise<void> {
