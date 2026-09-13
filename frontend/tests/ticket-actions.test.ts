@@ -61,6 +61,21 @@ describe("ticketActions", () => {
     expect(ticketActions(solved, { id: "junior-1", role: "junior" }).primary).toBeNull();
   });
 
+  it("offers Force assign to seniors on active tickets", () => {
+    const open = ticket({ assigned_to: "junior-1" });
+    expect(
+      ticketActions(open, { id: "senior-1", role: "senior" }).overflow.map((action) => action.id),
+    ).toContain("force_assign");
+    expect(
+      ticketActions(ticket({ status: "Closed" }), { id: "senior-1", role: "senior" }).overflow.map(
+        (action) => action.id,
+      ),
+    ).not.toContain("force_assign");
+    expect(
+      ticketActions(open, { id: "junior-1", role: "junior" }).overflow.map((action) => action.id),
+    ).not.toContain("force_assign");
+  });
+
   it("has confirm copy for ticket and handover mutations", () => {
     expect(confirmActionCopy("assign")).toBe("Assign this ticket to you?");
     expect(confirmActionCopy("unassign")).toBe("Unassign this ticket?");
@@ -69,9 +84,11 @@ describe("ticketActions", () => {
     expect(confirmActionCopy("client_approve")).toBe("Approve this ticket?");
     expect(confirmActionCopy("close")).toBe("Close this ticket?");
     expect(confirmActionCopy("handover")).toBe("Request a handover?");
+    expect(confirmActionCopy("force_assign")).toBe("Force-assign this ticket?");
     expect(confirmActionCopy("accept_handover")).toBe("Accept this handover?");
     expect(confirmActionCopy("reject_handover")).toBe("Reject this handover?");
     expect(confirmActionCopy("cancel_handover")).toBe("Cancel this handover?");
+    expect(confirmActionCopy("reassign_handover")).toBe("Reassign this handover?");
   });
 
   it("lets senior close a Client Approved ticket", () => {

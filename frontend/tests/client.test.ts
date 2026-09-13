@@ -343,6 +343,22 @@ describe("createApiClient", () => {
     });
   });
 
+  it("force-assigns a ticket", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/tickets/t1/force_assign");
+      expect(init?.method).toBe("PUT");
+      expect(authHeader(init)).toBe("Bearer tok");
+      expect(JSON.parse(String(init?.body))).toEqual({ assigned_to: "u2" });
+      return jsonResponse(200, { id: "t1", assigned_to: "u2" });
+    });
+
+    await expect(client.forceAssignTicket("t1", "u2")).resolves.toMatchObject({
+      assigned_to: "u2",
+    });
+  });
+
   it("lists all pending handovers and admin-resolves them", async () => {
     const store = memoryStore();
     store.setAccess("tok");
@@ -360,6 +376,25 @@ describe("createApiClient", () => {
 
     await expect(client.listAllHandovers()).resolves.toMatchObject([{ id: "h1" }]);
     await expect(client.resolveHandover("h1", "cancel")).resolves.toMatchObject({
+      status: "Cancelled",
+    });
+  });
+
+  it("admin-reassigns a pending handover", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/handovers/h1/admin_resolve");
+      expect(init?.method).toBe("PUT");
+      expect(authHeader(init)).toBe("Bearer tok");
+      expect(JSON.parse(String(init?.body))).toEqual({
+        action: "reassign",
+        target_user_id: "u3",
+      });
+      return jsonResponse(200, { id: "h1", status: "Cancelled" });
+    });
+
+    await expect(client.resolveHandover("h1", "reassign", "u3")).resolves.toMatchObject({
       status: "Cancelled",
     });
   });
