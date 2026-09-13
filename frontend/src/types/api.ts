@@ -64,6 +64,27 @@ export type SLASetting = {
   updated_at: string;
 };
 
+export type GlobalSetting = {
+  key: string;
+  value: string;
+  updated_at: string;
+};
+
+export type RoutingRule = {
+  id: string;
+  assigned_to: string;
+  created_at: string;
+  category: string;
+  subcategory: string | null;
+};
+
+export type VIPRouting = {
+  id: string;
+  client_id: string;
+  technician_id: string;
+  created_at: string;
+};
+
 export type CategorySuggestion = {
   category: string;
   subcategory?: string | null;

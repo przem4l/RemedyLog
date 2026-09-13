@@ -384,6 +384,43 @@ describe("createApiClient", () => {
     ]);
   });
 
+  it("updates a role limit", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/role-limits/mid");
+      expect(init?.method).toBe("PUT");
+      expect(authHeader(init)).toBe("Bearer tok");
+      expect(JSON.parse(String(init?.body))).toEqual({ limit: 8 });
+      return jsonResponse(200, { role_name: "mid", max_concurrent_tickets: 8 });
+    });
+
+    await expect(client.updateRoleLimit("mid", 8)).resolves.toMatchObject({
+      max_concurrent_tickets: 8,
+    });
+  });
+
+  it("creates a user", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/users");
+      expect(init?.method).toBe("POST");
+      expect(authHeader(init)).toBe("Bearer tok");
+      expect(JSON.parse(String(init?.body))).toEqual({
+        email: "new@ghost.local",
+        password: "Strong1!",
+        role: "junior",
+      });
+      return jsonResponse(201, { id: "u9", email: "new@ghost.local", role: "junior" });
+    });
+
+    await expect(client.createUser("new@ghost.local", "Strong1!", "junior")).resolves.toMatchObject({
+      id: "u9",
+      role: "junior",
+    });
+  });
+
   it("loads and updates SLA settings", async () => {
     const store = memoryStore();
     store.setAccess("tok");
@@ -404,6 +441,78 @@ describe("createApiClient", () => {
     await expect(client.updateSla("Critical", 6)).resolves.toMatchObject({
       deadline_hours: 6,
     });
+  });
+
+  it("loads and updates global settings", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(authHeader(init)).toBe("Bearer tok");
+      if (String(input) === "/api/settings") {
+        return jsonResponse(200, [{ key: "business_hours_start", value: "09:00" }]);
+      }
+      expect(String(input)).toBe("/api/settings/business_hours_start");
+      expect(init?.method).toBe("PUT");
+      expect(JSON.parse(String(init?.body))).toEqual({ value: "08:00" });
+      return jsonResponse(200, { key: "business_hours_start", value: "08:00" });
+    });
+
+    await expect(client.globalSettings()).resolves.toMatchObject([
+      { key: "business_hours_start", value: "09:00" },
+    ]);
+    await expect(client.updateSetting("business_hours_start", "08:00")).resolves.toMatchObject({
+      value: "08:00",
+    });
+  });
+
+  it("lists and creates routing rules", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(authHeader(init)).toBe("Bearer tok");
+      if (String(input) === "/api/routing-rules" && init?.method !== "POST") {
+        return jsonResponse(200, [{ id: "r1", category: "Hardware", subcategory: "Printer" }]);
+      }
+      expect(String(input)).toBe("/api/routing-rules");
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(String(init?.body))).toEqual({
+        category: "Software",
+        subcategory: null,
+        assigned_to: "u2",
+      });
+      return jsonResponse(201, { id: "r2", category: "Software", assigned_to: "u2" });
+    });
+
+    await expect(client.routingRules()).resolves.toMatchObject([{ id: "r1" }]);
+    await expect(client.createRoutingRule("Software", "u2", null)).resolves.toMatchObject({
+      id: "r2",
+    });
+  });
+
+  it("lists, creates, and deletes VIP routes", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(authHeader(init)).toBe("Bearer tok");
+      const path = String(input);
+      if (path === "/api/vip-routing" && init?.method !== "POST" && init?.method !== "DELETE") {
+        return jsonResponse(200, [{ id: "v1", client_id: "c1", technician_id: "t1" }]);
+      }
+      if (path === "/api/vip-routing" && init?.method === "POST") {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          client_id: "c1",
+          technician_id: "t1",
+        });
+        return jsonResponse(201, { id: "v2", client_id: "c1", technician_id: "t1" });
+      }
+      expect(path).toBe("/api/vip-routing/v1");
+      expect(init?.method).toBe("DELETE");
+      return new Response(null, { status: 204 });
+    });
+
+    await expect(client.vipRoutings()).resolves.toMatchObject([{ id: "v1" }]);
+    await expect(client.createVipRouting("c1", "t1")).resolves.toMatchObject({ id: "v2" });
+    await expect(client.deleteVipRouting("v1")).resolves.toBeUndefined();
   });
 
   it("lists all pending handovers and admin-resolves them", async () => {
