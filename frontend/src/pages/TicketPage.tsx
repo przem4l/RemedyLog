@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { CategoryThumb } from "../components/CategoryThumb";
+import { ForceAssignForm } from "../components/ForceAssignForm";
 import { MetricStrip } from "../components/MetricStrip";
 import { HandoverForm } from "../components/HandoverForm";
 import { TicketActions } from "../components/TicketActions";
@@ -12,7 +13,7 @@ import { TicketAudit } from "../components/TicketAudit";
 import { TicketThread } from "../components/TicketThread";
 import { ticketActions, type TicketActionId } from "../tickets/actions";
 import { isAllowedImage } from "../tickets/attachments";
-import { handoverTargets } from "../tickets/handover";
+import { forceAssignTargets, handoverTargets } from "../tickets/handover";
 import {
   formatTimestamp,
   shortId,
@@ -38,9 +39,11 @@ export function TicketPage() {
   const [commentBusy, setCommentBusy] = useState(false);
   const [attachBusy, setAttachBusy] = useState(false);
   const [handoverOpen, setHandoverOpen] = useState(false);
-  const [handoverUsers, setHandoverUsers] = useState<User[] | null>(null);
+  const [forceAssignOpen, setForceAssignOpen] = useState(false);
+  const [staffUsers, setStaffUsers] = useState<User[] | null>(null);
   const [handoverError, setHandoverError] = useState("");
-  const [handoverFlash, setHandoverFlash] = useState("");
+  const [forceAssignError, setForceAssignError] = useState("");
+  const [actionFlash, setActionFlash] = useState("");
   const [now, setNow] = useState(() => new Date());
   const flash = (location.state as { flash?: string } | null)?.flash;
   const loadFile = useCallback((fileId: string) => client.attachmentFile(fileId), [client]);
@@ -64,8 +67,10 @@ export function TicketPage() {
       setAttachError("");
       setLogError("");
       setHandoverOpen(false);
+      setForceAssignOpen(false);
       setHandoverError("");
-      setHandoverFlash("");
+      setForceAssignError("");
+      setActionFlash("");
       setTicket(null);
       setComments([]);
       setAttachments([]);
@@ -132,22 +137,36 @@ export function TicketPage() {
     : "";
   const actions = ticket && user ? ticketActions(ticket, user) : null;
 
+  async function loadStaffUsers(setError: (message: string) => void) {
+    if (staffUsers !== null) {
+      return;
+    }
+    try {
+      setStaffUsers(await client.listUsers());
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't load users.");
+      setStaffUsers([]);
+    }
+  }
+
   async function onAction(action: TicketActionId) {
     if (!ticket || busy) {
       return;
     }
     if (action === "handover") {
-      setHandoverFlash("");
+      setActionFlash("");
       setHandoverError("");
+      setForceAssignOpen(false);
       setHandoverOpen(true);
-      if (handoverUsers === null) {
-        try {
-          setHandoverUsers(await client.listUsers());
-        } catch (err) {
-          setHandoverError(err instanceof ApiError ? err.message : "Couldn't load users.");
-          setHandoverUsers([]);
-        }
-      }
+      await loadStaffUsers(setHandoverError);
+      return;
+    }
+    if (action === "force_assign") {
+      setActionFlash("");
+      setForceAssignError("");
+      setHandoverOpen(false);
+      setForceAssignOpen(true);
+      await loadStaffUsers(setForceAssignError);
       return;
     }
     setBusy(true);
@@ -171,9 +190,27 @@ export function TicketPage() {
     try {
       await client.createHandover(ticket.id, toUser, reason);
       setHandoverOpen(false);
-      setHandoverFlash("Handover requested.");
+      setActionFlash("Handover requested.");
     } catch (err) {
       setHandoverError(err instanceof ApiError ? err.message : "Something went wrong.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onForceAssign(assignedTo: string) {
+    if (!ticket) {
+      return;
+    }
+    setBusy(true);
+    setForceAssignError("");
+    try {
+      setTicket(await client.forceAssignTicket(ticket.id, assignedTo));
+      setForceAssignOpen(false);
+      setActionFlash("Ticket force-assigned.");
+      await refreshLogs(ticket.id);
+    } catch (err) {
+      setForceAssignError(err instanceof ApiError ? err.message : "Something went wrong.");
     } finally {
       setBusy(false);
     }
@@ -265,7 +302,7 @@ export function TicketPage() {
             Updated {formatTimestamp(ticket.updated_at)}
           </p>
           {actionError ? <p className="error">{actionError}</p> : null}
-          {handoverFlash ? <p className="muted">{handoverFlash}</p> : null}
+          {actionFlash ? <p className="muted">{actionFlash}</p> : null}
           {actions ? (
             <TicketActions
               primary={actions.primary}
@@ -275,15 +312,28 @@ export function TicketPage() {
             />
           ) : null}
           {handoverOpen ? (
-            handoverUsers === null ? (
+            staffUsers === null ? (
               <p className="muted">Loading…</p>
             ) : (
               <HandoverForm
-                users={handoverTargets(handoverUsers, user?.id ?? "")}
+                users={handoverTargets(staffUsers, user?.id ?? "")}
                 busy={busy}
                 error={handoverError}
                 onSubmit={onHandover}
                 onCancel={() => setHandoverOpen(false)}
+              />
+            )
+          ) : null}
+          {forceAssignOpen ? (
+            staffUsers === null ? (
+              <p className="muted">Loading…</p>
+            ) : (
+              <ForceAssignForm
+                users={forceAssignTargets(staffUsers, ticket.assigned_to)}
+                busy={busy}
+                error={forceAssignError}
+                onSubmit={onForceAssign}
+                onCancel={() => setForceAssignOpen(false)}
               />
             )
           ) : null}

@@ -10,7 +10,7 @@ export type TicketLifecycleId =
   | "client_approve"
   | "close";
 
-export type TicketActionId = TicketLifecycleId | "handover";
+export type TicketActionId = TicketLifecycleId | "handover" | "force_assign";
 
 export type TicketAction = {
   id: TicketActionId;
@@ -50,6 +50,9 @@ export function ticketActions(
     available.push({ id: "resolve", label: "Resolve" });
     available.push({ id: "handover", label: "Handover" });
   }
+  if (senior && active) {
+    available.push({ id: "force_assign", label: "Force assign" });
+  }
   if (owned && ticket.status === "Solved") {
     available.push({ id: "client_approve", label: "Approve" });
   }
@@ -67,7 +70,8 @@ export type ConfirmActionId =
   | TicketActionId
   | "accept_handover"
   | "reject_handover"
-  | "cancel_handover";
+  | "cancel_handover"
+  | "reassign_handover";
 
 export function confirmActionCopy(id: ConfirmActionId): string {
   switch (id) {
@@ -87,11 +91,15 @@ export function confirmActionCopy(id: ConfirmActionId): string {
       return "Close this ticket?";
     case "handover":
       return "Request a handover?";
+    case "force_assign":
+      return "Force-assign this ticket?";
     case "accept_handover":
       return "Accept this handover?";
     case "reject_handover":
       return "Reject this handover?";
     case "cancel_handover":
       return "Cancel this handover?";
+    case "reassign_handover":
+      return "Reassign this handover?";
   }
 }

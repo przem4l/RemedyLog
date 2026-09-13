@@ -2,19 +2,24 @@ import { useEffect, useState } from "react";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
+import { ForceAssignForm } from "../components/ForceAssignForm";
 import { HandoverRow } from "../components/HandoverRow";
 import { useConfirmAction } from "../components/useConfirmAction";
 import { can } from "../rbac";
-import type { Handover, HandoverAdminAction, HandoverResponse } from "../types/api";
+import { forceAssignTargets } from "../tickets/handover";
+import type { Handover, HandoverAdminAction, HandoverResponse, User } from "../types/api";
 
 export function HandoversPage() {
   const { client, user } = useAuth();
   const senior = can(user?.role ?? "client", "senior");
   const [mine, setMine] = useState<Handover[] | null>(null);
   const [all, setAll] = useState<Handover[] | null>(null);
+  const [staffUsers, setStaffUsers] = useState<User[] | null>(null);
   const [error, setError] = useState("");
   const [allError, setAllError] = useState("");
+  const [reassignError, setReassignError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [reassignId, setReassignId] = useState<string | null>(null);
   const { request, dialog } = useConfirmAction(Boolean(busyId));
 
   useEffect(() => {
@@ -23,6 +28,8 @@ export function HandoversPage() {
     async function load() {
       setError("");
       setAllError("");
+      setReassignId(null);
+      setReassignError("");
       try {
         const next = await client.listPendingHandovers();
         if (!cancelled) {
@@ -59,6 +66,29 @@ export function HandoversPage() {
   function drop(id: string) {
     setMine((prev) => (prev ?? []).filter((item) => item.id !== id));
     setAll((prev) => (prev ?? []).filter((item) => item.id !== id));
+    if (reassignId === id) {
+      setReassignId(null);
+      setReassignError("");
+    }
+  }
+
+  async function loadStaffUsers() {
+    if (staffUsers !== null) {
+      return;
+    }
+    try {
+      setStaffUsers(await client.listUsers());
+    } catch (err) {
+      setReassignError(err instanceof ApiError ? err.message : "Couldn't load users.");
+      setStaffUsers([]);
+    }
+  }
+
+  async function openReassign(id: string) {
+    setAllError("");
+    setReassignError("");
+    setReassignId(id);
+    await loadStaffUsers();
   }
 
   async function onRespond(id: string, status: HandoverResponse) {
@@ -77,7 +107,7 @@ export function HandoversPage() {
     }
   }
 
-  async function onAdmin(id: string, action: HandoverAdminAction) {
+  async function onAdmin(id: string, action: Exclude<HandoverAdminAction, "reassign">) {
     if (busyId) {
       return;
     }
@@ -88,6 +118,22 @@ export function HandoversPage() {
       drop(id);
     } catch (err) {
       setAllError(err instanceof ApiError ? err.message : "Something went wrong.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function onReassign(id: string, targetUserId: string) {
+    if (busyId) {
+      return;
+    }
+    setBusyId(id);
+    setReassignError("");
+    try {
+      await client.resolveHandover(id, "reassign", targetUserId);
+      drop(id);
+    } catch (err) {
+      setReassignError(err instanceof ApiError ? err.message : "Something went wrong.");
     } finally {
       setBusyId(null);
     }
@@ -156,8 +202,30 @@ export function HandoversPage() {
                         onClick: () =>
                           request("cancel_handover", () => void onAdmin(handover.id, "cancel")),
                       },
+                      {
+                        label: "Reassign",
+                        onClick: () =>
+                          request("reassign_handover", () => void openReassign(handover.id)),
+                      },
                     ]}
                   />
+                  {reassignId === handover.id ? (
+                    staffUsers === null ? (
+                      <p className="muted">Loading…</p>
+                    ) : (
+                      <ForceAssignForm
+                        users={forceAssignTargets(staffUsers, handover.from_user)}
+                        busy={busyId === handover.id}
+                        error={reassignError}
+                        submitLabel="Reassign"
+                        onSubmit={(targetUserId) => onReassign(handover.id, targetUserId)}
+                        onCancel={() => {
+                          setReassignId(null);
+                          setReassignError("");
+                        }}
+                      />
+                    )
+                  ) : null}
                 </li>
               ))}
             </ul>

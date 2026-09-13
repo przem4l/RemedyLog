@@ -209,6 +209,13 @@ export function createApiClient(
       });
     },
 
+    async forceAssignTicket(id: string, assignedTo: string): Promise<Ticket> {
+      return request<Ticket>(`/api/tickets/${id}/force_assign`, {
+        method: "PUT",
+        body: JSON.stringify({ assigned_to: assignedTo }),
+      });
+    },
+
     async listComments(ticketId: string): Promise<Comment[]> {
       return request<Comment[]>(`/api/tickets/${ticketId}/comments`);
     },
@@ -256,10 +263,16 @@ export function createApiClient(
       return request<Handover[]>("/api/handovers/all");
     },
 
-    async resolveHandover(id: string, action: HandoverAdminAction): Promise<Handover> {
+    async resolveHandover(
+      id: string,
+      action: HandoverAdminAction,
+      targetUserId?: string,
+    ): Promise<Handover> {
       return request<Handover>(`/api/handovers/${id}/admin_resolve`, {
         method: "PUT",
-        body: JSON.stringify({ action }),
+        body: JSON.stringify(
+          targetUserId ? { action, target_user_id: targetUserId } : { action },
+        ),
       });
     },
 
