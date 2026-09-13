@@ -89,6 +89,7 @@ describe("ticketActions", () => {
     expect(confirmActionCopy("reject_handover")).toBe("Reject this handover?");
     expect(confirmActionCopy("cancel_handover")).toBe("Cancel this handover?");
     expect(confirmActionCopy("reassign_handover")).toBe("Reassign this handover?");
+    expect(confirmActionCopy("update_sla")).toBe("Update SLA deadlines?");
   });
 
   it("lets senior close a Client Approved ticket", () => {

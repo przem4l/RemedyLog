@@ -1,4 +1,4 @@
-import type { AnalyticsOverview, Attachment, AuditLog, CategorySuggestion, Comment, ErrorBody, Handover, HandoverAdminAction, HandoverResponse, SessionResponse, Ticket, User } from "../types/api";
+import type { AnalyticsOverview, Attachment, AuditLog, CategorySuggestion, Comment, ErrorBody, Handover, HandoverAdminAction, HandoverResponse, RoleLimit, SessionResponse, SLASetting, TechnicianStats, Ticket, User } from "../types/api";
 import type { TicketLifecycleId } from "../tickets/actions";
 
 export class ApiError extends Error {
@@ -162,6 +162,25 @@ export function createApiClient(
 
     async analyticsOverview(): Promise<AnalyticsOverview> {
       return request<AnalyticsOverview>("/api/analytics/overview");
+    },
+
+    async technicianStats(id: string): Promise<TechnicianStats> {
+      return request<TechnicianStats>(`/api/analytics/technician/${id}`);
+    },
+
+    async roleLimits(): Promise<RoleLimit[]> {
+      return request<RoleLimit[]>("/api/role-limits");
+    },
+
+    async slaSettings(): Promise<SLASetting[]> {
+      return request<SLASetting[]>("/api/sla");
+    },
+
+    async updateSla(priority: string, deadlineHours: number): Promise<SLASetting> {
+      return request<SLASetting>(`/api/sla/${priority}`, {
+        method: "PUT",
+        body: JSON.stringify({ deadline_hours: deadlineHours }),
+      });
     },
 
     async createTicket(input: {

@@ -148,10 +148,14 @@ describe("createApiClient", () => {
         resolved_tickets: 0,
         in_progress_tickets: 0,
         sla_breach_rate: 0,
+        workload: [{ id: "u1", email: "mid@ghost.local", active_tickets: 2 }],
       });
     });
 
-    await expect(client.analyticsOverview()).resolves.toMatchObject({ open_tickets: 1 });
+    await expect(client.analyticsOverview()).resolves.toMatchObject({
+      open_tickets: 1,
+      workload: [{ id: "u1", active_tickets: 2 }],
+    });
   });
 
   it("creates a ticket with snake_case fields", async () => {
@@ -356,6 +360,49 @@ describe("createApiClient", () => {
 
     await expect(client.forceAssignTicket("t1", "u2")).resolves.toMatchObject({
       assigned_to: "u2",
+    });
+  });
+
+  it("loads technician stats and role limits", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(authHeader(init)).toBe("Bearer tok");
+      if (String(input) === "/api/analytics/technician/u1") {
+        return jsonResponse(200, { resolved_tickets: 3, active_tickets: 1 });
+      }
+      expect(String(input)).toBe("/api/role-limits");
+      return jsonResponse(200, [{ role_name: "junior", max_concurrent_tickets: 5 }]);
+    });
+
+    await expect(client.technicianStats("u1")).resolves.toEqual({
+      resolved_tickets: 3,
+      active_tickets: 1,
+    });
+    await expect(client.roleLimits()).resolves.toMatchObject([
+      { role_name: "junior", max_concurrent_tickets: 5 },
+    ]);
+  });
+
+  it("loads and updates SLA settings", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(authHeader(init)).toBe("Bearer tok");
+      if (String(input) === "/api/sla") {
+        return jsonResponse(200, [{ priority_level: "Critical", deadline_hours: 4 }]);
+      }
+      expect(String(input)).toBe("/api/sla/Critical");
+      expect(init?.method).toBe("PUT");
+      expect(JSON.parse(String(init?.body))).toEqual({ deadline_hours: 6 });
+      return jsonResponse(200, { priority_level: "Critical", deadline_hours: 6 });
+    });
+
+    await expect(client.slaSettings()).resolves.toMatchObject([
+      { priority_level: "Critical", deadline_hours: 4 },
+    ]);
+    await expect(client.updateSla("Critical", 6)).resolves.toMatchObject({
+      deadline_hours: 6,
     });
   });
 
