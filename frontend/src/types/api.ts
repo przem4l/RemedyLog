@@ -32,12 +32,36 @@ export type Ticket = {
   is_suspended: boolean;
 };
 
+export type WorkloadRow = {
+  id: string;
+  email: string;
+  active_tickets: number;
+};
+
 export type AnalyticsOverview = {
   total_tickets: number;
   open_tickets: number;
   resolved_tickets: number;
   in_progress_tickets: number;
   sla_breach_rate: number;
+  workload?: WorkloadRow[];
+};
+
+export type TechnicianStats = {
+  resolved_tickets: number;
+  active_tickets: number;
+};
+
+export type RoleLimit = {
+  role_name: string;
+  max_concurrent_tickets: number;
+  updated_at: string;
+};
+
+export type SLASetting = {
+  priority_level: string;
+  deadline_hours: number;
+  updated_at: string;
 };
 
 export type CategorySuggestion = {

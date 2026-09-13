@@ -71,7 +71,8 @@ export type ConfirmActionId =
   | "accept_handover"
   | "reject_handover"
   | "cancel_handover"
-  | "reassign_handover";
+  | "reassign_handover"
+  | "update_sla";
 
 export function confirmActionCopy(id: ConfirmActionId): string {
   switch (id) {
@@ -101,5 +102,7 @@ export function confirmActionCopy(id: ConfirmActionId): string {
       return "Cancel this handover?";
     case "reassign_handover":
       return "Reassign this handover?";
+    case "update_sla":
+      return "Update SLA deadlines?";
   }
 }

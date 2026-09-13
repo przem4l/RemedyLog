@@ -293,6 +293,14 @@
   color: var(--muted);
 }
 
+.sla-hero {
+  margin: 0 0 1.5rem;
+}
+
+.sla-hero .metric-value {
+  font-size: 2.5rem;
+}
+
 .ticket-detail-head {
   display: flex;
   align-items: flex-start;

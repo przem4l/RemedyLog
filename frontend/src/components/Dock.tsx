@@ -66,7 +66,7 @@ export function Dock({ role }: { role: string }) {
         <NavLink
           key={item.id}
           to={item.to}
-          end={item.to === "/"}
+          end={item.to === "/" || item.to === "/me"}
           className={({ isActive }) => (isActive ? "dock-link active" : "dock-link")}
         >
           <Icon name={item.id} />

@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router";
 
 import { AppShell } from "./components/AppShell";
 import { RequireRole } from "./components/RequireRole";
+import { AnalyticsPage } from "./pages/AnalyticsPage";
 import { ChangePasswordPage } from "./pages/ChangePasswordPage";
 import { HandoversPage } from "./pages/HandoversPage";
 import { HomePage } from "./pages/HomePage";
@@ -9,6 +10,8 @@ import { LoginPage } from "./pages/LoginPage";
 import { MePage } from "./pages/MePage";
 import { NewTicketPage } from "./pages/NewTicketPage";
 import { PlaceholderPage } from "./pages/PlaceholderPage";
+import { SettingsPage } from "./pages/SettingsPage";
+import { SettingsSlaPage } from "./pages/SettingsSlaPage";
 import { TicketPage } from "./pages/TicketPage";
 
 export function App() {
@@ -32,7 +35,7 @@ export function App() {
           path="/analytics"
           element={
             <RequireRole min="senior">
-              <PlaceholderPage title="Analytics" />
+              <AnalyticsPage />
             </RequireRole>
           }
         />
@@ -40,11 +43,60 @@ export function App() {
           path="/settings"
           element={
             <RequireRole min="senior">
-              <PlaceholderPage title="Settings" />
+              <SettingsPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/settings/sla"
+          element={
+            <RequireRole min="senior">
+              <SettingsSlaPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/settings/hours"
+          element={
+            <RequireRole min="senior">
+              <PlaceholderPage title="Hours" />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/settings/routing"
+          element={
+            <RequireRole min="senior">
+              <PlaceholderPage title="Routing" />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/settings/limits"
+          element={
+            <RequireRole min="senior">
+              <PlaceholderPage title="Limits" />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/settings/vip"
+          element={
+            <RequireRole min="admin">
+              <PlaceholderPage title="VIP" />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/settings/users"
+          element={
+            <RequireRole min="admin">
+              <PlaceholderPage title="Users" />
             </RequireRole>
           }
         />
         <Route path="/me" element={<MePage />} />
+        <Route path="/me/:id" element={<MePage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
