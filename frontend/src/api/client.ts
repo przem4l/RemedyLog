@@ -1,4 +1,4 @@
-import type { AnalyticsOverview, Attachment, AuditLog, CategorySuggestion, Comment, ErrorBody, Handover, HandoverAdminAction, HandoverResponse, RoleLimit, SessionResponse, SLASetting, TechnicianStats, Ticket, User } from "../types/api";
+import type { AnalyticsOverview, Attachment, AuditLog, CategorySuggestion, Comment, ErrorBody, GlobalSetting, Handover, HandoverAdminAction, HandoverResponse, RoleLimit, RoutingRule, SessionResponse, SLASetting, TechnicianStats, Ticket, User, VIPRouting } from "../types/api";
 import type { TicketLifecycleId } from "../tickets/actions";
 
 export class ApiError extends Error {
@@ -172,6 +172,13 @@ export function createApiClient(
       return request<RoleLimit[]>("/api/role-limits");
     },
 
+    async updateRoleLimit(role: string, limit: number): Promise<RoleLimit> {
+      return request<RoleLimit>(`/api/role-limits/${role}`, {
+        method: "PUT",
+        body: JSON.stringify({ limit }),
+      });
+    },
+
     async slaSettings(): Promise<SLASetting[]> {
       return request<SLASetting[]>("/api/sla");
     },
@@ -181,6 +188,51 @@ export function createApiClient(
         method: "PUT",
         body: JSON.stringify({ deadline_hours: deadlineHours }),
       });
+    },
+
+    async globalSettings(): Promise<GlobalSetting[]> {
+      return request<GlobalSetting[]>("/api/settings");
+    },
+
+    async updateSetting(key: string, value: string): Promise<GlobalSetting> {
+      return request<GlobalSetting>(`/api/settings/${key}`, {
+        method: "PUT",
+        body: JSON.stringify({ value }),
+      });
+    },
+
+    async routingRules(): Promise<RoutingRule[]> {
+      return request<RoutingRule[]>("/api/routing-rules");
+    },
+
+    async createRoutingRule(
+      category: string,
+      assignedTo: string,
+      subcategory: string | null,
+    ): Promise<RoutingRule> {
+      return request<RoutingRule>("/api/routing-rules", {
+        method: "POST",
+        body: JSON.stringify({
+          category,
+          subcategory,
+          assigned_to: assignedTo,
+        }),
+      });
+    },
+
+    async vipRoutings(): Promise<VIPRouting[]> {
+      return request<VIPRouting[]>("/api/vip-routing");
+    },
+
+    async createVipRouting(clientId: string, technicianId: string): Promise<VIPRouting> {
+      return request<VIPRouting>("/api/vip-routing", {
+        method: "POST",
+        body: JSON.stringify({ client_id: clientId, technician_id: technicianId }),
+      });
+    },
+
+    async deleteVipRouting(id: string): Promise<void> {
+      return request<void>(`/api/vip-routing/${id}`, { method: "DELETE" });
     },
 
     async createTicket(input: {
@@ -219,6 +271,13 @@ export function createApiClient(
 
     async listUsers(): Promise<User[]> {
       return request<User[]>("/api/users/list");
+    },
+
+    async createUser(email: string, password: string, role: string): Promise<User> {
+      return request<User>("/api/users", {
+        method: "POST",
+        body: JSON.stringify({ email, password, role }),
+      });
     },
 
     async createHandover(ticketId: string, toUser: string, reason: string): Promise<Handover> {

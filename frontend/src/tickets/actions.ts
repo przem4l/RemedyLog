@@ -72,7 +72,13 @@ export type ConfirmActionId =
   | "reject_handover"
   | "cancel_handover"
   | "reassign_handover"
-  | "update_sla";
+  | "update_sla"
+  | "update_hours"
+  | "create_routing"
+  | "create_vip"
+  | "delete_vip"
+  | "update_limits"
+  | "create_user";
 
 export function confirmActionCopy(id: ConfirmActionId): string {
   switch (id) {
@@ -104,5 +110,17 @@ export function confirmActionCopy(id: ConfirmActionId): string {
       return "Reassign this handover?";
     case "update_sla":
       return "Update SLA deadlines?";
+    case "update_hours":
+      return "Update business hours?";
+    case "create_routing":
+      return "Create this routing rule?";
+    case "create_vip":
+      return "Create this VIP route?";
+    case "delete_vip":
+      return "Delete this VIP route?";
+    case "update_limits":
+      return "Update role limits?";
+    case "create_user":
+      return "Create this user?";
   }
 }

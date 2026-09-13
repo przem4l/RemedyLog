@@ -9,9 +9,13 @@ import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { MePage } from "./pages/MePage";
 import { NewTicketPage } from "./pages/NewTicketPage";
-import { PlaceholderPage } from "./pages/PlaceholderPage";
+import { SettingsHoursPage } from "./pages/SettingsHoursPage";
+import { SettingsLimitsPage } from "./pages/SettingsLimitsPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { SettingsRoutingPage } from "./pages/SettingsRoutingPage";
 import { SettingsSlaPage } from "./pages/SettingsSlaPage";
+import { SettingsUsersPage } from "./pages/SettingsUsersPage";
+import { SettingsVipPage } from "./pages/SettingsVipPage";
 import { TicketPage } from "./pages/TicketPage";
 
 export function App() {
@@ -59,7 +63,7 @@ export function App() {
           path="/settings/hours"
           element={
             <RequireRole min="senior">
-              <PlaceholderPage title="Hours" />
+              <SettingsHoursPage />
             </RequireRole>
           }
         />
@@ -67,7 +71,7 @@ export function App() {
           path="/settings/routing"
           element={
             <RequireRole min="senior">
-              <PlaceholderPage title="Routing" />
+              <SettingsRoutingPage />
             </RequireRole>
           }
         />
@@ -75,7 +79,7 @@ export function App() {
           path="/settings/limits"
           element={
             <RequireRole min="senior">
-              <PlaceholderPage title="Limits" />
+              <SettingsLimitsPage />
             </RequireRole>
           }
         />
@@ -83,7 +87,7 @@ export function App() {
           path="/settings/vip"
           element={
             <RequireRole min="admin">
-              <PlaceholderPage title="VIP" />
+              <SettingsVipPage />
             </RequireRole>
           }
         />
@@ -91,7 +95,7 @@ export function App() {
           path="/settings/users"
           element={
             <RequireRole min="admin">
-              <PlaceholderPage title="Users" />
+              <SettingsUsersPage />
             </RequireRole>
           }
         />

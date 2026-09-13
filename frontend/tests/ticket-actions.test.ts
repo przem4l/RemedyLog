@@ -90,6 +90,12 @@ describe("ticketActions", () => {
     expect(confirmActionCopy("cancel_handover")).toBe("Cancel this handover?");
     expect(confirmActionCopy("reassign_handover")).toBe("Reassign this handover?");
     expect(confirmActionCopy("update_sla")).toBe("Update SLA deadlines?");
+    expect(confirmActionCopy("update_hours")).toBe("Update business hours?");
+    expect(confirmActionCopy("create_routing")).toBe("Create this routing rule?");
+    expect(confirmActionCopy("create_vip")).toBe("Create this VIP route?");
+    expect(confirmActionCopy("delete_vip")).toBe("Delete this VIP route?");
+    expect(confirmActionCopy("update_limits")).toBe("Update role limits?");
+    expect(confirmActionCopy("create_user")).toBe("Create this user?");
   });
 
   it("lets senior close a Client Approved ticket", () => {
