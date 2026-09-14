@@ -5,6 +5,7 @@ local-scripts/
 .env
 .env.*
 !.env.example
+!frontend/.env.example
 *.pem
 *.key
 
