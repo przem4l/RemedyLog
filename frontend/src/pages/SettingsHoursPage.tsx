@@ -90,9 +90,7 @@ export function SettingsHoursPage() {
               <input
                 value={values[field.key]}
                 onChange={(event) =>
-                  setValues((prev) =>
-                    prev ? { ...prev, [field.key]: event.target.value } : prev,
-                  )
+                  setValues((prev) => (prev ? { ...prev, [field.key]: event.target.value } : prev))
                 }
                 required
               />

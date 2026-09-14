@@ -149,7 +149,12 @@ export function HomePage() {
         </ul>
       ) : null}
       {hasMore ? (
-        <button className="pill pill-inline" type="button" disabled={busy} onClick={() => void loadMore()}>
+        <button
+          className="pill pill-inline"
+          type="button"
+          disabled={busy}
+          onClick={() => void loadMore()}
+        >
           Load more
         </button>
       ) : null}

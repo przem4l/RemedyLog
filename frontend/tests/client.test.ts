@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   ApiError,
+  apiUrl,
   createApiClient,
   PasswordChangeRequiredError,
   type TokenStore,
@@ -49,6 +50,11 @@ function jsonResponse(status: number, body: unknown): Response {
 }
 
 describe("createApiClient", () => {
+  it("prefixes API paths with an optional base URL", () => {
+    expect(apiUrl("/api/login")).toBe("/api/login");
+    expect(apiUrl("/api/login", "http://localhost:8080/")).toBe("http://localhost:8080/api/login");
+  });
+
   it("stores tokens on login", async () => {
     const store = memoryStore();
     const client = createApiClient(store, async () =>
@@ -415,10 +421,12 @@ describe("createApiClient", () => {
       return jsonResponse(201, { id: "u9", email: "new@ghost.local", role: "junior" });
     });
 
-    await expect(client.createUser("new@ghost.local", "Strong1!", "junior")).resolves.toMatchObject({
-      id: "u9",
-      role: "junior",
-    });
+    await expect(client.createUser("new@ghost.local", "Strong1!", "junior")).resolves.toMatchObject(
+      {
+        id: "u9",
+        role: "junior",
+      },
+    );
   });
 
   it("loads and updates SLA settings", async () => {

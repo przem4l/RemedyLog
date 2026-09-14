@@ -181,7 +181,8 @@ export function HandoversPage() {
           {all === null ? <p className="muted">Loading…</p> : null}
           {all && all.length === 0 && !allError ? (
             <p className="muted">
-              No pending handovers. To create one, open a ticket assigned to you and choose Handover.
+              No pending handovers. To create one, open a ticket assigned to you and choose
+              Handover.
             </p>
           ) : null}
           {all && all.length > 0 ? (

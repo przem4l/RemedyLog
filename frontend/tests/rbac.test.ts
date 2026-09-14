@@ -24,12 +24,7 @@ describe("rbac", () => {
   });
 
   it("adds handovers for junior and mid", () => {
-    expect(dockItems("junior").map((item) => item.id)).toEqual([
-      "home",
-      "new",
-      "handovers",
-      "me",
-    ]);
+    expect(dockItems("junior").map((item) => item.id)).toEqual(["home", "new", "handovers", "me"]);
     expect(dockItems("mid").map((item) => item.id)).toContain("handovers");
     expect(dockItems("mid").map((item) => item.id)).not.toContain("settings");
   });
@@ -43,6 +38,8 @@ describe("rbac", () => {
       "settings",
       "me",
     ]);
-    expect(dockItems("admin").map((item) => item.id)).toEqual(dockItems("senior").map((item) => item.id));
+    expect(dockItems("admin").map((item) => item.id)).toEqual(
+      dockItems("senior").map((item) => item.id),
+    );
   });
 });

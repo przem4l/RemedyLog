@@ -6,7 +6,9 @@ export function MetricStrip({ cells }: { cells: MetricCell[] }) {
       {cells.map((cell) => (
         <div className="metric-cell" key={cell.label}>
           <p className="metric-label">{cell.label}</p>
-          <p className={`metric-value${cell.tone && cell.tone !== "default" ? ` ${cell.tone}` : ""}`}>
+          <p
+            className={`metric-value${cell.tone && cell.tone !== "default" ? ` ${cell.tone}` : ""}`}
+          >
             {cell.value}
           </p>
         </div>

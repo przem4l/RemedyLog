@@ -2,13 +2,7 @@ import { can } from "../rbac";
 import type { Ticket } from "../types/api";
 
 export type TicketLifecycleId =
-  | "assign"
-  | "unassign"
-  | "suspend"
-  | "resume"
-  | "resolve"
-  | "client_approve"
-  | "close";
+  "assign" | "unassign" | "suspend" | "resume" | "resolve" | "client_approve" | "close";
 
 export type TicketActionId = TicketLifecycleId | "handover" | "force_assign";
 

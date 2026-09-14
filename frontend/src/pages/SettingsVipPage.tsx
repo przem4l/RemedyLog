@@ -105,9 +105,7 @@ export function SettingsVipPage() {
       {error ? <p className="error">{error}</p> : null}
       {flash ? <p className="muted">{flash}</p> : null}
       {routes === null && !error ? <p className="muted">Loading…</p> : null}
-      {routes && routes.length === 0 && !error ? (
-        <p className="muted">No VIP routes yet.</p>
-      ) : null}
+      {routes && routes.length === 0 && !error ? <p className="muted">No VIP routes yet.</p> : null}
       {routes && routes.length > 0 ? (
         <ul className="ticket-list">
           {routes.map((route) => (

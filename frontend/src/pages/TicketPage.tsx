@@ -14,11 +14,7 @@ import { TicketThread } from "../components/TicketThread";
 import { ticketActions, type TicketActionId } from "../tickets/actions";
 import { isAllowedImage } from "../tickets/attachments";
 import { forceAssignTargets, handoverTargets } from "../tickets/handover";
-import {
-  formatTimestamp,
-  shortId,
-  ticketDetailMetrics,
-} from "../tickets/format";
+import { formatTimestamp, shortId, ticketDetailMetrics } from "../tickets/format";
 import type { Attachment, AuditLog, Comment, Ticket, User } from "../types/api";
 
 export function TicketPage() {

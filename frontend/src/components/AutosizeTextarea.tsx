@@ -1,9 +1,6 @@
 import { useLayoutEffect, useRef, type TextareaHTMLAttributes } from "react";
 
-export function AutosizeTextarea({
-  value,
-  ...props
-}: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function AutosizeTextarea({ value, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   const ref = useRef<HTMLTextAreaElement>(null);
 
   useLayoutEffect(() => {

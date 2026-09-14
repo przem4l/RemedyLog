@@ -25,17 +25,17 @@ describe("ticket access", () => {
     const open = ticket();
     expect(canOpenTicket(open, { id: "junior-1", role: "junior" })).toBe(false);
     expect(canOpenTicket(open, { id: "client-1", role: "client" })).toBe(true);
-    expect(canOpenTicket(ticket({ assigned_to: "junior-1" }), { id: "junior-1", role: "junior" })).toBe(
-      true,
-    );
+    expect(
+      canOpenTicket(ticket({ assigned_to: "junior-1" }), { id: "junior-1", role: "junior" }),
+    ).toBe(true);
     expect(canOpenTicket(open, { id: "senior-1", role: "senior" })).toBe(true);
   });
 
   it("lets staff claim an unassigned open ticket from the queue", () => {
     expect(canClaimTicket(ticket(), { id: "junior-1", role: "junior" })).toBe(true);
-    expect(canClaimTicket(ticket({ assigned_to: "mid-1" }), { id: "junior-1", role: "junior" })).toBe(
-      false,
-    );
+    expect(
+      canClaimTicket(ticket({ assigned_to: "mid-1" }), { id: "junior-1", role: "junior" }),
+    ).toBe(false);
     expect(canClaimTicket(ticket(), { id: "client-1", role: "client" })).toBe(false);
   });
 });

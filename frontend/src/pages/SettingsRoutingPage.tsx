@@ -91,7 +91,9 @@ export function SettingsRoutingPage() {
   return (
     <main className="page page-app">
       <h1 className="brand">Routing</h1>
-      <p className="muted">New tickets in a category go to this technician. Rules cannot be deleted.</p>
+      <p className="muted">
+        New tickets in a category go to this technician. Rules cannot be deleted.
+      </p>
       {error ? <p className="error">{error}</p> : null}
       {flash ? <p className="muted">{flash}</p> : null}
       {rules === null && !error ? <p className="muted">Loading…</p> : null}
@@ -105,7 +107,9 @@ export function SettingsRoutingPage() {
               <div className="ticket-row">
                 <span className="ticket-copy">
                   <span className="ticket-title">{routingRuleCopy(rule)}</span>
-                  <span className="ticket-meta">{routingAssigneeLabel(users, rule.assigned_to)}</span>
+                  <span className="ticket-meta">
+                    {routingAssigneeLabel(users, rule.assigned_to)}
+                  </span>
                 </span>
               </div>
             </li>

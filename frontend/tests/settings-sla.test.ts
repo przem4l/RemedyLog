@@ -24,8 +24,8 @@ describe("SLA settings order", () => {
       { priority_level: "Medium", deadline_hours: 24, updated_at: "" },
       { priority_level: "Low", deadline_hours: 40, updated_at: "" },
     ]);
-    expect(
-      slaHourChanges(saved, { Critical: "4", High: "10", Medium: "0", Low: "40" }),
-    ).toEqual([{ priority: "High", hours: 10 }]);
+    expect(slaHourChanges(saved, { Critical: "4", High: "10", Medium: "0", Low: "40" })).toEqual([
+      { priority: "High", hours: 10 },
+    ]);
   });
 });
