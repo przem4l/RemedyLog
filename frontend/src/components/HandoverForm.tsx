@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 
+import { Select } from "./Select";
 import type { User } from "../types/api";
 
 export function HandoverForm({
@@ -33,13 +34,11 @@ export function HandoverForm({
       {users.length > 0 ? (
         <label className="field">
           <span>To</span>
-          <select value={toUser} onChange={(event) => setToUser(event.target.value)} required>
-            {users.map((user) => (
-              <option key={user.id} value={user.id}>
-                {user.email}
-              </option>
-            ))}
-          </select>
+          <Select
+            value={toUser}
+            onChange={setToUser}
+            options={users.map((user) => ({ value: user.id, label: user.email }))}
+          />
         </label>
       ) : null}
       <label className="field">

@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
+import { Select } from "../components/Select";
 import { useConfirmAction } from "../components/useConfirmAction";
 import { routingAssigneeLabel, routingAssignees, routingRuleCopy } from "../settings/routing";
 import { subcategoriesFor, ticketCategoryNames } from "../tickets/catalog";
@@ -114,45 +115,31 @@ export function SettingsRoutingPage() {
       <form onSubmit={onSubmit}>
         <label className="field">
           <span>Category</span>
-          <select
+          <Select
             value={category}
-            onChange={(event) => pickCategory(event.target.value as (typeof ticketCategoryNames)[number])}
-          >
-            {ticketCategoryNames.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
+            onChange={(next) => pickCategory(next as (typeof ticketCategoryNames)[number])}
+            options={ticketCategoryNames.map((name) => ({ value: name, label: name }))}
+          />
         </label>
         <label className="field">
           <span>Subcategory</span>
-          <select
+          <Select
             value={subcategory}
-            onChange={(event) => setSubcategory(event.target.value)}
+            onChange={setSubcategory}
             disabled={subs.length === 0}
-          >
-            <option value="">Any</option>
-            {subs.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: "Any" },
+              ...subs.map((name) => ({ value: name, label: name })),
+            ]}
+          />
         </label>
         <label className="field">
           <span>Assignee</span>
-          <select
+          <Select
             value={assignedTo}
-            onChange={(event) => setAssignedTo(event.target.value)}
-            required
-          >
-            {assignees.map((user) => (
-              <option key={user.id} value={user.id}>
-                {user.email}
-              </option>
-            ))}
-          </select>
+            onChange={setAssignedTo}
+            options={assignees.map((user) => ({ value: user.id, label: user.email }))}
+          />
         </label>
         <button className="pill" type="submit" disabled={busy || !assignedTo}>
           Create

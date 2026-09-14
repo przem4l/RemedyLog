@@ -3,8 +3,9 @@ import { Link } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
+import { NumberField } from "../components/NumberField";
 import { useConfirmAction } from "../components/useConfirmAction";
-import { can } from "../rbac";
+import { can, formatRole } from "../rbac";
 import { limitRoles, orderedRoleLimits, roleLimitChanges } from "../settings/limits";
 
 export function SettingsLimitsPage() {
@@ -96,14 +97,13 @@ export function SettingsLimitsPage() {
         <form onSubmit={onSubmit}>
           {limitRoles.map((role) => (
             <label className="field" key={role}>
-              <span>{role}</span>
-              <input
-                type="number"
+              <span>{formatRole(role)}</span>
+              <NumberField
                 min={1}
                 step={1}
                 value={values[role] ?? ""}
-                onChange={(event) =>
-                  setValues((prev) => ({ ...(prev ?? {}), [role]: event.target.value }))
+                onChange={(next) =>
+                  setValues((prev) => ({ ...(prev ?? {}), [role]: next }))
                 }
                 required
                 readOnly={!admin}

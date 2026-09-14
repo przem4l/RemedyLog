@@ -3,6 +3,8 @@ import { useNavigate } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
+import { AutosizeTextarea } from "../components/AutosizeTextarea";
+import { Select } from "../components/Select";
 import type { CategorySuggestion } from "../types/api";
 import {
   applyCategorySuggestion,
@@ -117,7 +119,7 @@ export function NewTicketPage() {
         </label>
         <label className="field">
           <span>Description</span>
-          <textarea
+          <AutosizeTextarea
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             maxLength={10000}
@@ -139,47 +141,31 @@ export function NewTicketPage() {
         ) : null}
         <label className="field">
           <span>Priority</span>
-          <select
+          <Select
             value={priority}
-            onChange={(event) => setPriority(event.target.value as (typeof ticketPriorities)[number])}
-          >
-            {ticketPriorities.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
+            onChange={(next) => setPriority(next as (typeof ticketPriorities)[number])}
+            options={ticketPriorities.map((item) => ({ value: item, label: item }))}
+          />
         </label>
         <label className="field">
           <span>Category</span>
-          <select
+          <Select
             value={category}
-            onChange={(event) => pickCategory(event.target.value as (typeof ticketCategoryNames)[number])}
-          >
-            {ticketCategoryNames.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
+            onChange={(next) => pickCategory(next as (typeof ticketCategoryNames)[number])}
+            options={ticketCategoryNames.map((item) => ({ value: item, label: item }))}
+          />
         </label>
         {subs.length > 0 ? (
           <label className="field">
             <span>Subcategory</span>
-            <select
+            <Select
               value={subcategory}
-              onChange={(event) => {
+              onChange={(next) => {
                 userPicked.current = true;
-                setSubcategory(event.target.value);
+                setSubcategory(next);
               }}
-              required
-            >
-              {subs.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </select>
+              options={subs.map((item) => ({ value: item, label: item }))}
+            />
           </label>
         ) : null}
         <button className="pill" type="submit" disabled={busy}>

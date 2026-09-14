@@ -25,6 +25,13 @@ export function can(role: string, minRole: Role): boolean {
   return getRoleLevel(role) >= roleLevel[minRole];
 }
 
+export function formatRole(role: string): string {
+  if (!role) {
+    return role;
+  }
+  return role[0].toUpperCase() + role.slice(1);
+}
+
 export function dockItems(role: string): DockItem[] {
   const items: DockItem[] = [
     { id: "home", to: "/", label: "Queue" },

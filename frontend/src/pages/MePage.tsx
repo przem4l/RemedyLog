@@ -6,7 +6,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { MetricStrip } from "../components/MetricStrip";
 import { canViewTechnician } from "../me/access";
 import { profileMetrics } from "../me/metrics";
-import { can } from "../rbac";
+import { can, formatRole } from "../rbac";
 import type { RoleLimit, TechnicianStats, User } from "../types/api";
 
 export function MePage() {
@@ -93,7 +93,7 @@ export function MePage() {
       {self ? (
         <>
           <p>{user.email}</p>
-          <p className="meta">{user.role}</p>
+          <p className="meta">{formatRole(user.role)}</p>
           <button
             className="pill"
             type="button"
@@ -104,7 +104,7 @@ export function MePage() {
           </button>
         </>
       ) : profile ? (
-        <p className="meta">{profile.role}</p>
+        <p className="meta">{formatRole(profile.role)}</p>
       ) : null}
     </main>
   );

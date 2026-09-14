@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { can, dockItems, getRoleLevel } from "../src/rbac";
+import { can, dockItems, formatRole, getRoleLevel } from "../src/rbac";
 
 describe("rbac", () => {
+  it("capitalizes roles for display", () => {
+    expect(formatRole("client")).toBe("Client");
+    expect(formatRole("admin")).toBe("Admin");
+  });
+
   it("treats unknown roles as client", () => {
     expect(getRoleLevel("nope")).toBe(10);
     expect(can("nope", "junior")).toBe(false);

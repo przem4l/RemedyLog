@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 
+import { Select } from "./Select";
 import type { User } from "../types/api";
 
 export function ForceAssignForm({
@@ -34,17 +35,11 @@ export function ForceAssignForm({
       {users.length > 0 ? (
         <label className="field">
           <span>Assignee</span>
-          <select
+          <Select
             value={assignedTo}
-            onChange={(event) => setAssignedTo(event.target.value)}
-            required
-          >
-            {users.map((user) => (
-              <option key={user.id} value={user.id}>
-                {user.email}
-              </option>
-            ))}
-          </select>
+            onChange={setAssignedTo}
+            options={users.map((user) => ({ value: user.id, label: user.email }))}
+          />
         </label>
       ) : null}
       <div className="handover-actions">

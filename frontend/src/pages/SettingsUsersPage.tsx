@@ -4,7 +4,9 @@ import { Link } from "react-router";
 import { ApiError } from "../api/client";
 import { isPasswordValid, passwordChecks } from "../auth/password";
 import { useAuth } from "../auth/AuthProvider";
+import { Select } from "../components/Select";
 import { useConfirmAction } from "../components/useConfirmAction";
+import { formatRole } from "../rbac";
 import { userRoles } from "../settings/users";
 import type { User } from "../types/api";
 
@@ -58,7 +60,7 @@ export function SettingsUsersPage() {
           <p className="muted">User created — must change password at first login.</p>
           <p>{created.email}</p>
           <p className="meta">
-            {created.role} · {created.id}
+            {formatRole(created.role)} · {created.id}
           </p>
         </>
       ) : null}
@@ -90,16 +92,11 @@ export function SettingsUsersPage() {
         </ul>
         <label className="field">
           <span>Role</span>
-          <select
+          <Select
             value={role}
-            onChange={(event) => setRole(event.target.value as (typeof userRoles)[number])}
-          >
-            {userRoles.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
+            onChange={(next) => setRole(next as (typeof userRoles)[number])}
+            options={userRoles.map((name) => ({ value: name, label: formatRole(name) }))}
+          />
         </label>
         <button className="pill" type="submit" disabled={busy}>
           Create
