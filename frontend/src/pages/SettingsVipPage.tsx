@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
+import { Select } from "../components/Select";
 import { useConfirmAction } from "../components/useConfirmAction";
 import { routingAssignees } from "../settings/routing";
 import { vipClients, vipLine } from "../settings/vip";
@@ -131,27 +132,19 @@ export function SettingsVipPage() {
       <form onSubmit={onSubmit}>
         <label className="field">
           <span>Client</span>
-          <select value={clientId} onChange={(event) => setClientId(event.target.value)} required>
-            {clients.map((user) => (
-              <option key={user.id} value={user.id}>
-                {user.email}
-              </option>
-            ))}
-          </select>
+          <Select
+            value={clientId}
+            onChange={setClientId}
+            options={clients.map((user) => ({ value: user.id, label: user.email }))}
+          />
         </label>
         <label className="field">
           <span>Technician</span>
-          <select
+          <Select
             value={technicianId}
-            onChange={(event) => setTechnicianId(event.target.value)}
-            required
-          >
-            {technicians.map((user) => (
-              <option key={user.id} value={user.id}>
-                {user.email}
-              </option>
-            ))}
-          </select>
+            onChange={setTechnicianId}
+            options={technicians.map((user) => ({ value: user.id, label: user.email }))}
+          />
         </label>
         <button className="pill" type="submit" disabled={busy || !clientId || !technicianId}>
           Create

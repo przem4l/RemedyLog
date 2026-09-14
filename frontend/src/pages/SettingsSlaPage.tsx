@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
+import { NumberField } from "../components/NumberField";
 import { useConfirmAction } from "../components/useConfirmAction";
 import { orderedSlaHours, slaHourChanges, slaPriorities } from "../settings/sla";
 
@@ -95,13 +96,12 @@ export function SettingsSlaPage() {
           {slaPriorities.map((priority) => (
             <label className="field" key={priority}>
               <span>{priority}</span>
-              <input
-                type="number"
+              <NumberField
                 min={1}
                 step={1}
                 value={hours[priority] ?? ""}
-                onChange={(event) =>
-                  setHours((prev) => ({ ...(prev ?? {}), [priority]: event.target.value }))
+                onChange={(next) =>
+                  setHours((prev) => ({ ...(prev ?? {}), [priority]: next }))
                 }
                 required
               />
