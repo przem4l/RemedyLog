@@ -63,3 +63,18 @@ jobs:
             -t "$IMAGE:$SHA" \
             ./service-ml
           docker push --all-tags "$IMAGE"
+
+      - name: Build & Push Frontend
+        run: |
+          IMAGE="${{ secrets.DOCKER_USERNAME }}/remedylog-frontend"
+          VERSION="${{ steps.meta.outputs.version }}"
+          SHA="${{ steps.meta.outputs.sha }}"
+          docker build \
+            --build-arg VITE_API_URL="" \
+            --build-arg GIT_SHA="$SHA" \
+            --build-arg BUILD_TIME="$(date -u +'%Y-%m-%dT%H:%M:%SZ')" \
+            -t "$IMAGE:$VERSION" \
+            -t "$IMAGE:latest" \
+            -t "$IMAGE:$SHA" \
+            ./frontend
+          docker push --all-tags "$IMAGE"
