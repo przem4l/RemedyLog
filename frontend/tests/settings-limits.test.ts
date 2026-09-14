@@ -24,8 +24,8 @@ describe("role limits", () => {
       { role_name: "senior", max_concurrent_tickets: 10, updated_at: "" },
       { role_name: "admin", max_concurrent_tickets: 999, updated_at: "" },
     ]);
-    expect(
-      roleLimitChanges(saved, { junior: "3", mid: "8", senior: "0", admin: "999" }),
-    ).toEqual([{ role: "mid", limit: 8 }]);
+    expect(roleLimitChanges(saved, { junior: "3", mid: "8", senior: "0", admin: "999" })).toEqual([
+      { role: "mid", limit: 8 },
+    ]);
   });
 });

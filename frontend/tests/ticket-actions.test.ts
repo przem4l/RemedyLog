@@ -38,9 +38,9 @@ describe("ticketActions", () => {
 
   it("offers handover only to the assignee of an active ticket", () => {
     const mine = ticket({ assigned_to: "junior-1" });
-    expect(ticketActions(mine, { id: "junior-1", role: "junior" }).overflow.map((a) => a.id)).toContain(
-      "handover",
-    );
+    expect(
+      ticketActions(mine, { id: "junior-1", role: "junior" }).overflow.map((a) => a.id),
+    ).toContain("handover");
     expect(
       ticketActions(ticket({ assigned_to: "junior-1", is_suspended: true }), {
         id: "junior-1",

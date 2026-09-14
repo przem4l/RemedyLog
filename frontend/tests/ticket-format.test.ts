@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { formatSlaLabel, formatTicketMeta, shortId, slaKind, statusProgress, ticketDetailMetrics } from "../src/tickets/format";
+import {
+  formatSlaLabel,
+  formatTicketMeta,
+  shortId,
+  slaKind,
+  statusProgress,
+  ticketDetailMetrics,
+} from "../src/tickets/format";
 import type { Ticket } from "../src/types/api";
 
 function ticket(overrides: Partial<Ticket> = {}): Ticket {
@@ -34,21 +41,23 @@ describe("ticket format", () => {
     expect(formatSlaLabel(ticket({ sla_deadline: "2026-09-08T15:00:00Z" }), now)).toBe("3h left");
     expect(formatSlaLabel(ticket({ sla_deadline: "2026-09-08T12:20:00Z" }), now)).toBe("20m left");
     expect(formatSlaLabel(ticket({ sla_deadline: "2026-09-08T11:00:00Z" }), now)).toBe("BREACHED");
-    expect(formatSlaLabel(ticket({ is_suspended: true, sla_deadline: "2026-09-08T15:00:00Z" }), now)).toBe(
-      "Paused",
-    );
+    expect(
+      formatSlaLabel(ticket({ is_suspended: true, sla_deadline: "2026-09-08T15:00:00Z" }), now),
+    ).toBe("Paused");
   });
 
   it("colors live SLA accent and breach danger", () => {
     expect(slaKind(ticket({ sla_deadline: "2026-09-08T15:00:00Z" }), now)).toBe("accent");
     expect(slaKind(ticket({ sla_deadline: "2026-09-08T11:00:00Z" }), now)).toBe("danger");
-    expect(slaKind(ticket({ is_suspended: true, sla_deadline: "2026-09-08T15:00:00Z" }), now)).toBe("muted");
+    expect(slaKind(ticket({ is_suspended: true, sla_deadline: "2026-09-08T15:00:00Z" }), now)).toBe(
+      "muted",
+    );
   });
 
   it("joins priority, category, SLA, and progress", () => {
-    expect(
-      formatTicketMeta(ticket({ sla_deadline: "2026-09-08T15:00:00Z" }), now),
-    ).toBe("High · Hardware/Printer · 3h left · 1/3");
+    expect(formatTicketMeta(ticket({ sla_deadline: "2026-09-08T15:00:00Z" }), now)).toBe(
+      "High · Hardware/Printer · 3h left · 1/3",
+    );
   });
 
   it("builds detail metrics for SLA, priority, and status", () => {

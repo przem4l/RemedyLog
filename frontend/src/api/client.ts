@@ -1,4 +1,23 @@
-import type { AnalyticsOverview, Attachment, AuditLog, CategorySuggestion, Comment, ErrorBody, GlobalSetting, Handover, HandoverAdminAction, HandoverResponse, RoleLimit, RoutingRule, SessionResponse, SLASetting, TechnicianStats, Ticket, User, VIPRouting } from "../types/api";
+import type {
+  AnalyticsOverview,
+  Attachment,
+  AuditLog,
+  CategorySuggestion,
+  Comment,
+  ErrorBody,
+  GlobalSetting,
+  Handover,
+  HandoverAdminAction,
+  HandoverResponse,
+  RoleLimit,
+  RoutingRule,
+  SessionResponse,
+  SLASetting,
+  TechnicianStats,
+  Ticket,
+  User,
+  VIPRouting,
+} from "../types/api";
 import type { TicketLifecycleId } from "../tickets/actions";
 
 export class ApiError extends Error {
@@ -31,9 +50,14 @@ type RequestOptions = RequestInit & {
   skipRefresh?: boolean;
 };
 
+export function apiUrl(path: string, base = ""): string {
+  return `${base.replace(/\/$/, "")}${path}`;
+}
+
 export function createApiClient(
   store: TokenStore,
   fetchImpl: typeof fetch = fetch,
+  apiBase = import.meta.env.VITE_API_URL ?? "",
 ) {
   async function parseError(res: Response): Promise<ApiError> {
     let message = res.statusText;
@@ -60,7 +84,7 @@ export function createApiClient(
       return false;
     }
 
-    const res = await fetchImpl("/api/refresh", {
+    const res = await fetchImpl(apiUrl("/api/refresh", apiBase), {
       method: "POST",
       headers: { Authorization: `Bearer ${refresh}` },
     });
@@ -86,7 +110,7 @@ export function createApiClient(
       headers.set("Authorization", `Bearer ${access}`);
     }
 
-    const res = await fetchImpl(path, { ...options, headers });
+    const res = await fetchImpl(apiUrl(path, apiBase), { ...options, headers });
     if (res.status === 401 && !options.skipAuth && !options.skipRefresh) {
       const ok = await refreshSession();
       if (ok) {
@@ -348,9 +372,7 @@ export function createApiClient(
     ): Promise<Handover> {
       return request<Handover>(`/api/handovers/${id}/admin_resolve`, {
         method: "PUT",
-        body: JSON.stringify(
-          targetUserId ? { action, target_user_id: targetUserId } : { action },
-        ),
+        body: JSON.stringify(targetUserId ? { action, target_user_id: targetUserId } : { action }),
       });
     },
 

@@ -15,11 +15,7 @@ type AuthState = {
   ready: boolean;
   client: ApiClient;
   signIn: (email: string, password: string) => Promise<User>;
-  updatePassword: (
-    email: string,
-    oldPassword: string,
-    newPassword: string,
-  ) => Promise<User>;
+  updatePassword: (email: string, oldPassword: string, newPassword: string) => Promise<User>;
   signOut: () => Promise<void>;
 };
 

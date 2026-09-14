@@ -102,9 +102,7 @@ export function SettingsLimitsPage() {
                 min={1}
                 step={1}
                 value={values[role] ?? ""}
-                onChange={(next) =>
-                  setValues((prev) => ({ ...(prev ?? {}), [role]: next }))
-                }
+                onChange={(next) => setValues((prev) => ({ ...(prev ?? {}), [role]: next }))}
                 required
                 readOnly={!admin}
               />

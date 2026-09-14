@@ -73,7 +73,10 @@ export function LoginPage() {
         </button>
       </form>
       <p className="muted" style={{ marginTop: "1.5rem" }}>
-        First login? <Link className="link" to="/change-password">Update password</Link>
+        First login?{" "}
+        <Link className="link" to="/change-password">
+          Update password
+        </Link>
       </p>
     </main>
   );

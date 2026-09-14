@@ -30,7 +30,9 @@ export function SettingsSlaPage() {
         }
         setSaved(next);
         setHours(
-          Object.fromEntries(next.map((item) => [item.priority, item.hours ? String(item.hours) : ""])),
+          Object.fromEntries(
+            next.map((item) => [item.priority, item.hours ? String(item.hours) : ""]),
+          ),
         );
       } catch (err) {
         if (!cancelled) {
@@ -69,7 +71,9 @@ export function SettingsSlaPage() {
       }
       setSaved(latest);
       setHours(
-        Object.fromEntries(latest.map((item) => [item.priority, item.hours ? String(item.hours) : ""])),
+        Object.fromEntries(
+          latest.map((item) => [item.priority, item.hours ? String(item.hours) : ""]),
+        ),
       );
       setFlash("SLA updated.");
     } catch (err) {
@@ -100,9 +104,7 @@ export function SettingsSlaPage() {
                 min={1}
                 step={1}
                 value={hours[priority] ?? ""}
-                onChange={(next) =>
-                  setHours((prev) => ({ ...(prev ?? {}), [priority]: next }))
-                }
+                onChange={(next) => setHours((prev) => ({ ...(prev ?? {}), [priority]: next }))}
                 required
               />
             </label>

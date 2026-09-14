@@ -112,7 +112,10 @@ describe("filterTickets", () => {
   });
 
   it("filters Mine, Inbox, and Paused client-side", () => {
-    expect(filterTickets(rows, "mine", "junior-1").map((row) => row.id)).toEqual(["mine", "paused"]);
+    expect(filterTickets(rows, "mine", "junior-1").map((row) => row.id)).toEqual([
+      "mine",
+      "paused",
+    ]);
     expect(filterTickets(rows, "inbox", "junior-1").map((row) => row.id)).toEqual(["open"]);
     expect(filterTickets(rows, "paused", "junior-1").map((row) => row.id)).toEqual(["paused"]);
   });

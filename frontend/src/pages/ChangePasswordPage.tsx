@@ -93,7 +93,9 @@ export function ChangePasswordPage() {
         </button>
       </form>
       <p className="muted" style={{ marginTop: "1.5rem" }}>
-        <Link className="link" to="/login">Back to sign in</Link>
+        <Link className="link" to="/login">
+          Back to sign in
+        </Link>
       </p>
     </main>
   );
