@@ -20,11 +20,19 @@ describe("rbac", () => {
   });
 
   it("builds a client dock without staff screens", () => {
-    expect(dockItems("client").map((item) => item.id)).toEqual(["home", "new", "me"]);
+    const items = dockItems("client");
+    expect(items.map((item) => item.id)).toEqual(["home", "new", "trash", "account"]);
+    expect(items.find((item) => item.id === "account")?.to).toBe("/account");
   });
 
   it("adds handovers for junior and mid", () => {
-    expect(dockItems("junior").map((item) => item.id)).toEqual(["home", "new", "handovers", "me"]);
+    expect(dockItems("junior").map((item) => item.id)).toEqual([
+      "home",
+      "new",
+      "handovers",
+      "trash",
+      "account",
+    ]);
     expect(dockItems("mid").map((item) => item.id)).toContain("handovers");
     expect(dockItems("mid").map((item) => item.id)).not.toContain("settings");
   });
@@ -36,7 +44,8 @@ describe("rbac", () => {
       "handovers",
       "analytics",
       "settings",
-      "me",
+      "trash",
+      "account",
     ]);
     expect(dockItems("admin").map((item) => item.id)).toEqual(
       dockItems("senior").map((item) => item.id),

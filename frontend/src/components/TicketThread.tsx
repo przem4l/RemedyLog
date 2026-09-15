@@ -9,12 +9,14 @@ export function TicketThread({
   busy,
   error,
   onSend,
+  locked = false,
 }: {
   comments: Comment[];
   userId: string;
   busy: boolean;
   error: string;
   onSend: (content: string) => Promise<void>;
+  locked?: boolean;
 }) {
   const [draft, setDraft] = useState("");
 
@@ -46,20 +48,22 @@ export function TicketThread({
         </article>
       ))}
       {error ? <p className="error">{error}</p> : null}
-      <form className="composer" onSubmit={(event) => void onSubmit(event)}>
-        <label className="field">
-          <span>Comment</span>
-          <textarea
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            maxLength={5000}
-            required
-          />
-        </label>
-        <button className="pill" type="submit" disabled={busy || draft.trim().length === 0}>
-          Send
-        </button>
-      </form>
+      {locked ? null : (
+        <form className="composer" onSubmit={(event) => void onSubmit(event)}>
+          <label className="field">
+            <span>Comment</span>
+            <textarea
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              maxLength={5000}
+              required
+            />
+          </label>
+          <button className="pill" type="submit" disabled={busy || draft.trim().length === 0}>
+            Send
+          </button>
+        </form>
+      )}
     </section>
   );
 }

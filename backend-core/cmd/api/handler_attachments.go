@@ -26,7 +26,7 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	if _, ok := cfg.loadTicketWithAccess(w, r, ctx, user, ticketID); !ok {
+	if _, ok := cfg.loadActiveTicketWithAccess(w, r, ctx, user, ticketID); !ok {
 		return
 	}
 

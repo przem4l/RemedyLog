@@ -4,7 +4,8 @@ import type { Ticket } from "../types/api";
 export type TicketLifecycleId =
   "assign" | "unassign" | "suspend" | "resume" | "resolve" | "client_approve" | "close";
 
-export type TicketActionId = TicketLifecycleId | "handover" | "force_assign";
+export type TicketActionId =
+  TicketLifecycleId | "handover" | "force_assign" | "delete" | "restore" | "delete_forever";
 
 export type TicketAction = {
   id: TicketActionId;
@@ -27,6 +28,16 @@ export function ticketActions(
   const owned = ticket.user_id === user.id;
   const active = isActiveStatus(ticket.status);
   const available: TicketAction[] = [];
+
+  if (ticket.deleted_at) {
+    if (!(owned || senior)) {
+      return { primary: null, overflow: [] };
+    }
+    return {
+      primary: { id: "restore", label: "Restore" },
+      overflow: [{ id: "delete_forever", label: "Delete forever" }],
+    };
+  }
 
   if (staff && active && !ticket.assigned_to) {
     available.push({ id: "assign", label: "Assign to me" });
@@ -52,6 +63,9 @@ export function ticketActions(
   }
   if (senior && ticket.status === "Client Approved") {
     available.push({ id: "close", label: "Close" });
+  }
+  if (owned || senior) {
+    available.push({ id: "delete", label: "Delete" });
   }
 
   const primaryId = primaryOrder.find((id) => available.some((action) => action.id === id));
@@ -116,5 +130,11 @@ export function confirmActionCopy(id: ConfirmActionId): string {
       return "Update role limits?";
     case "create_user":
       return "Create this user?";
+    case "delete":
+      return "Move this ticket to trash? It will be kept for 30 days.";
+    case "restore":
+      return "Restore this ticket from trash?";
+    case "delete_forever":
+      return "Permanently delete this ticket? This cannot be undone.";
   }
 }

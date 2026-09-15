@@ -35,7 +35,11 @@ export function TicketActions({
           {overflow.map((action) => (
             <button
               key={action.id}
-              className="pill pill-inline"
+              className={
+                action.id === "delete" || action.id === "delete_forever"
+                  ? "pill pill-inline pill-danger"
+                  : "pill pill-inline"
+              }
               type="button"
               disabled={busy}
               onClick={() => request(action.id, () => onAction(action.id))}

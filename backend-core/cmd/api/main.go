@@ -231,6 +231,8 @@ func run() error {
 		serverErr <- server.ListenAndServe()
 	}()
 
+	go cfg.runTrashPurgeLoop(ctx)
+
 	select {
 	case err := <-serverErr:
 		if err != nil && err != http.ErrServerClosed {
@@ -296,6 +298,7 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 
 	mux.HandleFunc("POST /api/tickets", cfg.middlewareAuth(cfg.handlerTicketsCreate))
 	mux.HandleFunc("GET /api/tickets", cfg.middlewareAuth(cfg.handlerTicketsGet))
+	mux.HandleFunc("GET /api/trash", cfg.middlewareAuth(cfg.handlerTicketsTrashList))
 	mux.HandleFunc("GET /api/tickets/{id}", cfg.middlewareAuth(cfg.handlerTicketsGetByID))
 	mux.HandleFunc("POST /api/tickets/suggest-category", cfg.middlewareAuth(cfg.handlerTicketsSuggestCategory))
 	mux.HandleFunc("PUT /api/tickets/{id}/assign", cfg.middlewareRequireRole("junior", cfg.handlerTicketsAssign))
@@ -313,6 +316,11 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 	mux.HandleFunc("PUT /api/tickets/{id}/resolve", cfg.middlewareAuth(cfg.handlerTicketsResolve))
 	mux.HandleFunc("PUT /api/tickets/{id}/client_approve", cfg.middlewareAuth(cfg.handlerTicketsClientApprove))
 	mux.HandleFunc("PUT /api/tickets/{id}/close", cfg.middlewareRequireRole("senior", cfg.handlerTicketsClose))
+	mux.HandleFunc("DELETE /api/tickets/{id}", cfg.middlewareAuth(cfg.handlerTicketsDelete))
+	mux.HandleFunc("PUT /api/tickets/{id}/trash", cfg.middlewareAuth(cfg.handlerTicketsDelete))
+	mux.HandleFunc("PUT /api/tickets/{id}/restore", cfg.middlewareAuth(cfg.handlerTicketsRestore))
+	mux.HandleFunc("DELETE /api/tickets/{id}/permanent", cfg.middlewareAuth(cfg.handlerTicketsPermanentDelete))
+	mux.HandleFunc("PUT /api/tickets/{id}/permanent", cfg.middlewareAuth(cfg.handlerTicketsPermanentDelete))
 
 	mux.HandleFunc("GET /api/settings", cfg.middlewareRequireRole("senior", cfg.handlerGetGlobalSettings))
 	mux.HandleFunc("PUT /api/settings/{key}", cfg.middlewareRequireRole("senior", cfg.handlerUpdateGlobalSetting))

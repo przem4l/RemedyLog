@@ -65,6 +65,10 @@ func (cfg *apiConfig) handlerHandoversCreate(w http.ResponseWriter, r *http.Requ
 		cfg.respondWithError(w, r, http.StatusConflict, "Resume the ticket before requesting a handover", nil)
 		return
 	}
+	if ticket.DeletedAt.Valid {
+		cfg.respondWithError(w, r, http.StatusConflict, "Restore the ticket from trash first", nil)
+		return
+	}
 	if isTerminalTicketStatus(ticket.Status) {
 		cfg.respondWithError(w, r, http.StatusConflict, "Cannot handover a closed or resolved ticket", nil)
 		return

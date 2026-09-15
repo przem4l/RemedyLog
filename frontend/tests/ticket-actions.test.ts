@@ -54,10 +54,12 @@ describe("ticketActions", () => {
 
   it("offers Approve only to the owner of a Solved ticket", () => {
     const solved = ticket({ status: "Solved", assigned_to: "junior-1" });
-    expect(ticketActions(solved, { id: "client-1", role: "client" }).primary).toEqual({
+    const owner = ticketActions(solved, { id: "client-1", role: "client" });
+    expect(owner.primary).toEqual({
       id: "client_approve",
       label: "Approve",
     });
+    expect(owner.overflow.map((action) => action.id)).toEqual(["delete"]);
     expect(ticketActions(solved, { id: "junior-1", role: "junior" }).primary).toBeNull();
   });
 
@@ -96,6 +98,13 @@ describe("ticketActions", () => {
     expect(confirmActionCopy("delete_vip")).toBe("Delete this VIP route?");
     expect(confirmActionCopy("update_limits")).toBe("Update role limits?");
     expect(confirmActionCopy("create_user")).toBe("Create this user?");
+    expect(confirmActionCopy("delete")).toBe(
+      "Move this ticket to trash? It will be kept for 30 days.",
+    );
+    expect(confirmActionCopy("restore")).toBe("Restore this ticket from trash?");
+    expect(confirmActionCopy("delete_forever")).toBe(
+      "Permanently delete this ticket? This cannot be undone.",
+    );
   });
 
   it("lets senior close a Client Approved ticket", () => {
@@ -104,6 +113,27 @@ describe("ticketActions", () => {
       role: "senior",
     });
     expect(primary).toEqual({ id: "close", label: "Close" });
-    expect(overflow).toEqual([]);
+    expect(overflow.map((action) => action.id)).toEqual(["delete"]);
+  });
+
+  it("lets the creator or senior delete a ticket", () => {
+    const open = ticket();
+    expect(
+      ticketActions(open, { id: "client-1", role: "client" }).overflow.map((action) => action.id),
+    ).toEqual(["delete"]);
+    expect(
+      ticketActions(open, { id: "senior-1", role: "senior" }).overflow.map((action) => action.id),
+    ).toContain("delete");
+    expect(
+      ticketActions(open, { id: "junior-1", role: "junior" }).overflow.map((action) => action.id),
+    ).not.toContain("delete");
+  });
+
+  it("offers restore and delete forever for trashed tickets", () => {
+    const trashed = ticket({ deleted_at: "2026-09-01T00:00:00Z" });
+    const owner = ticketActions(trashed, { id: "client-1", role: "client" });
+    expect(owner.primary).toEqual({ id: "restore", label: "Restore" });
+    expect(owner.overflow.map((action) => action.id)).toEqual(["delete_forever"]);
+    expect(ticketActions(trashed, { id: "junior-1", role: "junior" }).primary).toBeNull();
   });
 });

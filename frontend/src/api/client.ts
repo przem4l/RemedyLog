@@ -285,6 +285,26 @@ export function createApiClient(
       });
     },
 
+    async deleteTicket(id: string): Promise<void> {
+      return request<void>(`/api/tickets/${id}/trash`, { method: "PUT" });
+    },
+
+    async restoreTicket(id: string): Promise<Ticket> {
+      return request<Ticket>(`/api/tickets/${id}/restore`, { method: "PUT" });
+    },
+
+    async deleteTicketForever(id: string): Promise<void> {
+      return request<void>(`/api/tickets/${id}/permanent`, { method: "PUT" });
+    },
+
+    async listTrash(limit = 25, offset = 0): Promise<Ticket[]> {
+      const params = new URLSearchParams({
+        limit: String(limit),
+        offset: String(offset),
+      });
+      return request<Ticket[]>(`/api/trash?${params}`);
+    },
+
     async getTicket(id: string): Promise<Ticket> {
       return request<Ticket>(`/api/tickets/${id}`);
     },

@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -12,6 +14,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
 )
+
+const trashRetention = 30 * 24 * time.Hour
+
+func isActiveTicketStatus(status string) bool {
+	return status != "Solved" && status != "Client Approved" && status != "Closed"
+}
 
 func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Request, user database.User) {
 	type parameters struct {
@@ -193,18 +201,7 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 }
 
 func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, user database.User) {
-	limit := 25
-	offset := 0
-
-	if l, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && l > 0 {
-		if l > 100 {
-			l = 100
-		}
-		limit = l
-	}
-	if o, err := strconv.Atoi(r.URL.Query().Get("offset")); err == nil && o >= 0 {
-		offset = o
-	}
+	limit, offset := parseTicketPage(r)
 
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
@@ -215,20 +212,20 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 	switch {
 	case getRoleLevel(user.Role) >= getRoleLevel("senior"):
 		tickets, err = cfg.DB.GetAllTickets(ctx, database.GetAllTicketsParams{
-			Limit:  int32(limit),
-			Offset: int32(offset),
+			Limit:  limit,
+			Offset: offset,
 		})
 	case getRoleLevel(user.Role) >= getRoleLevel("junior"):
 		tickets, err = cfg.DB.GetTicketsForTechnician(ctx, database.GetTicketsForTechnicianParams{
 			UserID: user.ID,
-			Limit:  int32(limit),
-			Offset: int32(offset),
+			Limit:  limit,
+			Offset: offset,
 		})
 	default:
 		tickets, err = cfg.DB.GetTicketsForUser(ctx, database.GetTicketsForUserParams{
 			UserID: user.ID,
-			Limit:  int32(limit),
-			Offset: int32(offset),
+			Limit:  limit,
+			Offset: offset,
 		})
 	}
 	if err != nil {
@@ -572,4 +569,229 @@ func (cfg *apiConfig) handlerTicketsClose(w http.ResponseWriter, r *http.Request
 	cfg.audit(ctx, ticket.ID, user.ID, "TICKET_CLOSED")
 
 	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
+}
+
+func (cfg *apiConfig) handlerTicketsDelete(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
+	if !ok {
+		return
+	}
+
+	ticket, err := cfg.DB.GetTicketById(ctx, ticketID)
+	if err != nil {
+		cfg.respondNotFoundOrInternal(w, r, "Couldn't find ticket", err)
+		return
+	}
+	if ticket.DeletedAt.Valid {
+		cfg.respondWithError(w, r, http.StatusConflict, "Ticket is already in trash", nil)
+		return
+	}
+	if !canDeleteTicket(user, ticket) {
+		cfg.respondWithError(w, r, http.StatusForbidden, "You cannot delete this ticket", nil)
+		return
+	}
+
+	_, err = cfg.DB.SoftDeleteTicket(ctx, database.SoftDeleteTicketParams{
+		ID:        ticketID,
+		DeletedBy: uuid.NullUUID{UUID: user.ID, Valid: true},
+	})
+	if err != nil {
+		cfg.respondForbiddenOrInternal(w, r, "Couldn't move ticket to trash", err)
+		return
+	}
+
+	cfg.audit(ctx, ticket.ID, user.ID, "TICKET_TRASHED")
+
+	if cfg.ActiveTicketsGauge != nil && isActiveTicketStatus(ticket.Status) {
+		cfg.ActiveTicketsGauge.Dec()
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func clampInt32(n int) int32 {
+	if n < 0 {
+		return 0
+	}
+	if n > math.MaxInt32 {
+		return math.MaxInt32
+	}
+	return int32(n)
+}
+
+func parseTicketPage(r *http.Request) (limit, offset int32) {
+	limit = 25
+	if l, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && l > 0 {
+		if l > 100 {
+			l = 100
+		}
+		limit = clampInt32(l)
+	}
+	if o, err := strconv.Atoi(r.URL.Query().Get("offset")); err == nil && o >= 0 {
+		offset = clampInt32(o)
+	}
+	return limit, offset
+}
+
+func (cfg *apiConfig) handlerTicketsTrashList(w http.ResponseWriter, r *http.Request, user database.User) {
+	limit, offset := parseTicketPage(r)
+
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	var tickets []database.Ticket
+	var err error
+	if getRoleLevel(user.Role) >= roleLevelSenior {
+		tickets, err = cfg.DB.GetAllDeletedTickets(ctx, database.GetAllDeletedTicketsParams{
+			Limit:  limit,
+			Offset: offset,
+		})
+	} else {
+		tickets, err = cfg.DB.GetDeletedTicketsForUser(ctx, database.GetDeletedTicketsForUserParams{
+			UserID: user.ID,
+			Limit:  limit,
+			Offset: offset,
+		})
+	}
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch trash", err)
+		return
+	}
+
+	cfg.respondWithJSON(w, http.StatusOK, databaseTicketsToTickets(tickets))
+}
+
+func (cfg *apiConfig) handlerTicketsRestore(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
+	if !ok {
+		return
+	}
+
+	ticket, err := cfg.DB.GetTicketById(ctx, ticketID)
+	if err != nil {
+		cfg.respondNotFoundOrInternal(w, r, "Couldn't find ticket", err)
+		return
+	}
+	if !ticket.DeletedAt.Valid {
+		cfg.respondWithError(w, r, http.StatusConflict, "Ticket is not in trash", nil)
+		return
+	}
+	if !canDeleteTicket(user, ticket) {
+		cfg.respondWithError(w, r, http.StatusForbidden, "You cannot restore this ticket", nil)
+		return
+	}
+
+	restored, err := cfg.DB.RestoreTicket(ctx, ticketID)
+	if err != nil {
+		cfg.respondForbiddenOrInternal(w, r, "Couldn't restore ticket", err)
+		return
+	}
+
+	cfg.audit(ctx, restored.ID, user.ID, "TICKET_RESTORED")
+
+	if cfg.ActiveTicketsGauge != nil && isActiveTicketStatus(restored.Status) {
+		cfg.ActiveTicketsGauge.Inc()
+	}
+
+	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(restored))
+}
+
+func (cfg *apiConfig) handlerTicketsPermanentDelete(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	ticketID, ok := cfg.parseUUIDParam(w, r, "id", "Invalid ticket ID")
+	if !ok {
+		return
+	}
+
+	ticket, err := cfg.DB.GetTicketById(ctx, ticketID)
+	if err != nil {
+		cfg.respondNotFoundOrInternal(w, r, "Couldn't find ticket", err)
+		return
+	}
+	if !ticket.DeletedAt.Valid {
+		cfg.respondWithError(w, r, http.StatusConflict, "Move the ticket to trash before permanently deleting it", nil)
+		return
+	}
+	if !canDeleteTicket(user, ticket) {
+		cfg.respondWithError(w, r, http.StatusForbidden, "You cannot delete this ticket", nil)
+		return
+	}
+
+	if err := cfg.hardDeleteTicket(ctx, ticketID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't find ticket", err)
+			return
+		}
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't permanently delete ticket", err)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (cfg *apiConfig) hardDeleteTicket(ctx context.Context, ticketID uuid.UUID) error {
+	attachments, err := cfg.DB.GetAttachmentsForTicket(ctx, ticketID)
+	if err != nil {
+		return err
+	}
+	rows, err := cfg.DB.DeleteTicket(ctx, ticketID)
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return sql.ErrNoRows
+	}
+	cfg.removeTicketFiles(attachments)
+	return nil
+}
+
+func (cfg *apiConfig) removeTicketFiles(attachments []database.TicketAttachment) {
+	for _, attachment := range attachments {
+		diskPath, pathErr := safeUploadPath(attachment.FileUrl)
+		if pathErr != nil {
+			continue
+		}
+		_ = os.Remove(diskPath)
+	}
+}
+
+func (cfg *apiConfig) runTrashPurgeLoop(ctx context.Context) {
+	cfg.purgeExpiredTrash(ctx)
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			cfg.purgeExpiredTrash(context.Background())
+		}
+	}
+}
+
+func (cfg *apiConfig) purgeExpiredTrash(ctx context.Context) {
+	if cfg.DB == nil {
+		return
+	}
+	cutoff := time.Now().Add(-trashRetention)
+	expired, err := cfg.DB.ListExpiredDeletedTickets(ctx, sql.NullTime{Time: cutoff, Valid: true})
+	if err != nil {
+		if cfg.Logger != nil {
+			cfg.Logger.Error("Couldn't list expired trash", "error", err)
+		}
+		return
+	}
+	for _, ticket := range expired {
+		if err := cfg.hardDeleteTicket(ctx, ticket.ID); err != nil && cfg.Logger != nil {
+			cfg.Logger.Error("Couldn't purge trashed ticket", "error", err, "ticket_id", ticket.ID)
+		}
+	}
 }

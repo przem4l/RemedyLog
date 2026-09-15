@@ -165,6 +165,46 @@ export function TicketPage() {
       await loadStaffUsers(setForceAssignError);
       return;
     }
+    if (action === "delete") {
+      setBusy(true);
+      setActionError("");
+      try {
+        await client.deleteTicket(ticket.id);
+        navigate("/trash", { replace: true, state: { flash: "Ticket moved to trash." } });
+      } catch (err) {
+        setActionError(err instanceof ApiError ? err.message : "Something went wrong.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    if (action === "restore") {
+      setBusy(true);
+      setActionError("");
+      try {
+        setTicket(await client.restoreTicket(ticket.id));
+        setActionFlash("Ticket restored.");
+        await refreshLogs(ticket.id);
+      } catch (err) {
+        setActionError(err instanceof ApiError ? err.message : "Something went wrong.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    if (action === "delete_forever") {
+      setBusy(true);
+      setActionError("");
+      try {
+        await client.deleteTicketForever(ticket.id);
+        navigate("/trash", { replace: true, state: { flash: "Ticket permanently deleted." } });
+      } catch (err) {
+        setActionError(err instanceof ApiError ? err.message : "Something went wrong.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     setBusy(true);
     setActionError("");
     try {
@@ -297,6 +337,12 @@ export function TicketPage() {
             {" · "}
             Updated {formatTimestamp(ticket.updated_at)}
           </p>
+          {ticket.deleted_at ? (
+            <p className="muted">
+              In trash. Permanent delete after{" "}
+              {formatTimestamp(ticket.purge_at ?? ticket.deleted_at)}.
+            </p>
+          ) : null}
           {actionError ? <p className="error">{actionError}</p> : null}
           {actionFlash ? <p className="muted">{actionFlash}</p> : null}
           {actions ? (
@@ -338,12 +384,14 @@ export function TicketPage() {
             userId={user?.id ?? ""}
             busy={commentBusy}
             error={commentError}
+            locked={Boolean(ticket.deleted_at)}
             onSend={onSend}
           />
           <TicketAttachments
             items={attachments}
             busy={attachBusy}
             error={attachError}
+            locked={Boolean(ticket.deleted_at)}
             onUpload={onUpload}
             loadFile={loadFile}
           />
