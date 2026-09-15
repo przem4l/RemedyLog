@@ -15,8 +15,8 @@ import (
 const assignTicket = `-- name: AssignTicket :one
 UPDATE tickets 
 SET assigned_to = $1, updated_at = NOW() 
-WHERE id = $2 AND assigned_to IS NULL
-RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
+WHERE id = $2 AND assigned_to IS NULL AND deleted_at IS NULL
+RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by
 `
 
 type AssignTicketParams struct {
@@ -42,6 +42,8 @@ func (q *Queries) AssignTicket(ctx context.Context, arg AssignTicketParams) (Tic
 		&i.AssignedTo,
 		&i.IsSuspended,
 		&i.SuspendedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
 	)
 	return i, err
 }
@@ -49,8 +51,8 @@ func (q *Queries) AssignTicket(ctx context.Context, arg AssignTicketParams) (Tic
 const clientApproveTicket = `-- name: ClientApproveTicket :one
 UPDATE tickets 
 SET status = 'Client Approved', updated_at = NOW() 
-WHERE id = $1 AND user_id = $2 AND status = 'Solved'
-RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
+WHERE id = $1 AND user_id = $2 AND status = 'Solved' AND deleted_at IS NULL
+RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by
 `
 
 type ClientApproveTicketParams struct {
@@ -76,6 +78,8 @@ func (q *Queries) ClientApproveTicket(ctx context.Context, arg ClientApproveTick
 		&i.AssignedTo,
 		&i.IsSuspended,
 		&i.SuspendedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
 	)
 	return i, err
 }
@@ -83,8 +87,8 @@ func (q *Queries) ClientApproveTicket(ctx context.Context, arg ClientApproveTick
 const closeTicket = `-- name: CloseTicket :one
 UPDATE tickets 
 SET status = 'Closed', updated_at = NOW() 
-WHERE id = $1 AND status = 'Client Approved'
-RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
+WHERE id = $1 AND status = 'Client Approved' AND deleted_at IS NULL
+RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by
 `
 
 func (q *Queries) CloseTicket(ctx context.Context, id uuid.UUID) (Ticket, error) {
@@ -105,6 +109,8 @@ func (q *Queries) CloseTicket(ctx context.Context, id uuid.UUID) (Ticket, error)
 		&i.AssignedTo,
 		&i.IsSuspended,
 		&i.SuspendedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
 	)
 	return i, err
 }
@@ -116,7 +122,7 @@ INSERT INTO tickets (
 VALUES (
     gen_random_uuid(), NOW(), NOW(), $1, $2, 'Open', $3, $4, $5, $6, $7, $8
 )
-RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
+RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by
 `
 
 type CreateTicketParams struct {
@@ -157,8 +163,22 @@ func (q *Queries) CreateTicket(ctx context.Context, arg CreateTicketParams) (Tic
 		&i.AssignedTo,
 		&i.IsSuspended,
 		&i.SuspendedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
 	)
 	return i, err
+}
+
+const deleteTicket = `-- name: DeleteTicket :execrows
+DELETE FROM tickets WHERE id = $1
+`
+
+func (q *Queries) DeleteTicket(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteTicket, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const forceAssignTicket = `-- name: ForceAssignTicket :one
@@ -170,7 +190,8 @@ SET assigned_to = $1,
     updated_at = NOW() 
 WHERE id = $2
   AND status NOT IN ('Solved', 'Client Approved', 'Closed')
-RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
+  AND deleted_at IS NULL
+RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by
 `
 
 type ForceAssignTicketParams struct {
@@ -197,6 +218,8 @@ func (q *Queries) ForceAssignTicket(ctx context.Context, arg ForceAssignTicketPa
 		&i.AssignedTo,
 		&i.IsSuspended,
 		&i.SuspendedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
 	)
 	return i, err
 }
@@ -204,7 +227,9 @@ func (q *Queries) ForceAssignTicket(ctx context.Context, arg ForceAssignTicketPa
 const getActiveTicketsCount = `-- name: GetActiveTicketsCount :one
 SELECT COUNT(*) 
 FROM tickets 
-WHERE assigned_to = $1 AND status NOT IN ('Solved', 'Client Approved', 'Closed')
+WHERE assigned_to = $1
+  AND status NOT IN ('Solved', 'Client Approved', 'Closed')
+  AND deleted_at IS NULL
 `
 
 func (q *Queries) GetActiveTicketsCount(ctx context.Context, assignedTo uuid.NullUUID) (int64, error) {
@@ -214,8 +239,61 @@ func (q *Queries) GetActiveTicketsCount(ctx context.Context, assignedTo uuid.Nul
 	return count, err
 }
 
+const getAllDeletedTickets = `-- name: GetAllDeletedTickets :many
+SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by FROM tickets
+WHERE deleted_at IS NOT NULL
+ORDER BY deleted_at DESC
+LIMIT $1 OFFSET $2
+`
+
+type GetAllDeletedTicketsParams struct {
+	Limit  int32
+	Offset int32
+}
+
+func (q *Queries) GetAllDeletedTickets(ctx context.Context, arg GetAllDeletedTicketsParams) ([]Ticket, error) {
+	rows, err := q.db.QueryContext(ctx, getAllDeletedTickets, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Ticket
+	for rows.Next() {
+		var i Ticket
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Title,
+			&i.Description,
+			&i.Status,
+			&i.UserID,
+			&i.Category,
+			&i.Subcategory,
+			&i.Priority,
+			&i.SlaDeadline,
+			&i.AssignedTo,
+			&i.IsSuspended,
+			&i.SuspendedAt,
+			&i.DeletedAt,
+			&i.DeletedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getAllTickets = `-- name: GetAllTickets :many
-SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at FROM tickets
+SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by FROM tickets
+WHERE deleted_at IS NULL
 ORDER BY created_at DESC
 LIMIT $1 OFFSET $2
 `
@@ -249,6 +327,61 @@ func (q *Queries) GetAllTickets(ctx context.Context, arg GetAllTicketsParams) ([
 			&i.AssignedTo,
 			&i.IsSuspended,
 			&i.SuspendedAt,
+			&i.DeletedAt,
+			&i.DeletedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getDeletedTicketsForUser = `-- name: GetDeletedTicketsForUser :many
+SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by FROM tickets
+WHERE user_id = $1 AND deleted_at IS NOT NULL
+ORDER BY deleted_at DESC
+LIMIT $2 OFFSET $3
+`
+
+type GetDeletedTicketsForUserParams struct {
+	UserID uuid.UUID
+	Limit  int32
+	Offset int32
+}
+
+func (q *Queries) GetDeletedTicketsForUser(ctx context.Context, arg GetDeletedTicketsForUserParams) ([]Ticket, error) {
+	rows, err := q.db.QueryContext(ctx, getDeletedTicketsForUser, arg.UserID, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Ticket
+	for rows.Next() {
+		var i Ticket
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Title,
+			&i.Description,
+			&i.Status,
+			&i.UserID,
+			&i.Category,
+			&i.Subcategory,
+			&i.Priority,
+			&i.SlaDeadline,
+			&i.AssignedTo,
+			&i.IsSuspended,
+			&i.SuspendedAt,
+			&i.DeletedAt,
+			&i.DeletedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -264,7 +397,9 @@ func (q *Queries) GetAllTickets(ctx context.Context, arg GetAllTicketsParams) ([
 }
 
 const getGlobalActiveTicketsCount = `-- name: GetGlobalActiveTicketsCount :one
-SELECT COUNT(*) FROM tickets WHERE status NOT IN ('Solved', 'Client Approved', 'Closed')
+SELECT COUNT(*) FROM tickets
+WHERE status NOT IN ('Solved', 'Client Approved', 'Closed')
+  AND deleted_at IS NULL
 `
 
 func (q *Queries) GetGlobalActiveTicketsCount(ctx context.Context) (int64, error) {
@@ -275,7 +410,7 @@ func (q *Queries) GetGlobalActiveTicketsCount(ctx context.Context) (int64, error
 }
 
 const getTicketById = `-- name: GetTicketById :one
-SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at FROM tickets WHERE id = $1
+SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by FROM tickets WHERE id = $1
 `
 
 func (q *Queries) GetTicketById(ctx context.Context, id uuid.UUID) (Ticket, error) {
@@ -296,15 +431,20 @@ func (q *Queries) GetTicketById(ctx context.Context, id uuid.UUID) (Ticket, erro
 		&i.AssignedTo,
 		&i.IsSuspended,
 		&i.SuspendedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
 	)
 	return i, err
 }
 
 const getTicketsForTechnician = `-- name: GetTicketsForTechnician :many
-SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at FROM tickets
-WHERE user_id = $1
-   OR assigned_to = $1
-   OR (assigned_to IS NULL AND status = 'Open')
+SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by FROM tickets
+WHERE deleted_at IS NULL
+  AND (
+    user_id = $1
+    OR assigned_to = $1
+    OR (assigned_to IS NULL AND status = 'Open')
+  )
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3
 `
@@ -339,6 +479,8 @@ func (q *Queries) GetTicketsForTechnician(ctx context.Context, arg GetTicketsFor
 			&i.AssignedTo,
 			&i.IsSuspended,
 			&i.SuspendedAt,
+			&i.DeletedAt,
+			&i.DeletedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -354,8 +496,8 @@ func (q *Queries) GetTicketsForTechnician(ctx context.Context, arg GetTicketsFor
 }
 
 const getTicketsForUser = `-- name: GetTicketsForUser :many
-SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at FROM tickets
-WHERE user_id = $1
+SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by FROM tickets
+WHERE user_id = $1 AND deleted_at IS NULL
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3
 `
@@ -390,6 +532,53 @@ func (q *Queries) GetTicketsForUser(ctx context.Context, arg GetTicketsForUserPa
 			&i.AssignedTo,
 			&i.IsSuspended,
 			&i.SuspendedAt,
+			&i.DeletedAt,
+			&i.DeletedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listExpiredDeletedTickets = `-- name: ListExpiredDeletedTickets :many
+SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by FROM tickets
+WHERE deleted_at IS NOT NULL AND deleted_at < $1
+`
+
+func (q *Queries) ListExpiredDeletedTickets(ctx context.Context, deletedAt sql.NullTime) ([]Ticket, error) {
+	rows, err := q.db.QueryContext(ctx, listExpiredDeletedTickets, deletedAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Ticket
+	for rows.Next() {
+		var i Ticket
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Title,
+			&i.Description,
+			&i.Status,
+			&i.UserID,
+			&i.Category,
+			&i.Subcategory,
+			&i.Priority,
+			&i.SlaDeadline,
+			&i.AssignedTo,
+			&i.IsSuspended,
+			&i.SuspendedAt,
+			&i.DeletedAt,
+			&i.DeletedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -405,10 +594,11 @@ func (q *Queries) GetTicketsForUser(ctx context.Context, arg GetTicketsForUserPa
 }
 
 const listUnassignedActiveTicketsByPriority = `-- name: ListUnassignedActiveTicketsByPriority :many
-SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at FROM tickets
+SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by FROM tickets
 WHERE priority = $1
   AND assigned_to IS NULL
   AND status NOT IN ('Solved', 'Client Approved', 'Closed')
+  AND deleted_at IS NULL
 `
 
 func (q *Queries) ListUnassignedActiveTicketsByPriority(ctx context.Context, priority string) ([]Ticket, error) {
@@ -435,6 +625,8 @@ func (q *Queries) ListUnassignedActiveTicketsByPriority(ctx context.Context, pri
 			&i.AssignedTo,
 			&i.IsSuspended,
 			&i.SuspendedAt,
+			&i.DeletedAt,
+			&i.DeletedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -455,7 +647,8 @@ SET status = 'Solved', updated_at = NOW()
 WHERE id = $1 AND assigned_to = $2
   AND status NOT IN ('Solved', 'Client Approved', 'Closed')
   AND is_suspended = FALSE
-RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
+  AND deleted_at IS NULL
+RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by
 `
 
 type ResolveTicketParams struct {
@@ -481,6 +674,41 @@ func (q *Queries) ResolveTicket(ctx context.Context, arg ResolveTicketParams) (T
 		&i.AssignedTo,
 		&i.IsSuspended,
 		&i.SuspendedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
+	)
+	return i, err
+}
+
+const restoreTicket = `-- name: RestoreTicket :one
+UPDATE tickets
+SET deleted_at = NULL,
+    deleted_by = NULL,
+    updated_at = NOW()
+WHERE id = $1 AND deleted_at IS NOT NULL
+RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by
+`
+
+func (q *Queries) RestoreTicket(ctx context.Context, id uuid.UUID) (Ticket, error) {
+	row := q.db.QueryRowContext(ctx, restoreTicket, id)
+	var i Ticket
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Title,
+		&i.Description,
+		&i.Status,
+		&i.UserID,
+		&i.Category,
+		&i.Subcategory,
+		&i.Priority,
+		&i.SlaDeadline,
+		&i.AssignedTo,
+		&i.IsSuspended,
+		&i.SuspendedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
 	)
 	return i, err
 }
@@ -491,8 +719,8 @@ SET is_suspended = FALSE,
     sla_deadline = $3,
     suspended_at = NULL,
     updated_at = NOW()
-WHERE id = $1 AND assigned_to = $2 AND is_suspended = TRUE
-RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
+WHERE id = $1 AND assigned_to = $2 AND is_suspended = TRUE AND deleted_at IS NULL
+RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by
 `
 
 type ResumeTicketParams struct {
@@ -519,6 +747,46 @@ func (q *Queries) ResumeTicket(ctx context.Context, arg ResumeTicketParams) (Tic
 		&i.AssignedTo,
 		&i.IsSuspended,
 		&i.SuspendedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
+	)
+	return i, err
+}
+
+const softDeleteTicket = `-- name: SoftDeleteTicket :one
+UPDATE tickets
+SET deleted_at = NOW(),
+    deleted_by = $2,
+    updated_at = NOW()
+WHERE id = $1 AND deleted_at IS NULL
+RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by
+`
+
+type SoftDeleteTicketParams struct {
+	ID        uuid.UUID
+	DeletedBy uuid.NullUUID
+}
+
+func (q *Queries) SoftDeleteTicket(ctx context.Context, arg SoftDeleteTicketParams) (Ticket, error) {
+	row := q.db.QueryRowContext(ctx, softDeleteTicket, arg.ID, arg.DeletedBy)
+	var i Ticket
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Title,
+		&i.Description,
+		&i.Status,
+		&i.UserID,
+		&i.Category,
+		&i.Subcategory,
+		&i.Priority,
+		&i.SlaDeadline,
+		&i.AssignedTo,
+		&i.IsSuspended,
+		&i.SuspendedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
 	)
 	return i, err
 }
@@ -528,7 +796,8 @@ UPDATE tickets
 SET is_suspended = TRUE, suspended_at = NOW(), updated_at = NOW() 
 WHERE id = $1 AND assigned_to = $2 AND is_suspended = FALSE
   AND status NOT IN ('Solved', 'Client Approved', 'Closed')
-RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
+  AND deleted_at IS NULL
+RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by
 `
 
 type SuspendTicketParams struct {
@@ -554,6 +823,8 @@ func (q *Queries) SuspendTicket(ctx context.Context, arg SuspendTicketParams) (T
 		&i.AssignedTo,
 		&i.IsSuspended,
 		&i.SuspendedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
 	)
 	return i, err
 }
@@ -565,8 +836,8 @@ SET assigned_to = $1,
     sla_deadline = $2,
     suspended_at = NULL,
     updated_at = NOW()
-WHERE id = $3 AND assigned_to = $4
-RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
+WHERE id = $3 AND assigned_to = $4 AND deleted_at IS NULL
+RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by
 `
 
 type TransferAssignedTicketParams struct {
@@ -599,6 +870,8 @@ func (q *Queries) TransferAssignedTicket(ctx context.Context, arg TransferAssign
 		&i.AssignedTo,
 		&i.IsSuspended,
 		&i.SuspendedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
 	)
 	return i, err
 }
@@ -612,7 +885,8 @@ SET assigned_to = NULL,
     updated_at = NOW() 
 WHERE id = $1
   AND status NOT IN ('Solved', 'Client Approved', 'Closed')
-RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
+  AND deleted_at IS NULL
+RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by
 `
 
 type UnassignTicketAdminParams struct {
@@ -638,6 +912,8 @@ func (q *Queries) UnassignTicketAdmin(ctx context.Context, arg UnassignTicketAdm
 		&i.AssignedTo,
 		&i.IsSuspended,
 		&i.SuspendedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
 	)
 	return i, err
 }
@@ -651,7 +927,8 @@ SET assigned_to = NULL,
     updated_at = NOW() 
 WHERE id = $1 AND assigned_to = $2
   AND status NOT IN ('Solved', 'Client Approved', 'Closed')
-RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at
+  AND deleted_at IS NULL
+RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by
 `
 
 type UnassignTicketOwnerParams struct {
@@ -678,6 +955,8 @@ func (q *Queries) UnassignTicketOwner(ctx context.Context, arg UnassignTicketOwn
 		&i.AssignedTo,
 		&i.IsSuspended,
 		&i.SuspendedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
 	)
 	return i, err
 }
@@ -686,7 +965,7 @@ const updateTicketSLADeadline = `-- name: UpdateTicketSLADeadline :exec
 UPDATE tickets
 SET sla_deadline = $2,
     updated_at = NOW()
-WHERE id = $1
+WHERE id = $1 AND deleted_at IS NULL
 `
 
 type UpdateTicketSLADeadlineParams struct {

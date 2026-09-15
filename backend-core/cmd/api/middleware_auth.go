@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -96,14 +97,37 @@ func hasTicketAccess(user database.User, ticket database.Ticket) bool {
 	return false
 }
 
+func canDeleteTicket(user database.User, ticket database.Ticket) bool {
+	if ticket.UserID == user.ID {
+		return true
+	}
+	return getRoleLevel(user.Role) >= roleLevelSenior
+}
+
 func (cfg *apiConfig) loadTicketWithAccess(w http.ResponseWriter, r *http.Request, ctx context.Context, user database.User, ticketID uuid.UUID) (database.Ticket, bool) {
 	ticket, err := cfg.DB.GetTicketById(ctx, ticketID)
 	if err != nil {
 		cfg.respondNotFoundOrInternal(w, r, "Couldn't find ticket", err)
 		return database.Ticket{}, false
 	}
+	if ticket.DeletedAt.Valid && !canDeleteTicket(user, ticket) {
+		cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't find ticket", sql.ErrNoRows)
+		return database.Ticket{}, false
+	}
 	if !hasTicketAccess(user, ticket) {
 		cfg.respondWithError(w, r, http.StatusForbidden, "You don't have access to this ticket", nil)
+		return database.Ticket{}, false
+	}
+	return ticket, true
+}
+
+func (cfg *apiConfig) loadActiveTicketWithAccess(w http.ResponseWriter, r *http.Request, ctx context.Context, user database.User, ticketID uuid.UUID) (database.Ticket, bool) {
+	ticket, ok := cfg.loadTicketWithAccess(w, r, ctx, user, ticketID)
+	if !ok {
+		return database.Ticket{}, false
+	}
+	if ticket.DeletedAt.Valid {
+		cfg.respondWithError(w, r, http.StatusConflict, "Restore the ticket from trash first", nil)
 		return database.Ticket{}, false
 	}
 	return ticket, true

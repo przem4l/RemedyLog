@@ -1066,3 +1066,236 @@ func TestHandlerTicketsClose(t *testing.T) {
 		})
 	}
 }
+
+func TestHandlerTicketsDelete(t *testing.T) {
+	ticketID := uuid.New()
+	ownerID := uuid.New()
+	owner := database.User{ID: ownerID, Role: "client"}
+	senior := database.User{ID: uuid.New(), Role: "senior"}
+	assignee := database.User{ID: uuid.New(), Role: "junior"}
+	openTicket := database.Ticket{ID: ticketID, UserID: ownerID, Status: "Open"}
+
+	cases := []struct {
+		name         string
+		user         database.User
+		ticketID     string
+		setupMocks   func(db *database.MockQuerier)
+		expectedCode int
+	}{
+		{
+			name:     "Owner moves own ticket to trash",
+			user:     owner,
+			ticketID: ticketID.String(),
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(openTicket, nil).Times(1)
+				db.EXPECT().SoftDeleteTicket(gomock.Any(), gomock.Any()).Return(openTicket, nil).Times(1)
+				db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
+			},
+			expectedCode: http.StatusNoContent,
+		},
+		{
+			name:     "Senior moves another user's ticket to trash",
+			user:     senior,
+			ticketID: ticketID.String(),
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(openTicket, nil).Times(1)
+				db.EXPECT().SoftDeleteTicket(gomock.Any(), gomock.Any()).Return(openTicket, nil).Times(1)
+				db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
+			},
+			expectedCode: http.StatusNoContent,
+		},
+		{
+			name:     "Assignee cannot delete",
+			user:     assignee,
+			ticketID: ticketID.String(),
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(openTicket, nil).Times(1)
+			},
+			expectedCode: http.StatusForbidden,
+		},
+		{
+			name:     "Already in trash",
+			user:     owner,
+			ticketID: ticketID.String(),
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID:        ticketID,
+					UserID:    ownerID,
+					DeletedAt: sql.NullTime{Time: time.Now(), Valid: true},
+				}, nil).Times(1)
+			},
+			expectedCode: http.StatusConflict,
+		},
+		{
+			name:     "Missing ticket",
+			user:     owner,
+			ticketID: ticketID.String(),
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{}, sql.ErrNoRows).Times(1)
+			},
+			expectedCode: http.StatusNotFound,
+		},
+		{
+			name:         "Invalid ID",
+			user:         owner,
+			ticketID:     "not-a-uuid",
+			setupMocks:   func(db *database.MockQuerier) {},
+			expectedCode: http.StatusBadRequest,
+		},
+		{
+			name:     "Soft delete fails",
+			user:     owner,
+			ticketID: ticketID.String(),
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(openTicket, nil).Times(1)
+				db.EXPECT().SoftDeleteTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{}, errors.New("db error")).Times(1)
+			},
+			expectedCode: http.StatusInternalServerError,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			testDB := database.NewMockQuerier(ctrl)
+			tc.setupMocks(testDB)
+			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
+
+			req := httptest.NewRequest(http.MethodDelete, "/api/tickets/"+tc.ticketID, nil)
+			req.SetPathValue("id", tc.ticketID)
+			rec := httptest.NewRecorder()
+
+			cfg.handlerTicketsDelete(rec, req, tc.user)
+
+			if rec.Code != tc.expectedCode {
+				t.Errorf("Expected status %d, got %d. Body: %s", tc.expectedCode, rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestHandlerTicketsRestore(t *testing.T) {
+	ticketID := uuid.New()
+	ownerID := uuid.New()
+	owner := database.User{ID: ownerID, Role: "client"}
+	trashed := database.Ticket{
+		ID:        ticketID,
+		UserID:    ownerID,
+		Status:    "Open",
+		DeletedAt: sql.NullTime{Time: time.Now(), Valid: true},
+	}
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	testDB := database.NewMockQuerier(ctrl)
+	testDB.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(trashed, nil)
+	testDB.EXPECT().RestoreTicket(gomock.Any(), ticketID).Return(database.Ticket{
+		ID:     ticketID,
+		UserID: ownerID,
+		Status: "Open",
+	}, nil)
+	testDB.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil)
+
+	cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
+	req := httptest.NewRequest(http.MethodPut, "/api/tickets/"+ticketID.String()+"/restore", nil)
+	req.SetPathValue("id", ticketID.String())
+	rec := httptest.NewRecorder()
+	cfg.handlerTicketsRestore(rec, req, owner)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestHandlerTicketsPermanentDelete(t *testing.T) {
+	ticketID := uuid.New()
+	ownerID := uuid.New()
+	owner := database.User{ID: ownerID, Role: "client"}
+	openTicket := database.Ticket{ID: ticketID, UserID: ownerID, Status: "Open"}
+	trashed := database.Ticket{
+		ID:        ticketID,
+		UserID:    ownerID,
+		DeletedAt: sql.NullTime{Time: time.Now(), Valid: true},
+	}
+
+	t.Run("requires trash first", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+		testDB := database.NewMockQuerier(ctrl)
+		testDB.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(openTicket, nil)
+		cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
+		req := httptest.NewRequest(http.MethodDelete, "/api/tickets/"+ticketID.String()+"/permanent", nil)
+		req.SetPathValue("id", ticketID.String())
+		rec := httptest.NewRecorder()
+		cfg.handlerTicketsPermanentDelete(rec, req, owner)
+		if rec.Code != http.StatusConflict {
+			t.Fatalf("expected 409, got %d", rec.Code)
+		}
+	})
+
+	t.Run("owner purges trashed ticket", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+		testDB := database.NewMockQuerier(ctrl)
+		testDB.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(trashed, nil)
+		testDB.EXPECT().GetAttachmentsForTicket(gomock.Any(), ticketID).Return(nil, nil)
+		testDB.EXPECT().DeleteTicket(gomock.Any(), ticketID).Return(int64(1), nil)
+		cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
+		req := httptest.NewRequest(http.MethodDelete, "/api/tickets/"+ticketID.String()+"/permanent", nil)
+		req.SetPathValue("id", ticketID.String())
+		rec := httptest.NewRecorder()
+		cfg.handlerTicketsPermanentDelete(rec, req, owner)
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("expected 204, got %d: %s", rec.Code, rec.Body.String())
+		}
+	})
+}
+
+func TestHandlerTicketsTrashList(t *testing.T) {
+	ownerID := uuid.New()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	testDB := database.NewMockQuerier(ctrl)
+	testDB.EXPECT().GetDeletedTicketsForUser(gomock.Any(), database.GetDeletedTicketsForUserParams{
+		UserID: ownerID,
+		Limit:  25,
+		Offset: 0,
+	}).Return([]database.Ticket{{ID: uuid.New(), UserID: ownerID}}, nil)
+
+	cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
+	req := httptest.NewRequest(http.MethodGet, "/api/trash", nil)
+	rec := httptest.NewRecorder()
+	cfg.handlerTicketsTrashList(rec, req, database.User{ID: ownerID, Role: "client"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRouterTrashAndDeleteMethods(t *testing.T) {
+	cfg := &apiConfig{
+		JWTSecret: "test-secret",
+		Logger:    slog.New(slog.NewJSONHandler(io.Discard, nil)),
+	}
+	handler := cfg.SetupRouter()
+
+	trashReq := httptest.NewRequest(http.MethodGet, "/api/trash", nil)
+	trashRec := httptest.NewRecorder()
+	handler.ServeHTTP(trashRec, trashReq)
+	if trashRec.Code == http.StatusBadRequest {
+		t.Fatalf("GET /api/trash must not be parsed as a ticket id: %s", trashRec.Body.String())
+	}
+	if trashRec.Code != http.StatusUnauthorized {
+		t.Fatalf("GET /api/trash expected 401, got %d: %s", trashRec.Code, trashRec.Body.String())
+	}
+
+	putReq := httptest.NewRequest(http.MethodPut, "/api/tickets/"+uuid.New().String()+"/trash", nil)
+	putRec := httptest.NewRecorder()
+	handler.ServeHTTP(putRec, putReq)
+	if putRec.Code == http.StatusMethodNotAllowed {
+		t.Fatal("PUT /api/tickets/{id}/trash is not registered")
+	}
+	if putRec.Code != http.StatusUnauthorized {
+		t.Fatalf("PUT trash expected 401, got %d: %s", putRec.Code, putRec.Body.String())
+	}
+}

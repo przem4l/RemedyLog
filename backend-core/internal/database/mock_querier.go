@@ -11,6 +11,7 @@ package database
 
 import (
 	context "context"
+	sql "database/sql"
 	reflect "reflect"
 
 	uuid "github.com/google/uuid"
@@ -236,6 +237,21 @@ func (mr *MockQuerierMockRecorder) CreateVIPRouting(ctx, arg any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateVIPRouting", reflect.TypeOf((*MockQuerier)(nil).CreateVIPRouting), ctx, arg)
 }
 
+// DeleteTicket mocks base method.
+func (m *MockQuerier) DeleteTicket(ctx context.Context, id uuid.UUID) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteTicket", ctx, id)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// DeleteTicket indicates an expected call of DeleteTicket.
+func (mr *MockQuerierMockRecorder) DeleteTicket(ctx, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteTicket", reflect.TypeOf((*MockQuerier)(nil).DeleteTicket), ctx, id)
+}
+
 // DeleteVIPRouting mocks base method.
 func (m *MockQuerier) DeleteVIPRouting(ctx context.Context, id uuid.UUID) (int64, error) {
 	m.ctrl.T.Helper()
@@ -279,6 +295,21 @@ func (m *MockQuerier) GetActiveTicketsCount(ctx context.Context, assignedTo uuid
 func (mr *MockQuerierMockRecorder) GetActiveTicketsCount(ctx, assignedTo any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetActiveTicketsCount", reflect.TypeOf((*MockQuerier)(nil).GetActiveTicketsCount), ctx, assignedTo)
+}
+
+// GetAllDeletedTickets mocks base method.
+func (m *MockQuerier) GetAllDeletedTickets(ctx context.Context, arg GetAllDeletedTicketsParams) ([]Ticket, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetAllDeletedTickets", ctx, arg)
+	ret0, _ := ret[0].([]Ticket)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetAllDeletedTickets indicates an expected call of GetAllDeletedTickets.
+func (mr *MockQuerierMockRecorder) GetAllDeletedTickets(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAllDeletedTickets", reflect.TypeOf((*MockQuerier)(nil).GetAllDeletedTickets), ctx, arg)
 }
 
 // GetAllGlobalSettings mocks base method.
@@ -474,6 +505,21 @@ func (m *MockQuerier) GetCommentsForTicket(ctx context.Context, ticketID uuid.UU
 func (mr *MockQuerierMockRecorder) GetCommentsForTicket(ctx, ticketID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetCommentsForTicket", reflect.TypeOf((*MockQuerier)(nil).GetCommentsForTicket), ctx, ticketID)
+}
+
+// GetDeletedTicketsForUser mocks base method.
+func (m *MockQuerier) GetDeletedTicketsForUser(ctx context.Context, arg GetDeletedTicketsForUserParams) ([]Ticket, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetDeletedTicketsForUser", ctx, arg)
+	ret0, _ := ret[0].([]Ticket)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetDeletedTicketsForUser indicates an expected call of GetDeletedTicketsForUser.
+func (mr *MockQuerierMockRecorder) GetDeletedTicketsForUser(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetDeletedTicketsForUser", reflect.TypeOf((*MockQuerier)(nil).GetDeletedTicketsForUser), ctx, arg)
 }
 
 // GetGlobalActiveTicketsCount mocks base method.
@@ -731,6 +777,21 @@ func (mr *MockQuerierMockRecorder) GetWorkloadDistribution(ctx any) *gomock.Call
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetWorkloadDistribution", reflect.TypeOf((*MockQuerier)(nil).GetWorkloadDistribution), ctx)
 }
 
+// ListExpiredDeletedTickets mocks base method.
+func (m *MockQuerier) ListExpiredDeletedTickets(ctx context.Context, deletedAt sql.NullTime) ([]Ticket, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListExpiredDeletedTickets", ctx, deletedAt)
+	ret0, _ := ret[0].([]Ticket)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListExpiredDeletedTickets indicates an expected call of ListExpiredDeletedTickets.
+func (mr *MockQuerierMockRecorder) ListExpiredDeletedTickets(ctx, deletedAt any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListExpiredDeletedTickets", reflect.TypeOf((*MockQuerier)(nil).ListExpiredDeletedTickets), ctx, deletedAt)
+}
+
 // ListUnassignedActiveTicketsByPriority mocks base method.
 func (m *MockQuerier) ListUnassignedActiveTicketsByPriority(ctx context.Context, priority string) ([]Ticket, error) {
 	m.ctrl.T.Helper()
@@ -791,6 +852,21 @@ func (mr *MockQuerierMockRecorder) ResolveTicket(ctx, arg any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ResolveTicket", reflect.TypeOf((*MockQuerier)(nil).ResolveTicket), ctx, arg)
 }
 
+// RestoreTicket mocks base method.
+func (m *MockQuerier) RestoreTicket(ctx context.Context, id uuid.UUID) (Ticket, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RestoreTicket", ctx, id)
+	ret0, _ := ret[0].(Ticket)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// RestoreTicket indicates an expected call of RestoreTicket.
+func (mr *MockQuerierMockRecorder) RestoreTicket(ctx, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RestoreTicket", reflect.TypeOf((*MockQuerier)(nil).RestoreTicket), ctx, id)
+}
+
 // ResumeTicket mocks base method.
 func (m *MockQuerier) ResumeTicket(ctx context.Context, arg ResumeTicketParams) (Ticket, error) {
 	m.ctrl.T.Helper()
@@ -832,6 +908,21 @@ func (m *MockQuerier) RevokeRefreshToken(ctx context.Context, token string) erro
 func (mr *MockQuerierMockRecorder) RevokeRefreshToken(ctx, token any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RevokeRefreshToken", reflect.TypeOf((*MockQuerier)(nil).RevokeRefreshToken), ctx, token)
+}
+
+// SoftDeleteTicket mocks base method.
+func (m *MockQuerier) SoftDeleteTicket(ctx context.Context, arg SoftDeleteTicketParams) (Ticket, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SoftDeleteTicket", ctx, arg)
+	ret0, _ := ret[0].(Ticket)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// SoftDeleteTicket indicates an expected call of SoftDeleteTicket.
+func (mr *MockQuerierMockRecorder) SoftDeleteTicket(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SoftDeleteTicket", reflect.TypeOf((*MockQuerier)(nil).SoftDeleteTicket), ctx, arg)
 }
 
 // SuspendTicket mocks base method.

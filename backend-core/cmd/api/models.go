@@ -55,6 +55,8 @@ type Ticket struct {
 	SlaDeadline *time.Time `json:"sla_deadline,omitempty"`
 	AssignedTo  *uuid.UUID `json:"assigned_to,omitempty"`
 	IsSuspended bool       `json:"is_suspended"`
+	DeletedAt   *time.Time `json:"deleted_at,omitempty"`
+	PurgeAt     *time.Time `json:"purge_at,omitempty"`
 }
 
 func databaseTicketToTicket(dbTicket database.Ticket) Ticket {
@@ -73,6 +75,15 @@ func databaseTicketToTicket(dbTicket database.Ticket) Ticket {
 		assignedTo = &dbTicket.AssignedTo.UUID
 	}
 
+	var deletedAt *time.Time
+	var purgeAt *time.Time
+	if dbTicket.DeletedAt.Valid {
+		t := dbTicket.DeletedAt.Time
+		deletedAt = &t
+		p := t.Add(trashRetention)
+		purgeAt = &p
+	}
+
 	return Ticket{
 		ID:          dbTicket.ID,
 		CreatedAt:   dbTicket.CreatedAt,
@@ -87,6 +98,8 @@ func databaseTicketToTicket(dbTicket database.Ticket) Ticket {
 		SlaDeadline: sla,
 		AssignedTo:  assignedTo,
 		IsSuspended: dbTicket.IsSuspended,
+		DeletedAt:   deletedAt,
+		PurgeAt:     purgeAt,
 	}
 }
 

@@ -9,27 +9,43 @@ RETURNING *;
 
 -- name: GetTicketsForUser :many
 SELECT * FROM tickets
-WHERE user_id = $1
+WHERE user_id = $1 AND deleted_at IS NULL
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3;
 
 -- name: GetAllTickets :many
 SELECT * FROM tickets
+WHERE deleted_at IS NULL
 ORDER BY created_at DESC
 LIMIT $1 OFFSET $2;
 
 -- name: GetTicketsForTechnician :many
 SELECT * FROM tickets
-WHERE user_id = $1
-   OR assigned_to = $1
-   OR (assigned_to IS NULL AND status = 'Open')
+WHERE deleted_at IS NULL
+  AND (
+    user_id = $1
+    OR assigned_to = $1
+    OR (assigned_to IS NULL AND status = 'Open')
+  )
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3;
+
+-- name: GetDeletedTicketsForUser :many
+SELECT * FROM tickets
+WHERE user_id = $1 AND deleted_at IS NOT NULL
+ORDER BY deleted_at DESC
+LIMIT $2 OFFSET $3;
+
+-- name: GetAllDeletedTickets :many
+SELECT * FROM tickets
+WHERE deleted_at IS NOT NULL
+ORDER BY deleted_at DESC
+LIMIT $1 OFFSET $2;
 
 -- name: AssignTicket :one
 UPDATE tickets 
 SET assigned_to = $1, updated_at = NOW() 
-WHERE id = $2 AND assigned_to IS NULL
+WHERE id = $2 AND assigned_to IS NULL AND deleted_at IS NULL
 RETURNING *;
 
 -- name: SuspendTicket :one
@@ -37,6 +53,7 @@ UPDATE tickets
 SET is_suspended = TRUE, suspended_at = NOW(), updated_at = NOW() 
 WHERE id = $1 AND assigned_to = $2 AND is_suspended = FALSE
   AND status NOT IN ('Solved', 'Client Approved', 'Closed')
+  AND deleted_at IS NULL
 RETURNING *;
 
 -- name: ResumeTicket :one
@@ -45,7 +62,7 @@ SET is_suspended = FALSE,
     sla_deadline = $3,
     suspended_at = NULL,
     updated_at = NOW()
-WHERE id = $1 AND assigned_to = $2 AND is_suspended = TRUE
+WHERE id = $1 AND assigned_to = $2 AND is_suspended = TRUE AND deleted_at IS NULL
 RETURNING *;
 
 -- name: UnassignTicketOwner :one
@@ -57,6 +74,7 @@ SET assigned_to = NULL,
     updated_at = NOW() 
 WHERE id = $1 AND assigned_to = $2
   AND status NOT IN ('Solved', 'Client Approved', 'Closed')
+  AND deleted_at IS NULL
 RETURNING *;
 
 -- name: UnassignTicketAdmin :one
@@ -68,6 +86,7 @@ SET assigned_to = NULL,
     updated_at = NOW() 
 WHERE id = $1
   AND status NOT IN ('Solved', 'Client Approved', 'Closed')
+  AND deleted_at IS NULL
 RETURNING *;
 
 -- name: ForceAssignTicket :one
@@ -79,6 +98,7 @@ SET assigned_to = $1,
     updated_at = NOW() 
 WHERE id = $2
   AND status NOT IN ('Solved', 'Client Approved', 'Closed')
+  AND deleted_at IS NULL
 RETURNING *;
 
 -- name: TransferAssignedTicket :one
@@ -88,13 +108,15 @@ SET assigned_to = sqlc.arg('assigned_to'),
     sla_deadline = sqlc.arg('sla_deadline'),
     suspended_at = NULL,
     updated_at = NOW()
-WHERE id = sqlc.arg('id') AND assigned_to = sqlc.arg('from_user')
+WHERE id = sqlc.arg('id') AND assigned_to = sqlc.arg('from_user') AND deleted_at IS NULL
 RETURNING *;
 
 -- name: GetActiveTicketsCount :one
 SELECT COUNT(*) 
 FROM tickets 
-WHERE assigned_to = $1 AND status NOT IN ('Solved', 'Client Approved', 'Closed');
+WHERE assigned_to = $1
+  AND status NOT IN ('Solved', 'Client Approved', 'Closed')
+  AND deleted_at IS NULL;
 
 -- name: GetTicketById :one
 SELECT * FROM tickets WHERE id = $1;
@@ -103,16 +125,19 @@ SELECT * FROM tickets WHERE id = $1;
 SELECT * FROM tickets
 WHERE priority = $1
   AND assigned_to IS NULL
-  AND status NOT IN ('Solved', 'Client Approved', 'Closed');
+  AND status NOT IN ('Solved', 'Client Approved', 'Closed')
+  AND deleted_at IS NULL;
 
 -- name: UpdateTicketSLADeadline :exec
 UPDATE tickets
 SET sla_deadline = $2,
     updated_at = NOW()
-WHERE id = $1;
+WHERE id = $1 AND deleted_at IS NULL;
 
 -- name: GetGlobalActiveTicketsCount :one
-SELECT COUNT(*) FROM tickets WHERE status NOT IN ('Solved', 'Client Approved', 'Closed');
+SELECT COUNT(*) FROM tickets
+WHERE status NOT IN ('Solved', 'Client Approved', 'Closed')
+  AND deleted_at IS NULL;
 
 -- name: ResolveTicket :one
 UPDATE tickets 
@@ -120,16 +145,40 @@ SET status = 'Solved', updated_at = NOW()
 WHERE id = $1 AND assigned_to = $2
   AND status NOT IN ('Solved', 'Client Approved', 'Closed')
   AND is_suspended = FALSE
+  AND deleted_at IS NULL
 RETURNING *;
 
 -- name: ClientApproveTicket :one
 UPDATE tickets 
 SET status = 'Client Approved', updated_at = NOW() 
-WHERE id = $1 AND user_id = $2 AND status = 'Solved'
+WHERE id = $1 AND user_id = $2 AND status = 'Solved' AND deleted_at IS NULL
 RETURNING *;
 
 -- name: CloseTicket :one
 UPDATE tickets 
 SET status = 'Closed', updated_at = NOW() 
-WHERE id = $1 AND status = 'Client Approved'
+WHERE id = $1 AND status = 'Client Approved' AND deleted_at IS NULL
 RETURNING *;
+
+-- name: SoftDeleteTicket :one
+UPDATE tickets
+SET deleted_at = NOW(),
+    deleted_by = $2,
+    updated_at = NOW()
+WHERE id = $1 AND deleted_at IS NULL
+RETURNING *;
+
+-- name: RestoreTicket :one
+UPDATE tickets
+SET deleted_at = NULL,
+    deleted_by = NULL,
+    updated_at = NOW()
+WHERE id = $1 AND deleted_at IS NOT NULL
+RETURNING *;
+
+-- name: ListExpiredDeletedTickets :many
+SELECT * FROM tickets
+WHERE deleted_at IS NOT NULL AND deleted_at < $1;
+
+-- name: DeleteTicket :execrows
+DELETE FROM tickets WHERE id = $1;

@@ -62,7 +62,7 @@ export function AnalyticsPage() {
             <ul className="ticket-list">
               {workload.map((row) => (
                 <li key={row.id}>
-                  <Link to={`/me/${row.id}`} className="ticket-row">
+                  <Link to={`/account/${row.id}`} className="ticket-row">
                     <span className="ticket-copy">
                       <span className="ticket-title">{row.email}</span>
                       <span className="ticket-meta">{row.active_tickets} active</span>

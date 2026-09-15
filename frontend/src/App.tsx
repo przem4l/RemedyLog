@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from "react-router";
+import { Navigate, Route, Routes, useParams } from "react-router";
 
 import { AppShell } from "./components/AppShell";
 import { RequireRole } from "./components/RequireRole";
@@ -17,6 +17,12 @@ import { SettingsSlaPage } from "./pages/SettingsSlaPage";
 import { SettingsUsersPage } from "./pages/SettingsUsersPage";
 import { SettingsVipPage } from "./pages/SettingsVipPage";
 import { TicketPage } from "./pages/TicketPage";
+import { TrashPage } from "./pages/TrashPage";
+
+function MeRedirect() {
+  const { id } = useParams();
+  return <Navigate to={id ? `/account/${id}` : "/account"} replace />;
+}
 
 export function App() {
   return (
@@ -25,6 +31,7 @@ export function App() {
       <Route path="/change-password" element={<ChangePasswordPage />} />
       <Route element={<AppShell />}>
         <Route path="/" element={<HomePage />} />
+        <Route path="/trash" element={<TrashPage />} />
         <Route path="/tickets/new" element={<NewTicketPage />} />
         <Route path="/tickets/:id" element={<TicketPage />} />
         <Route
@@ -99,8 +106,10 @@ export function App() {
             </RequireRole>
           }
         />
-        <Route path="/me" element={<MePage />} />
-        <Route path="/me/:id" element={<MePage />} />
+        <Route path="/account" element={<MePage />} />
+        <Route path="/account/:id" element={<MePage />} />
+        <Route path="/me" element={<Navigate to="/account" replace />} />
+        <Route path="/me/:id" element={<MeRedirect />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

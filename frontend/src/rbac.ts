@@ -44,6 +44,7 @@ export function dockItems(role: string): DockItem[] {
     items.push({ id: "analytics", to: "/analytics", label: "Analytics" });
     items.push({ id: "settings", to: "/settings", label: "Settings" });
   }
-  items.push({ id: "me", to: "/me", label: "Me" });
+  items.push({ id: "trash", to: "/trash", label: "Trash" });
+  items.push({ id: "account", to: "/account", label: "Account" });
   return items;
 }

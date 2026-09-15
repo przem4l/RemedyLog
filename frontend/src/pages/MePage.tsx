@@ -86,7 +86,7 @@ export function MePage() {
 
   return (
     <main className="page page-app">
-      <h1 className="brand">{self ? "Me" : (profile?.email ?? "Technician")}</h1>
+      <h1 className="brand">{self ? "Account" : (profile?.email ?? "Technician")}</h1>
       {error ? <p className="error">{error}</p> : null}
       {metrics ? <MetricStrip cells={metrics} /> : null}
       {!metrics && !error ? <p className="muted">Loading…</p> : null}

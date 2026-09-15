@@ -222,6 +222,41 @@ describe("createApiClient", () => {
     await expect(client.getTicket("t1")).resolves.toMatchObject({ id: "t1" });
   });
 
+  it("deletes a ticket", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/tickets/t1/trash");
+      expect(init?.method).toBe("PUT");
+      return new Response(null, { status: 204 });
+    });
+
+    await expect(client.deleteTicket("t1")).resolves.toBeUndefined();
+  });
+
+  it("lists trash, restores, and permanently deletes", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      const path = String(input);
+      if (path.startsWith("/api/trash")) {
+        expect(init?.method ?? "GET").toBe("GET");
+        return jsonResponse(200, [{ id: "t1", deleted_at: "2026-09-01T00:00:00Z" }]);
+      }
+      if (path === "/api/tickets/t1/restore") {
+        expect(init?.method).toBe("PUT");
+        return jsonResponse(200, { id: "t1" });
+      }
+      expect(path).toBe("/api/tickets/t1/permanent");
+      expect(init?.method).toBe("PUT");
+      return new Response(null, { status: 204 });
+    });
+
+    await expect(client.listTrash()).resolves.toMatchObject([{ id: "t1" }]);
+    await expect(client.restoreTicket("t1")).resolves.toMatchObject({ id: "t1" });
+    await expect(client.deleteTicketForever("t1")).resolves.toBeUndefined();
+  });
+
   it("updates a ticket with a lifecycle PUT", async () => {
     const store = memoryStore();
     store.setAccess("tok");

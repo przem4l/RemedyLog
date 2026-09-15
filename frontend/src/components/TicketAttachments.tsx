@@ -8,12 +8,14 @@ export function TicketAttachments({
   error,
   onUpload,
   loadFile,
+  locked = false,
 }: {
   items: Attachment[];
   busy: boolean;
   error: string;
   onUpload: (file: File) => Promise<void>;
   loadFile: (id: string) => Promise<Blob>;
+  locked?: boolean;
 }) {
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [over, setOver] = useState(false);
@@ -97,28 +99,30 @@ export function TicketAttachments({
         </div>
       ) : null}
       {error ? <p className="error">{error}</p> : null}
-      <label
-        className={over ? "dropzone over" : "dropzone"}
-        onDragOver={(event) => {
-          event.preventDefault();
-          setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={onDrop}
-      >
-        <input
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          disabled={busy}
-          onChange={(event) => {
-            if (event.target.files) {
-              void takeFiles(event.target.files);
-              event.target.value = "";
-            }
+      {locked ? null : (
+        <label
+          className={over ? "dropzone over" : "dropzone"}
+          onDragOver={(event) => {
+            event.preventDefault();
+            setOver(true);
           }}
-        />
-        Drop a JPEG, PNG or WEBP here
-      </label>
+          onDragLeave={() => setOver(false)}
+          onDrop={onDrop}
+        >
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            disabled={busy}
+            onChange={(event) => {
+              if (event.target.files) {
+                void takeFiles(event.target.files);
+                event.target.value = "";
+              }
+            }}
+          />
+          Drop a JPEG, PNG or WEBP here
+        </label>
+      )}
     </section>
   );
 }

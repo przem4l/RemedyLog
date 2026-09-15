@@ -156,3 +156,24 @@ func TestMiddlewareRequireRole(t *testing.T) {
 		t.Errorf("handler should run for junior")
 	}
 }
+
+func TestCanDeleteTicket(t *testing.T) {
+	ownerID := uuid.New()
+	ticket := database.Ticket{UserID: ownerID}
+
+	if !canDeleteTicket(database.User{ID: ownerID, Role: "client"}, ticket) {
+		t.Errorf("owner should be able to delete")
+	}
+	if !canDeleteTicket(database.User{ID: uuid.New(), Role: "senior"}, ticket) {
+		t.Errorf("senior should be able to delete")
+	}
+	if !canDeleteTicket(database.User{ID: uuid.New(), Role: "admin"}, ticket) {
+		t.Errorf("admin should be able to delete")
+	}
+	if canDeleteTicket(database.User{ID: uuid.New(), Role: "junior"}, ticket) {
+		t.Errorf("non-owner junior should not delete")
+	}
+	if canDeleteTicket(database.User{ID: uuid.New(), Role: "mid"}, ticket) {
+		t.Errorf("non-owner mid should not delete")
+	}
+}

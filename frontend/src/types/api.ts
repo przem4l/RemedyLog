@@ -30,6 +30,8 @@ export type Ticket = {
   sla_deadline?: string;
   assigned_to?: string;
   is_suspended: boolean;
+  deleted_at?: string;
+  purge_at?: string;
 };
 
 export type WorkloadRow = {

@@ -50,7 +50,7 @@ curl http://localhost:8081/
 
 ### Console
 
-After login you get a role-aware UI: ticket queue and detail (comments, attachments, suspend/resume, resolve/approve/close), ML-backed category suggestion on create, handovers, analytics (senior+), and settings for SLA, business hours, routing rules, VIP mappings, role limits, and users (admin).
+After login you get a role-aware UI: ticket queue and detail (comments, attachments, suspend/resume, resolve/approve/close, trash by owner or senior+), ML-backed category suggestion on create, handovers, analytics (senior+), and settings for SLA, business hours, routing rules, VIP mappings, role limits, and users (admin).
 
 ### Platform
 
@@ -61,7 +61,7 @@ After login you get a role-aware UI: ticket queue and detail (comments, attachme
 | **SLA** | Deadlines from `sla_settings` counted in business hours (default Mon–Fri 09:00–17:00, `Europe/Warsaw`). Suspend pauses the clock; resume keeps **remaining** business time. |
 | **Workload & RBAC** | Five roles (`client`, `junior`, `mid`, `senior`, `admin`) with concurrent-ticket caps. Assign/VIP/auto-route/handover accept check the cap in a transaction. |
 | **Handovers** | Formal transfer: request → accept/reject, with senior+ admin resolve. |
-| **Lifecycle** | `Open` → `Solved` → `Client Approved` → `Closed`. Analytics treats assigned `Open` as in progress. |
+| **Lifecycle** | `Open` → `Solved` → `Client Approved` → `Closed`. Analytics treats assigned `Open` as in progress. The creator or senior+ can move a ticket to trash (30 days, then purge) or restore it. |
 | **Audit** | Immutable `audit_logs` per ticket action. |
 | **Auth** | JWT access (1h) + rotating refresh tokens (60d). Rate-limited login/refresh/revoke/change-password. |
 

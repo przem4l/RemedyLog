@@ -69,6 +69,8 @@ type Ticket struct {
 	AssignedTo  uuid.NullUUID
 	IsSuspended bool
 	SuspendedAt sql.NullTime
+	DeletedAt   sql.NullTime
+	DeletedBy   uuid.NullUUID
 }
 
 type TicketAttachment struct {

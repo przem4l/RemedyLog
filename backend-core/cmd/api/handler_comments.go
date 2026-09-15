@@ -17,7 +17,7 @@ func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	if _, ok := cfg.loadTicketWithAccess(w, r, ctx, user, ticketID); !ok {
+	if _, ok := cfg.loadActiveTicketWithAccess(w, r, ctx, user, ticketID); !ok {
 		return
 	}
 

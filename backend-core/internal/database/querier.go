@@ -6,6 +6,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 
 	"github.com/google/uuid"
 )
@@ -24,9 +25,11 @@ type Querier interface {
 	CreateTicket(ctx context.Context, arg CreateTicketParams) (Ticket, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	CreateVIPRouting(ctx context.Context, arg CreateVIPRoutingParams) (VipRouting, error)
+	DeleteTicket(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteVIPRouting(ctx context.Context, id uuid.UUID) (int64, error)
 	ForceAssignTicket(ctx context.Context, arg ForceAssignTicketParams) (Ticket, error)
 	GetActiveTicketsCount(ctx context.Context, assignedTo uuid.NullUUID) (int64, error)
+	GetAllDeletedTickets(ctx context.Context, arg GetAllDeletedTicketsParams) ([]Ticket, error)
 	GetAllGlobalSettings(ctx context.Context) ([]GlobalSetting, error)
 	GetAllPendingHandovers(ctx context.Context) ([]TicketHandover, error)
 	GetAllRoleLimits(ctx context.Context) ([]RoleSetting, error)
@@ -40,6 +43,7 @@ type Querier interface {
 	GetBusinessHoursSettings(ctx context.Context) ([]GetBusinessHoursSettingsRow, error)
 	GetCategoryBottlenecks(ctx context.Context) ([]GetCategoryBottlenecksRow, error)
 	GetCommentsForTicket(ctx context.Context, ticketID uuid.UUID) ([]TicketComment, error)
+	GetDeletedTicketsForUser(ctx context.Context, arg GetDeletedTicketsForUserParams) ([]Ticket, error)
 	GetGlobalActiveTicketsCount(ctx context.Context) (int64, error)
 	GetGlobalSetting(ctx context.Context, key string) (string, error)
 	GetHandover(ctx context.Context, id uuid.UUID) (TicketHandover, error)
@@ -57,13 +61,16 @@ type Querier interface {
 	GetUserById(ctx context.Context, id uuid.UUID) (User, error)
 	GetVIPRoutingForClient(ctx context.Context, clientID uuid.UUID) (VipRouting, error)
 	GetWorkloadDistribution(ctx context.Context) ([]GetWorkloadDistributionRow, error)
+	ListExpiredDeletedTickets(ctx context.Context, deletedAt sql.NullTime) ([]Ticket, error)
 	ListUnassignedActiveTicketsByPriority(ctx context.Context, priority string) ([]Ticket, error)
 	ListUsers(ctx context.Context) ([]User, error)
 	LockUserForUpdate(ctx context.Context, id uuid.UUID) (User, error)
 	ResolveTicket(ctx context.Context, arg ResolveTicketParams) (Ticket, error)
+	RestoreTicket(ctx context.Context, id uuid.UUID) (Ticket, error)
 	ResumeTicket(ctx context.Context, arg ResumeTicketParams) (Ticket, error)
 	RevokeAllRefreshTokensForUser(ctx context.Context, userID uuid.UUID) error
 	RevokeRefreshToken(ctx context.Context, token string) error
+	SoftDeleteTicket(ctx context.Context, arg SoftDeleteTicketParams) (Ticket, error)
 	SuspendTicket(ctx context.Context, arg SuspendTicketParams) (Ticket, error)
 	TransferAssignedTicket(ctx context.Context, arg TransferAssignedTicketParams) (Ticket, error)
 	UnassignTicketAdmin(ctx context.Context, arg UnassignTicketAdminParams) (Ticket, error)

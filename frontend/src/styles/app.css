@@ -418,6 +418,10 @@
   width: auto;
 }
 
+.pill-danger {
+  color: var(--danger);
+}
+
 .metric-strip {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
