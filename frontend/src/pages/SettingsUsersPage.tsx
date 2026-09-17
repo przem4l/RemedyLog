@@ -7,7 +7,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { Select } from "../components/Select";
 import { useConfirmAction } from "../components/useConfirmAction";
 import { formatRole } from "../rbac";
-import { insertUserByEmail, userRoles } from "../settings/users";
+import { filterUsers, insertUserByEmail, userRoles, type UserRoleFilter } from "../settings/users";
 import { shortId } from "../tickets/format";
 import type { User } from "../types/api";
 
@@ -17,18 +17,22 @@ export function SettingsUsersPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<(typeof userRoles)[number]>("client");
+  const [listError, setListError] = useState("");
   const [error, setError] = useState("");
   const [flash, setFlash] = useState("");
   const [busy, setBusy] = useState(false);
+  const [searchEmail, setSearchEmail] = useState("");
+  const [searchId, setSearchId] = useState("");
+  const [roleFilter, setRoleFilter] = useState<UserRoleFilter>("all");
   const { request, dialog } = useConfirmAction(busy);
   const checks = useMemo(() => passwordChecks(password), [password]);
+  const visible = users ? filterUsers(users, searchEmail, searchId, roleFilter) : [];
 
   useEffect(() => {
     let cancelled = false;
 
     async function load() {
-      setError("");
-      setFlash("");
+      setListError("");
       setUsers(null);
       try {
         const next = await client.listUsers();
@@ -38,7 +42,7 @@ export function SettingsUsersPage() {
         setUsers(next);
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof ApiError ? err.message : "Couldn't load users.");
+          setListError(err instanceof ApiError ? err.message : "Couldn't load users.");
           setUsers([]);
         }
       }
@@ -83,68 +87,123 @@ export function SettingsUsersPage() {
   return (
     <main className="page page-app">
       <h1 className="brand">Users</h1>
-      <p className="muted">Create an account. New users must change password at first login.</p>
-      {error ? <p className="error">{error}</p> : null}
-      {flash ? <p className="muted">{flash}</p> : null}
-      {users === null && !error ? <p className="muted">Loading…</p> : null}
-      {users && users.length === 0 && !error ? <p className="muted">No users yet.</p> : null}
-      {users && users.length > 0 ? (
-        <details className="fold" open>
-          <summary>Account list · Total: {users.length}</summary>
-          <ul className="ticket-list">
-            {users.map((user) => (
-              <li key={user.id}>
-                <div className="ticket-row">
-                  <span className="ticket-copy">
-                    <span className="ticket-title">{user.email}</span>
-                    <span className="ticket-meta">
-                      {formatRole(user.role)} · {shortId(user.id)}
-                    </span>
-                  </span>
-                </div>
-              </li>
-            ))}
+      <section>
+        {users === null && !listError ? <p className="muted">Loading…</p> : null}
+        {listError ? <p className="error">{listError}</p> : null}
+        {users && users.length === 0 && !listError ? <p className="muted">No users yet.</p> : null}
+        {users && users.length > 0 ? (
+          <details className="fold" open>
+            <summary>Account list · Total: {users.length}</summary>
+            <div className="fold-body">
+              <div className="chip-row" aria-label="Role">
+                <button
+                  type="button"
+                  aria-pressed={roleFilter === "all"}
+                  className={roleFilter === "all" ? "chip active" : "chip"}
+                  onClick={() => setRoleFilter("all")}
+                >
+                  All
+                </button>
+                {userRoles.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-pressed={roleFilter === name}
+                    className={roleFilter === name ? "chip active" : "chip"}
+                    onClick={() => setRoleFilter(name)}
+                  >
+                    {formatRole(name)}
+                  </button>
+                ))}
+              </div>
+              <div className="user-filters">
+                <label className="field">
+                  <span>Search by e-mail:</span>
+                  <input
+                    type="search"
+                    value={searchEmail}
+                    onChange={(event) => setSearchEmail(event.target.value)}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </label>
+                <label className="field">
+                  <span>Search by ID:</span>
+                  <input
+                    type="search"
+                    value={searchId}
+                    onChange={(event) => setSearchId(event.target.value)}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </label>
+              </div>
+              {visible.length === 0 ? (
+                <p className="muted">No accounts match these filters.</p>
+              ) : (
+                <ul className="ticket-list">
+                  {visible.map((user) => (
+                    <li key={user.id}>
+                      <div className="ticket-row">
+                        <span className="ticket-copy">
+                          <span className="ticket-title">{user.email}</span>
+                          <span className="ticket-meta">
+                            {formatRole(user.role)} · {shortId(user.id)}
+                          </span>
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </details>
+        ) : null}
+      </section>
+      <section className="user-create">
+        <h2 className="section-title">Create account</h2>
+        <p className="muted">New users must change password at first login.</p>
+        {error ? <p className="error">{error}</p> : null}
+        {flash ? <p className="muted">{flash}</p> : null}
+        <form className="handover-form" onSubmit={onSubmit}>
+          <label className="field">
+            <span>Email</span>
+            <input
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+            />
+          </label>
+          <label className="field">
+            <span>Password</span>
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+            />
+          </label>
+          <ul className="checks">
+            <li className={checks.minLength ? "ok" : undefined}>At least 8 characters</li>
+            <li className={checks.uppercase ? "ok" : undefined}>One uppercase letter</li>
+            <li className={checks.number ? "ok" : undefined}>One number</li>
+            <li className={checks.special ? "ok" : undefined}>One special character</li>
           </ul>
-        </details>
-      ) : null}
-      <form onSubmit={onSubmit}>
-        <label className="field">
-          <span>Email</span>
-          <input
-            type="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            required
-          />
-        </label>
-        <label className="field">
-          <span>Password</span>
-          <input
-            type="password"
-            autoComplete="new-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-          />
-        </label>
-        <ul className="checks">
-          <li className={checks.minLength ? "ok" : undefined}>At least 8 characters</li>
-          <li className={checks.uppercase ? "ok" : undefined}>One uppercase letter</li>
-          <li className={checks.number ? "ok" : undefined}>One number</li>
-          <li className={checks.special ? "ok" : undefined}>One special character</li>
-        </ul>
-        <label className="field">
-          <span>Role</span>
-          <Select
-            value={role}
-            onChange={(next) => setRole(next as (typeof userRoles)[number])}
-            options={userRoles.map((name) => ({ value: name, label: formatRole(name) }))}
-          />
-        </label>
-        <button className="pill" type="submit" disabled={busy}>
-          Create
-        </button>
-      </form>
+          <label className="field">
+            <span>Role</span>
+            <Select
+              value={role}
+              onChange={(next) => setRole(next as (typeof userRoles)[number])}
+              options={userRoles.map((name) => ({ value: name, label: formatRole(name) }))}
+            />
+          </label>
+          <button className="pill" type="submit" disabled={busy}>
+            Create
+          </button>
+        </form>
+      </section>
       <p className="meta">
         <Link className="link" to="/settings">
           Back to settings
