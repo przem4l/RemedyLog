@@ -290,6 +290,7 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 	mux.HandleFunc("POST /api/users", cfg.middlewareRequireRole("admin", cfg.handlerUsersCreate))
 	mux.HandleFunc("GET /api/users", cfg.middlewareAuth(cfg.handlerUsersGet))
 	mux.HandleFunc("GET /api/users/list", cfg.middlewareRequireRole("junior", cfg.handlerUsersList))
+	mux.HandleFunc("PUT /api/users/{id}/role", cfg.middlewareRequireRole("admin", cfg.handlerUsersUpdateRole))
 	mux.HandleFunc("POST /api/users/change-password", cfg.middlewareAuthRateLimit(cfg.handlerChangeInitialPassword))
 
 	mux.HandleFunc("POST /api/login", cfg.middlewareAuthRateLimit(cfg.handlerLogin))

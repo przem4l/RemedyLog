@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -209,6 +210,110 @@ func TestHandlerUsersList(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/api/users/list", nil)
 			rec := httptest.NewRecorder()
 			cfg.handlerUsersList(rec, req, junior)
+
+			if rec.Code != tc.expectedCode {
+				t.Errorf("Expected status %d, got %d. Body: %s", tc.expectedCode, rec.Code, rec.Body.String())
+			}
+			if tc.check != nil {
+				tc.check(t, rec)
+			}
+		})
+	}
+}
+
+func TestHandlerUsersUpdateRole(t *testing.T) {
+	adminID := uuid.New()
+	targetID := uuid.New()
+	admin := database.User{ID: adminID, Role: "admin"}
+
+	cases := []struct {
+		name         string
+		actor        database.User
+		idParam      string
+		body         interface{}
+		setupMocks   func(db *database.MockQuerier)
+		expectedCode int
+		check        func(t *testing.T, rec *httptest.ResponseRecorder)
+	}{
+		{
+			name:         "Invalid user ID",
+			actor:        admin,
+			idParam:      "not-a-uuid",
+			body:         map[string]string{"role": "junior"},
+			setupMocks:   func(db *database.MockQuerier) {},
+			expectedCode: http.StatusBadRequest,
+		},
+		{
+			name:         "Cannot change own role",
+			actor:        admin,
+			idParam:      adminID.String(),
+			body:         map[string]string{"role": "junior"},
+			setupMocks:   func(db *database.MockQuerier) {},
+			expectedCode: http.StatusForbidden,
+		},
+		{
+			name:         "Invalid role",
+			actor:        admin,
+			idParam:      targetID.String(),
+			body:         map[string]string{"role": "owner"},
+			setupMocks:   func(db *database.MockQuerier) {},
+			expectedCode: http.StatusBadRequest,
+		},
+		{
+			name:    "User not found",
+			actor:   admin,
+			idParam: targetID.String(),
+			body:    map[string]string{"role": "junior"},
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().UpdateUserRole(gomock.Any(), database.UpdateUserRoleParams{
+					Role: "junior",
+					ID:   targetID,
+				}).Return(database.User{}, sql.ErrNoRows).Times(1)
+			},
+			expectedCode: http.StatusNotFound,
+		},
+		{
+			name:    "Success",
+			actor:   admin,
+			idParam: targetID.String(),
+			body:    map[string]string{"role": "junior"},
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().UpdateUserRole(gomock.Any(), database.UpdateUserRoleParams{
+					Role: "junior",
+					ID:   targetID,
+				}).Return(database.User{
+					ID:    targetID,
+					Email: "client@ghost.local",
+					Role:  "junior",
+				}, nil).Times(1)
+			},
+			expectedCode: http.StatusOK,
+			check: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var res User
+				if err := json.NewDecoder(rec.Body).Decode(&res); err != nil {
+					t.Fatalf("decode: %v", err)
+				}
+				if res.ID != targetID || res.Role != "junior" || res.Email != "client@ghost.local" {
+					t.Fatalf("unexpected user: %+v", res)
+				}
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			testDB := database.NewMockQuerier(ctrl)
+			tc.setupMocks(testDB)
+			cfg := &apiConfig{DB: testDB}
+
+			bodyBytes, _ := json.Marshal(tc.body)
+			req := httptest.NewRequest(http.MethodPut, "/api/users/"+tc.idParam+"/role", bytes.NewReader(bodyBytes))
+			req.SetPathValue("id", tc.idParam)
+			rec := httptest.NewRecorder()
+			cfg.handlerUsersUpdateRole(rec, req, tc.actor)
 
 			if rec.Code != tc.expectedCode {
 				t.Errorf("Expected status %d, got %d. Body: %s", tc.expectedCode, rec.Code, rec.Body.String())

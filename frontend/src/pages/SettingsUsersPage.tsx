@@ -84,9 +84,36 @@ export function SettingsUsersPage() {
     request("create_user", () => void create());
   }
 
+  async function saveRole(id: string, next: string) {
+    if (busy) {
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setFlash("");
+    try {
+      const updated = await client.updateUserRole(id, next);
+      setUsers((prev) => (prev ?? []).map((item) => (item.id === updated.id ? updated : item)));
+      setFlash("Role updated.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't update role.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function changeRole(target: User, next: string) {
+    if (busy || next === target.role) {
+      return;
+    }
+    request("update_role", () => void saveRole(target.id, next));
+  }
+
   return (
     <main className="page page-app">
       <h1 className="brand">Users</h1>
+      {error ? <p className="error">{error}</p> : null}
+      {flash ? <p className="muted">{flash}</p> : null}
       <section>
         {users === null && !listError ? <p className="muted">Loading…</p> : null}
         {listError ? <p className="error">{listError}</p> : null}
@@ -147,10 +174,20 @@ export function SettingsUsersPage() {
                       <div className="ticket-row">
                         <span className="ticket-copy">
                           <span className="ticket-title">{user.email}</span>
-                          <span className="ticket-meta">
-                            {formatRole(user.role)} · {shortId(user.id)}
-                          </span>
+                          <span className="ticket-meta">{shortId(user.id)}</span>
                         </span>
+                        <label className="user-role">
+                          <span>Role:</span>
+                          <Select
+                            value={user.role}
+                            disabled={busy}
+                            onChange={(next) => changeRole(user, next)}
+                            options={userRoles.map((name) => ({
+                              value: name,
+                              label: formatRole(name),
+                            }))}
+                          />
+                        </label>
                       </div>
                     </li>
                   ))}
@@ -163,8 +200,6 @@ export function SettingsUsersPage() {
       <section className="user-create">
         <h2 className="section-title">Create account</h2>
         <p className="muted">New users must change password at first login.</p>
-        {error ? <p className="error">{error}</p> : null}
-        {flash ? <p className="muted">{flash}</p> : null}
         <form className="handover-form" onSubmit={onSubmit}>
           <label className="field">
             <span>Email</span>

@@ -324,6 +324,13 @@ export function createApiClient(
       });
     },
 
+    async updateUserRole(id: string, role: string): Promise<User> {
+      return request<User>(`/api/users/${id}/role`, {
+        method: "PUT",
+        body: JSON.stringify({ role }),
+      });
+    },
+
     async createHandover(ticketId: string, toUser: string, reason: string): Promise<Handover> {
       return request<Handover>(`/api/tickets/${ticketId}/handover`, {
         method: "POST",
