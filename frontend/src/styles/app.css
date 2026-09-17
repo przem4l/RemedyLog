@@ -68,6 +68,13 @@
   margin-bottom: 1.5rem;
 }
 
+.section-title {
+  margin: 0 0 0.5rem;
+  color: var(--text);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -98,6 +105,10 @@
   min-height: 8rem;
   resize: none;
   overflow: hidden;
+}
+
+.field input[type="search"] {
+  appearance: none;
 }
 
 .field input[type="number"] {
@@ -257,6 +268,11 @@
 .field-select-trigger:focus,
 .field-stepper:focus-within {
   outline: 1px solid var(--accent);
+}
+
+.field input::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 
 .field-stepper input:focus {
@@ -614,14 +630,56 @@
 }
 
 .fold {
-  margin: 0 0 1.5rem;
+  margin: 0;
 }
 
-.audit summary,
-.fold summary {
+.fold-body {
+  margin-top: 1.15rem;
+  padding-top: 1.15rem;
+  border-top: 1px solid var(--surface);
+}
+
+.user-filters {
+  display: grid;
+  gap: 1.25rem;
+  margin-bottom: 1.25rem;
+}
+
+@media (min-width: 768px) {
+  .user-filters {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.user-filters .field {
+  margin-bottom: 0;
+}
+
+.fold .ticket-list {
+  margin-bottom: 0;
+}
+
+.user-create {
+  margin-top: 2.5rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--surface);
+}
+
+.user-create + .meta {
+  margin-top: 1.5rem;
+}
+
+.audit summary {
   cursor: pointer;
   color: var(--muted);
   font-size: 1rem;
+}
+
+.fold summary {
+  cursor: pointer;
+  color: var(--text);
+  font-size: 1.25rem;
+  font-weight: 700;
 }
 
 .audit-row {
