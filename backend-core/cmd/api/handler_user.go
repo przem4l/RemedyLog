@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -80,4 +81,44 @@ func (cfg *apiConfig) handlerUsersList(w http.ResponseWriter, r *http.Request, u
 	}
 
 	cfg.respondWithJSON(w, http.StatusOK, databaseUsersToUsers(users))
+}
+
+func (cfg *apiConfig) handlerUsersUpdateRole(w http.ResponseWriter, r *http.Request, actor database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	id, ok := cfg.parseUUIDParam(w, r, "id", "Invalid user ID")
+	if !ok {
+		return
+	}
+
+	if id == actor.ID {
+		cfg.respondWithError(w, r, http.StatusForbidden, http.StatusText(http.StatusForbidden), errors.New("cannot change own role"))
+		return
+	}
+
+	type parameters struct {
+		Role string `json:"role"`
+	}
+
+	params := parameters{}
+	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
+		return
+	}
+
+	if getRoleLevel(params.Role) == 0 {
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Invalid role provided", nil)
+		return
+	}
+
+	updated, err := cfg.DB.UpdateUserRole(ctx, database.UpdateUserRoleParams{
+		Role: params.Role,
+		ID:   id,
+	})
+	if err != nil {
+		cfg.respondNotFoundOrInternal(w, r, "User not found", err)
+		return
+	}
+
+	cfg.respondWithJSON(w, http.StatusOK, databaseUserToUser(updated))
 }

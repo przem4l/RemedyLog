@@ -98,6 +98,7 @@ describe("ticketActions", () => {
     expect(confirmActionCopy("delete_vip")).toBe("Delete this VIP route?");
     expect(confirmActionCopy("update_limits")).toBe("Update role limits?");
     expect(confirmActionCopy("create_user")).toBe("Create this user?");
+    expect(confirmActionCopy("update_role")).toBe("Change this user's role?");
     expect(confirmActionCopy("delete")).toBe(
       "Move this ticket to trash? It will be kept for 30 days.",
     );

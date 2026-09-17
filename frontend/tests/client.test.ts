@@ -464,6 +464,23 @@ describe("createApiClient", () => {
     );
   });
 
+  it("updates a user role", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/users/u9/role");
+      expect(init?.method).toBe("PUT");
+      expect(authHeader(init)).toBe("Bearer tok");
+      expect(JSON.parse(String(init?.body))).toEqual({ role: "junior" });
+      return jsonResponse(200, { id: "u9", role: "junior" });
+    });
+
+    await expect(client.updateUserRole("u9", "junior")).resolves.toMatchObject({
+      id: "u9",
+      role: "junior",
+    });
+  });
+
   it("loads and updates SLA settings", async () => {
     const store = memoryStore();
     store.setAccess("tok");

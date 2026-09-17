@@ -356,6 +356,29 @@
   margin-left: auto;
 }
 
+.user-role {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.user-role > span {
+  color: var(--muted);
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.user-role .field-select {
+  width: 8.75rem;
+}
+
+.user-role .field-select-trigger {
+  padding: 0.45rem 2.1rem 0.45rem 0.85rem;
+  font-size: 0.9rem;
+}
+
 .handover-row {
   padding: 0.85rem 0;
 }

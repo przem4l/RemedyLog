@@ -86,7 +86,8 @@ export type ConfirmActionId =
   | "create_vip"
   | "delete_vip"
   | "update_limits"
-  | "create_user";
+	| "create_user"
+	| "update_role";
 
 export function confirmActionCopy(id: ConfirmActionId): string {
   switch (id) {
@@ -130,6 +131,8 @@ export function confirmActionCopy(id: ConfirmActionId): string {
       return "Update role limits?";
     case "create_user":
       return "Create this user?";
+    case "update_role":
+      return "Change this user's role?";
     case "delete":
       return "Move this ticket to trash? It will be kept for 30 days.";
     case "restore":
