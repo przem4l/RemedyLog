@@ -83,11 +83,12 @@ export type ConfirmActionId =
   | "update_sla"
   | "update_hours"
   | "create_routing"
+  | "delete_routing"
   | "create_vip"
   | "delete_vip"
   | "update_limits"
-	| "create_user"
-	| "update_role";
+  | "create_user"
+  | "update_role";
 
 export function confirmActionCopy(id: ConfirmActionId): string {
   switch (id) {
@@ -123,6 +124,8 @@ export function confirmActionCopy(id: ConfirmActionId): string {
       return "Update business hours?";
     case "create_routing":
       return "Create this routing rule?";
+    case "delete_routing":
+      return "Delete this routing rule?";
     case "create_vip":
       return "Create this VIP route?";
     case "delete_vip":

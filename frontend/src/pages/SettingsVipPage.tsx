@@ -5,8 +5,10 @@ import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { Select } from "../components/Select";
 import { useConfirmAction } from "../components/useConfirmAction";
-import { routingAssignees } from "../settings/routing";
-import { vipClients, vipLine } from "../settings/vip";
+import { formatRole } from "../rbac";
+import { routingAssigneeLabel, routingAssignees } from "../settings/routing";
+import { userRoles, type UserRoleFilter } from "../settings/users";
+import { filterVipRoutings, vipClients } from "../settings/vip";
 import type { User, VIPRouting } from "../types/api";
 
 export function SettingsVipPage() {
@@ -15,19 +17,25 @@ export function SettingsVipPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [clientId, setClientId] = useState("");
   const [technicianId, setTechnicianId] = useState("");
+  const [listError, setListError] = useState("");
   const [error, setError] = useState("");
   const [flash, setFlash] = useState("");
   const [busy, setBusy] = useState(false);
+  const [searchClient, setSearchClient] = useState("");
+  const [searchTechnician, setSearchTechnician] = useState("");
+  const [roleFilter, setRoleFilter] = useState<UserRoleFilter>("all");
   const { request, dialog } = useConfirmAction(busy);
   const clients = useMemo(() => vipClients(users), [users]);
   const technicians = useMemo(() => routingAssignees(users), [users]);
+  const visible = routes
+    ? filterVipRoutings(routes, users, searchClient, searchTechnician, roleFilter)
+    : [];
 
   useEffect(() => {
     let cancelled = false;
 
     async function load() {
-      setError("");
-      setFlash("");
+      setListError("");
       setRoutes(null);
       try {
         const [nextRoutes, nextUsers] = await Promise.all([
@@ -45,7 +53,7 @@ export function SettingsVipPage() {
         setTechnicianId((current) => current || nextTechs[0]?.id || "");
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof ApiError ? err.message : "Couldn't load VIP routes.");
+          setListError(err instanceof ApiError ? err.message : "Couldn't load VIP routes.");
           setRoutes([]);
         }
       }
@@ -104,50 +112,115 @@ export function SettingsVipPage() {
       <p className="muted">VIP assignment beats a category routing rule.</p>
       {error ? <p className="error">{error}</p> : null}
       {flash ? <p className="muted">{flash}</p> : null}
-      {routes === null && !error ? <p className="muted">Loading…</p> : null}
-      {routes && routes.length === 0 && !error ? <p className="muted">No VIP routes yet.</p> : null}
-      {routes && routes.length > 0 ? (
-        <ul className="ticket-list">
-          {routes.map((route) => (
-            <li key={route.id}>
-              <div className="handover-row">
-                <p className="ticket-title">{vipLine(route, users)}</p>
-                <div className="handover-actions">
+      <section>
+        {routes === null && !listError ? <p className="muted">Loading…</p> : null}
+        {listError ? <p className="error">{listError}</p> : null}
+        {routes && routes.length === 0 && !listError ? (
+          <p className="muted">No VIP routes yet.</p>
+        ) : null}
+        {routes && routes.length > 0 ? (
+          <details className="fold" open>
+            <summary>VIP list · Total: {routes.length}</summary>
+            <div className="fold-body">
+              <div className="chip-row" aria-label="Role">
+                <button
+                  type="button"
+                  aria-pressed={roleFilter === "all"}
+                  className={roleFilter === "all" ? "chip active" : "chip"}
+                  onClick={() => setRoleFilter("all")}
+                >
+                  All
+                </button>
+                {userRoles.map((name) => (
                   <button
-                    className="pill pill-inline"
+                    key={name}
                     type="button"
-                    disabled={busy}
-                    onClick={() => request("delete_vip", () => void remove(route.id))}
+                    aria-pressed={roleFilter === name}
+                    className={roleFilter === name ? "chip active" : "chip"}
+                    onClick={() => setRoleFilter(name)}
                   >
-                    Delete
+                    {formatRole(name)}
                   </button>
-                </div>
+                ))}
               </div>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <form onSubmit={onSubmit}>
-        <label className="field">
-          <span>Client</span>
-          <Select
-            value={clientId}
-            onChange={setClientId}
-            options={clients.map((user) => ({ value: user.id, label: user.email }))}
-          />
-        </label>
-        <label className="field">
-          <span>Technician</span>
-          <Select
-            value={technicianId}
-            onChange={setTechnicianId}
-            options={technicians.map((user) => ({ value: user.id, label: user.email }))}
-          />
-        </label>
-        <button className="pill" type="submit" disabled={busy || !clientId || !technicianId}>
-          Create
-        </button>
-      </form>
+              <div className="user-filters">
+                <label className="field">
+                  <span>Search by client e-mail:</span>
+                  <input
+                    type="search"
+                    value={searchClient}
+                    onChange={(event) => setSearchClient(event.target.value)}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </label>
+                <label className="field">
+                  <span>Search by technician e-mail:</span>
+                  <input
+                    type="search"
+                    value={searchTechnician}
+                    onChange={(event) => setSearchTechnician(event.target.value)}
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </label>
+              </div>
+              {visible.length === 0 ? (
+                <p className="muted">No VIP routes match these filters.</p>
+              ) : (
+                <ul className="ticket-list">
+                  {visible.map((route) => (
+                    <li key={route.id}>
+                      <div className="ticket-row">
+                        <span className="ticket-copy">
+                          <span className="ticket-title">
+                            {routingAssigneeLabel(users, route.client_id)}
+                          </span>
+                          <span className="ticket-meta">
+                            {routingAssigneeLabel(users, route.technician_id)}
+                          </span>
+                        </span>
+                        <button
+                          className="pill pill-inline"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => request("delete_vip", () => void remove(route.id))}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </details>
+        ) : null}
+      </section>
+      <section className="user-create">
+        <h2 className="section-title">Create route</h2>
+        <form className="handover-form" onSubmit={onSubmit}>
+          <label className="field">
+            <span>Client</span>
+            <Select
+              value={clientId}
+              onChange={setClientId}
+              options={clients.map((user) => ({ value: user.id, label: user.email }))}
+            />
+          </label>
+          <label className="field">
+            <span>Technician</span>
+            <Select
+              value={technicianId}
+              onChange={setTechnicianId}
+              options={technicians.map((user) => ({ value: user.id, label: user.email }))}
+            />
+          </label>
+          <button className="pill" type="submit" disabled={busy || !clientId || !technicianId}>
+            Create
+          </button>
+        </form>
+      </section>
       <p className="meta">
         <Link className="link" to="/settings">
           Back to settings

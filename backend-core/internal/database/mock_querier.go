@@ -237,6 +237,21 @@ func (mr *MockQuerierMockRecorder) CreateVIPRouting(ctx, arg any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateVIPRouting", reflect.TypeOf((*MockQuerier)(nil).CreateVIPRouting), ctx, arg)
 }
 
+// DeleteRoutingRule mocks base method.
+func (m *MockQuerier) DeleteRoutingRule(ctx context.Context, id uuid.UUID) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteRoutingRule", ctx, id)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// DeleteRoutingRule indicates an expected call of DeleteRoutingRule.
+func (mr *MockQuerierMockRecorder) DeleteRoutingRule(ctx, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteRoutingRule", reflect.TypeOf((*MockQuerier)(nil).DeleteRoutingRule), ctx, id)
+}
+
 // DeleteTicket mocks base method.
 func (m *MockQuerier) DeleteTicket(ctx context.Context, id uuid.UUID) (int64, error) {
 	m.ctrl.T.Helper()

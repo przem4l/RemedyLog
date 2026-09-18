@@ -43,6 +43,18 @@ func (q *Queries) CreateRoutingRule(ctx context.Context, arg CreateRoutingRulePa
 	return i, err
 }
 
+const deleteRoutingRule = `-- name: DeleteRoutingRule :execrows
+DELETE FROM routing_rules WHERE id = $1
+`
+
+func (q *Queries) DeleteRoutingRule(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteRoutingRule, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getAllRoutingRules = `-- name: GetAllRoutingRules :many
 SELECT id, assigned_to, created_at, category, subcategory FROM routing_rules
 `

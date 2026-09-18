@@ -525,28 +525,33 @@ describe("createApiClient", () => {
     });
   });
 
-  it("lists and creates routing rules", async () => {
+  it("lists, creates, and deletes routing rules", async () => {
     const store = memoryStore();
     store.setAccess("tok");
     const client = createApiClient(store, async (input, init) => {
       expect(authHeader(init)).toBe("Bearer tok");
-      if (String(input) === "/api/routing-rules" && init?.method !== "POST") {
+      const path = String(input);
+      if (path === "/api/routing-rules" && init?.method !== "POST" && init?.method !== "DELETE") {
         return jsonResponse(200, [{ id: "r1", category: "Hardware", subcategory: "Printer" }]);
       }
-      expect(String(input)).toBe("/api/routing-rules");
-      expect(init?.method).toBe("POST");
-      expect(JSON.parse(String(init?.body))).toEqual({
-        category: "Software",
-        subcategory: null,
-        assigned_to: "u2",
-      });
-      return jsonResponse(201, { id: "r2", category: "Software", assigned_to: "u2" });
+      if (path === "/api/routing-rules" && init?.method === "POST") {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          category: "Software",
+          subcategory: null,
+          assigned_to: "u2",
+        });
+        return jsonResponse(201, { id: "r2", category: "Software", assigned_to: "u2" });
+      }
+      expect(path).toBe("/api/routing-rules/r1");
+      expect(init?.method).toBe("DELETE");
+      return new Response(null, { status: 204 });
     });
 
     await expect(client.routingRules()).resolves.toMatchObject([{ id: "r1" }]);
     await expect(client.createRoutingRule("Software", "u2", null)).resolves.toMatchObject({
       id: "r2",
     });
+    await expect(client.deleteRoutingRule("r1")).resolves.toBeUndefined();
   });
 
   it("lists, creates, and deletes VIP routes", async () => {

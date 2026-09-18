@@ -94,6 +94,7 @@ describe("ticketActions", () => {
     expect(confirmActionCopy("update_sla")).toBe("Update SLA deadlines?");
     expect(confirmActionCopy("update_hours")).toBe("Update business hours?");
     expect(confirmActionCopy("create_routing")).toBe("Create this routing rule?");
+    expect(confirmActionCopy("delete_routing")).toBe("Delete this routing rule?");
     expect(confirmActionCopy("create_vip")).toBe("Create this VIP route?");
     expect(confirmActionCopy("delete_vip")).toBe("Delete this VIP route?");
     expect(confirmActionCopy("update_limits")).toBe("Update role limits?");

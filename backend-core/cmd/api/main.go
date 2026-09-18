@@ -334,6 +334,7 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 
 	mux.HandleFunc("POST /api/routing-rules", cfg.middlewareRequireRole("senior", cfg.handlerRoutingRulesCreate))
 	mux.HandleFunc("GET /api/routing-rules", cfg.middlewareRequireRole("junior", cfg.handlerRoutingRulesGet))
+	mux.HandleFunc("DELETE /api/routing-rules/{id}", cfg.middlewareRequireRole("senior", cfg.handlerRoutingRulesDelete))
 
 	mux.HandleFunc("POST /api/vip-routing", cfg.middlewareRequireRole("admin", cfg.handlerVIPRoutingCreate))
 	mux.HandleFunc("GET /api/vip-routing", cfg.middlewareRequireRole("admin", cfg.handlerVIPRoutingGetAll))

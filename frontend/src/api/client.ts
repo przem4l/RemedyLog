@@ -244,6 +244,10 @@ export function createApiClient(
       });
     },
 
+    async deleteRoutingRule(id: string): Promise<void> {
+      return request<void>(`/api/routing-rules/${id}`, { method: "DELETE" });
+    },
+
     async vipRoutings(): Promise<VIPRouting[]> {
       return request<VIPRouting[]>("/api/vip-routing");
     },

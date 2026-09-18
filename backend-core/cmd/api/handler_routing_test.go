@@ -128,3 +128,44 @@ func TestHandlerRoutingRulesGet(t *testing.T) {
 		t.Errorf("unexpected rules: %+v", rules)
 	}
 }
+
+func TestHandlerRoutingRulesDelete(t *testing.T) {
+	testSenior := database.User{ID: uuid.New(), Role: "senior"}
+	ruleID := uuid.New()
+
+	t.Run("Delete Success", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+
+		testDB := database.NewMockQuerier(ctrl)
+		testDB.EXPECT().DeleteRoutingRule(gomock.Any(), ruleID).Return(int64(1), nil).Times(1)
+
+		cfg := &apiConfig{DB: testDB}
+		req := httptest.NewRequest("DELETE", "/api/routing-rules/"+ruleID.String(), nil)
+		req.SetPathValue("id", ruleID.String())
+		rec := httptest.NewRecorder()
+
+		cfg.handlerRoutingRulesDelete(rec, req, testSenior)
+		if rec.Code != http.StatusNoContent {
+			t.Errorf("Expected 204 No Content, got %d", rec.Code)
+		}
+	})
+
+	t.Run("Delete Not Found", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+
+		testDB := database.NewMockQuerier(ctrl)
+		testDB.EXPECT().DeleteRoutingRule(gomock.Any(), ruleID).Return(int64(0), nil).Times(1)
+
+		cfg := &apiConfig{DB: testDB}
+		req := httptest.NewRequest("DELETE", "/api/routing-rules/"+ruleID.String(), nil)
+		req.SetPathValue("id", ruleID.String())
+		rec := httptest.NewRecorder()
+
+		cfg.handlerRoutingRulesDelete(rec, req, testSenior)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("Expected 404, got %d", rec.Code)
+		}
+	})
+}

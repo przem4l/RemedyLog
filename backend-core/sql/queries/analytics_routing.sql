@@ -22,6 +22,9 @@ RETURNING *;
 -- name: GetAllRoutingRules :many
 SELECT * FROM routing_rules;
 
+-- name: DeleteRoutingRule :execrows
+DELETE FROM routing_rules WHERE id = $1;
+
 -- name: GetSLABreachRate :one
 SELECT 
     COUNT(*) as total_resolved,

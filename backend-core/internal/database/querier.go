@@ -25,6 +25,7 @@ type Querier interface {
 	CreateTicket(ctx context.Context, arg CreateTicketParams) (Ticket, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	CreateVIPRouting(ctx context.Context, arg CreateVIPRoutingParams) (VipRouting, error)
+	DeleteRoutingRule(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteTicket(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteVIPRouting(ctx context.Context, id uuid.UUID) (int64, error)
 	ForceAssignTicket(ctx context.Context, arg ForceAssignTicketParams) (Ticket, error)
