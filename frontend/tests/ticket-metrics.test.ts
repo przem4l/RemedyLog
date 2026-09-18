@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { filterTickets, formatBreachRate, queueMetrics } from "../src/tickets/metrics";
+import {
+  formatBreachRate,
+  queueFiltersFor,
+  queueMetrics,
+  queueSorts,
+  ticketListFilter,
+} from "../src/tickets/metrics";
 import type { Ticket } from "../src/types/api";
 
 function ticket(overrides: Partial<Ticket> = {}): Ticket {
@@ -84,39 +90,20 @@ describe("queueMetrics", () => {
   });
 });
 
-describe("filterTickets", () => {
-  const rows = [
-    ticket({ id: "open", status: "Open" }),
-    ticket({ id: "mine", status: "Open", assigned_to: "junior-1" }),
-    ticket({ id: "paused", status: "Open", assigned_to: "junior-1", is_suspended: true }),
-  ];
-
-  it("keeps the full page on All for senior and client", () => {
-    expect(filterTickets(rows, "all", "junior-1").map((row) => row.id)).toEqual([
-      "open",
-      "mine",
-      "paused",
-    ]);
-    expect(filterTickets(rows, "all", "junior-1", "senior").map((row) => row.id)).toEqual([
-      "open",
-      "mine",
-      "paused",
-    ]);
+describe("queue chips", () => {
+  it("hides Inbox for clients", () => {
+    expect(queueFiltersFor("client").map((chip) => chip.id)).toEqual(["all", "mine", "paused"]);
+    expect(queueFiltersFor("junior").map((chip) => chip.id)).toContain("inbox");
   });
 
-  it("hides unassigned inbox tickets from All for junior", () => {
-    expect(filterTickets(rows, "all", "junior-1", "junior").map((row) => row.id)).toEqual([
-      "mine",
-      "paused",
-    ]);
+  it("maps chips to API query params", () => {
+    expect(ticketListFilter("all")).toEqual({});
+    expect(ticketListFilter("mine")).toEqual({ assigned: "me" });
+    expect(ticketListFilter("inbox")).toEqual({ assigned: "none" });
+    expect(ticketListFilter("paused")).toEqual({ suspended: true });
   });
 
-  it("filters Mine, Inbox, and Paused client-side", () => {
-    expect(filterTickets(rows, "mine", "junior-1").map((row) => row.id)).toEqual([
-      "mine",
-      "paused",
-    ]);
-    expect(filterTickets(rows, "inbox", "junior-1").map((row) => row.id)).toEqual(["open"]);
-    expect(filterTickets(rows, "paused", "junior-1").map((row) => row.id)).toEqual(["paused"]);
+  it("lists sort options for the queue select", () => {
+    expect(queueSorts.map((item) => item.id)).toEqual(["newest", "sla", "priority", "updated"]);
   });
 });

@@ -176,11 +176,29 @@ export function createApiClient(
       return request<User>("/api/users");
     },
 
-    async listTickets(limit = 25, offset = 0): Promise<Ticket[]> {
+    async listTickets(
+      limit = 25,
+      offset = 0,
+      q = "",
+      filter: { assigned?: "me" | "none" | "any"; suspended?: boolean; sort?: string } = {},
+    ): Promise<Ticket[]> {
       const params = new URLSearchParams({
         limit: String(limit),
         offset: String(offset),
       });
+      const query = q.trim();
+      if (query) {
+        params.set("q", query);
+      }
+      if (filter.assigned && filter.assigned !== "any") {
+        params.set("assigned", filter.assigned);
+      }
+      if (filter.suspended) {
+        params.set("suspended", "1");
+      }
+      if (filter.sort && filter.sort !== "newest") {
+        params.set("sort", filter.sort);
+      }
       return request<Ticket[]>(`/api/tickets?${params}`);
     },
 

@@ -247,6 +247,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 	cases := []struct {
 		name          string
 		user          database.User
+		query         string
 		setupMocks    func(db *database.MockQuerier)
 		expectedCode  int
 		checkResponse func(t *testing.T, rec *httptest.ResponseRecorder)
@@ -256,9 +257,12 @@ func TestHandlerTicketsGet(t *testing.T) {
 			user: database.User{ID: clientID, Role: "client"},
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().GetTicketsForUser(gomock.Any(), database.GetTicketsForUserParams{
-					UserID: clientID,
-					Limit:  25,
-					Offset: 0,
+					UserID:   clientID,
+					Limit:    25,
+					Offset:   0,
+					Assigned: "any",
+					ViewerID: uuid.NullUUID{UUID: clientID, Valid: true},
+					Sort:     "newest",
 				}).Return([]database.Ticket{
 					{ID: uuid.New(), Title: "Client Ticket"},
 				}, nil).Times(1)
@@ -282,9 +286,12 @@ func TestHandlerTicketsGet(t *testing.T) {
 			user: database.User{ID: juniorID, Role: "junior"},
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().GetTicketsForTechnician(gomock.Any(), database.GetTicketsForTechnicianParams{
-					UserID: juniorID,
-					Limit:  25,
-					Offset: 0,
+					UserID:   juniorID,
+					Limit:    25,
+					Offset:   0,
+					Assigned: "any",
+					ViewerID: uuid.NullUUID{UUID: juniorID, Valid: true},
+					Sort:     "newest",
 				}).Return([]database.Ticket{
 					{ID: uuid.New(), Title: "Queue Ticket"},
 				}, nil).Times(1)
@@ -305,8 +312,11 @@ func TestHandlerTicketsGet(t *testing.T) {
 			user: database.User{ID: seniorID, Role: "senior"},
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
-					Limit:  25,
-					Offset: 0,
+					Limit:    25,
+					Offset:   0,
+					Assigned: "any",
+					ViewerID: uuid.NullUUID{UUID: seniorID, Valid: true},
+					Sort:     "newest",
 				}).Return([]database.Ticket{
 					{ID: uuid.New(), Title: "All Tickets"},
 				}, nil).Times(1)
@@ -331,6 +341,179 @@ func TestHandlerTicketsGet(t *testing.T) {
 			expectedCode:  http.StatusInternalServerError,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
 		},
+		{
+			name:  "Senior q of 3 runes searches title and description",
+			user:  database.User{ID: seniorID, Role: "senior"},
+			query: "q=vpn",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
+					Limit:             25,
+					Offset:            0,
+					Q:                 "vpn",
+					SearchDescription: true,
+					Assigned:          "any",
+					ViewerID:          uuid.NullUUID{UUID: seniorID, Valid: true},
+					Sort:              "newest",
+				}).Return([]database.Ticket{
+					{ID: uuid.New(), Title: "VPN drops"},
+				}, nil).Times(1)
+			},
+			expectedCode: http.StatusOK,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var resTickets []Ticket
+				if err := json.NewDecoder(rec.Body).Decode(&resTickets); err != nil {
+					t.Fatalf("Could not decode response: %v", err)
+				}
+				if len(resTickets) != 1 || resTickets[0].Title != "VPN drops" {
+					t.Errorf("Unexpected tickets response: %+v", resTickets)
+				}
+			},
+		},
+		{
+			name:  "Short q searches title only",
+			user:  database.User{ID: seniorID, Role: "senior"},
+			query: "q=vp",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
+					Limit:             25,
+					Offset:            0,
+					Q:                 "vp",
+					SearchDescription: false,
+					Assigned:          "any",
+					ViewerID:          uuid.NullUUID{UUID: seniorID, Valid: true},
+					Sort:              "newest",
+				}).Return([]database.Ticket{}, nil).Times(1)
+			},
+			expectedCode:  http.StatusOK,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
+			name:  "Junior q still uses GetTicketsForTechnician",
+			user:  database.User{ID: juniorID, Role: "junior"},
+			query: "q=vpn",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketsForTechnician(gomock.Any(), database.GetTicketsForTechnicianParams{
+					UserID:            juniorID,
+					Limit:             25,
+					Offset:            0,
+					Q:                 "vpn",
+					SearchDescription: true,
+					Assigned:          "any",
+					ViewerID:          uuid.NullUUID{UUID: juniorID, Valid: true},
+					Sort:              "newest",
+				}).Return([]database.Ticket{
+					{ID: uuid.New(), Title: "VPN"},
+				}, nil).Times(1)
+			},
+			expectedCode:  http.StatusOK,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
+			name:  "Senior Mine uses assigned=me",
+			user:  database.User{ID: seniorID, Role: "senior"},
+			query: "assigned=me",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
+					Limit:    25,
+					Offset:   0,
+					Assigned: "me",
+					ViewerID: uuid.NullUUID{UUID: seniorID, Valid: true},
+					Sort:     "newest",
+				}).Return([]database.Ticket{{ID: uuid.New(), Title: "Mine"}}, nil).Times(1)
+			},
+			expectedCode:  http.StatusOK,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
+			name:  "Senior Inbox uses assigned=none",
+			user:  database.User{ID: seniorID, Role: "senior"},
+			query: "assigned=none",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
+					Limit:    25,
+					Offset:   0,
+					Assigned: "none",
+					ViewerID: uuid.NullUUID{UUID: seniorID, Valid: true},
+					Sort:     "newest",
+				}).Return([]database.Ticket{{ID: uuid.New(), Title: "Inbox"}}, nil).Times(1)
+			},
+			expectedCode:  http.StatusOK,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
+			name:  "Senior Paused uses suspended=1",
+			user:  database.User{ID: seniorID, Role: "senior"},
+			query: "suspended=1",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
+					Limit:     25,
+					Offset:    0,
+					Assigned:  "any",
+					ViewerID:  uuid.NullUUID{UUID: seniorID, Valid: true},
+					Sort:      "newest",
+					Suspended: true,
+				}).Return([]database.Ticket{{ID: uuid.New(), Title: "Paused"}}, nil).Times(1)
+			},
+			expectedCode:  http.StatusOK,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
+			name:  "Junior Inbox still uses GetTicketsForTechnician",
+			user:  database.User{ID: juniorID, Role: "junior"},
+			query: "assigned=none",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketsForTechnician(gomock.Any(), database.GetTicketsForTechnicianParams{
+					UserID:   juniorID,
+					Limit:    25,
+					Offset:   0,
+					Assigned: "none",
+					ViewerID: uuid.NullUUID{UUID: juniorID, Valid: true},
+					Sort:     "newest",
+				}).Return([]database.Ticket{{ID: uuid.New(), Title: "Open"}}, nil).Times(1)
+			},
+			expectedCode:  http.StatusOK,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
+			name:          "Client assigned=none is 400",
+			user:          database.User{ID: clientID, Role: "client"},
+			query:         "assigned=none",
+			setupMocks:    func(db *database.MockQuerier) {},
+			expectedCode:  http.StatusBadRequest,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
+			name:          "Invalid assigned is 400",
+			user:          database.User{ID: seniorID, Role: "senior"},
+			query:         "assigned=nope",
+			setupMocks:    func(db *database.MockQuerier) {},
+			expectedCode:  http.StatusBadRequest,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
+			name:  "Senior sort=sla",
+			user:  database.User{ID: seniorID, Role: "senior"},
+			query: "sort=sla",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
+					Limit:    25,
+					Offset:   0,
+					Assigned: "any",
+					ViewerID: uuid.NullUUID{UUID: seniorID, Valid: true},
+					Sort:     "sla",
+				}).Return([]database.Ticket{{ID: uuid.New(), Title: "Soon"}}, nil).Times(1)
+			},
+			expectedCode:  http.StatusOK,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
+			name:          "Invalid sort is 400",
+			user:          database.User{ID: seniorID, Role: "senior"},
+			query:         "sort=nope",
+			setupMocks:    func(db *database.MockQuerier) {},
+			expectedCode:  http.StatusBadRequest,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
 	}
 
 	for _, tc := range cases {
@@ -343,7 +526,11 @@ func TestHandlerTicketsGet(t *testing.T) {
 
 			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
 
-			req := httptest.NewRequest("GET", "/api/tickets", nil)
+			path := "/api/tickets"
+			if tc.query != "" {
+				path += "?" + tc.query
+			}
+			req := httptest.NewRequest("GET", path, nil)
 			rec := httptest.NewRecorder()
 
 			cfg.handlerTicketsGet(rec, req, tc.user)
@@ -353,6 +540,82 @@ func TestHandlerTicketsGet(t *testing.T) {
 			}
 			tc.checkResponse(t, rec)
 		})
+	}
+}
+
+func TestParseTicketSearch(t *testing.T) {
+	cases := []struct {
+		raw  string
+		q    string
+		desc bool
+	}{
+		{"/api/tickets", "", false},
+		{"/api/tickets?q=vp", "vp", false},
+		{"/api/tickets?q=vpn", "vpn", true},
+		{"/api/tickets?q=%20vpn%20", "vpn", true},
+	}
+	for _, tc := range cases {
+		req := httptest.NewRequest(http.MethodGet, tc.raw, nil)
+		q, desc := parseTicketSearch(req)
+		if q != tc.q || desc != tc.desc {
+			t.Errorf("%s: got %q desc=%v, want %q desc=%v", tc.raw, q, desc, tc.q, tc.desc)
+		}
+	}
+}
+
+func TestParseTicketQueueFilter(t *testing.T) {
+	cases := []struct {
+		raw       string
+		assigned  string
+		suspended bool
+		wantErr   bool
+	}{
+		{"/api/tickets", "any", false, false},
+		{"/api/tickets?assigned=me", "me", false, false},
+		{"/api/tickets?assigned=none", "none", false, false},
+		{"/api/tickets?suspended=1", "any", true, false},
+		{"/api/tickets?assigned=nope", "", false, true},
+	}
+	for _, tc := range cases {
+		req := httptest.NewRequest(http.MethodGet, tc.raw, nil)
+		assigned, suspended, err := parseTicketQueueFilter(req)
+		if tc.wantErr {
+			if err == nil {
+				t.Errorf("%s: expected error", tc.raw)
+			}
+			continue
+		}
+		if err != nil || assigned != tc.assigned || suspended != tc.suspended {
+			t.Errorf("%s: got %q %v %v", tc.raw, assigned, suspended, err)
+		}
+	}
+}
+
+func TestParseTicketSort(t *testing.T) {
+	cases := []struct {
+		raw     string
+		sort    string
+		wantErr bool
+	}{
+		{"/api/tickets", "newest", false},
+		{"/api/tickets?sort=newest", "newest", false},
+		{"/api/tickets?sort=sla", "sla", false},
+		{"/api/tickets?sort=priority", "priority", false},
+		{"/api/tickets?sort=updated", "updated", false},
+		{"/api/tickets?sort=nope", "", true},
+	}
+	for _, tc := range cases {
+		req := httptest.NewRequest(http.MethodGet, tc.raw, nil)
+		sort, err := parseTicketSort(req)
+		if tc.wantErr {
+			if err == nil {
+				t.Errorf("%s: expected error", tc.raw)
+			}
+			continue
+		}
+		if err != nil || sort != tc.sort {
+			t.Errorf("%s: got %q %v", tc.raw, sort, err)
+		}
 	}
 }
 

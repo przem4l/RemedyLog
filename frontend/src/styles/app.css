@@ -111,6 +111,12 @@
   appearance: none;
 }
 
+.field input[type="search"]::-webkit-search-decoration,
+.field input[type="search"]::-webkit-search-cancel-button {
+  appearance: none;
+  display: none;
+}
+
 .field input[type="number"] {
   appearance: textfield;
   -moz-appearance: textfield;
@@ -340,6 +346,72 @@
   list-style: none;
   padding: 0;
   margin: 0 0 1.5rem;
+}
+
+.queue-metrics {
+  margin: 0 0 1.75rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--surface);
+}
+
+.queue-metrics .metric-strip {
+  margin-bottom: 0;
+}
+
+.queue-controls {
+  margin: 0 0 1.25rem;
+}
+
+.queue-filters {
+  display: grid;
+  gap: 1.25rem;
+  margin-bottom: 1rem;
+}
+
+@media (min-width: 768px) {
+  .queue-filters {
+    grid-template-columns: minmax(0, 1fr) 13.5rem;
+  }
+}
+
+.queue-filters .field {
+  margin-bottom: 0;
+}
+
+.queue-filters .field > label,
+.queue-filters .field > span {
+  color: var(--muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.queue-search-wrap {
+  position: relative;
+}
+
+.queue-search-wrap:has(.queue-search-clear) input {
+  padding-right: 2.75rem;
+}
+
+.queue-search-clear {
+  position: absolute;
+  top: 50%;
+  right: 1rem;
+  transform: translateY(-50%);
+  margin: 0;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  color: var(--muted);
+  font: inherit;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.queue-controls .chip-row {
+  margin: 0;
 }
 
 .ticket-row {

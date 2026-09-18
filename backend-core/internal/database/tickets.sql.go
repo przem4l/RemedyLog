@@ -294,17 +294,60 @@ func (q *Queries) GetAllDeletedTickets(ctx context.Context, arg GetAllDeletedTic
 const getAllTickets = `-- name: GetAllTickets :many
 SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by FROM tickets
 WHERE deleted_at IS NULL
-ORDER BY created_at DESC
+  AND (
+    $3::text = ''
+    OR title ILIKE '%' || $3 || '%'
+    OR (
+      $4::bool
+      AND (
+        ' ' || regexp_replace(lower(description), '[^[:alnum:]]+', ' ', 'g') || ' '
+      ) LIKE '% ' || lower($3) || ' %'
+    )
+  )
+  AND (
+    $5::text = 'any'
+    OR ($5::text = 'me' AND assigned_to = $6)
+    OR ($5::text = 'none' AND assigned_to IS NULL AND status = 'Open')
+  )
+  AND (NOT $7::bool OR is_suspended)
+ORDER BY
+  CASE WHEN $8::text = 'sla' THEN sla_deadline END ASC NULLS LAST,
+  CASE WHEN $8::text = 'priority' THEN
+    CASE priority
+      WHEN 'Critical' THEN 1
+      WHEN 'High' THEN 2
+      WHEN 'Medium' THEN 3
+      WHEN 'Low' THEN 4
+      ELSE 5
+    END
+  END ASC,
+  CASE WHEN $8::text = 'updated' THEN updated_at END DESC,
+  created_at DESC
 LIMIT $1 OFFSET $2
 `
 
 type GetAllTicketsParams struct {
-	Limit  int32
-	Offset int32
+	Limit             int32
+	Offset            int32
+	Q                 string
+	SearchDescription bool
+	Assigned          string
+	ViewerID          uuid.NullUUID
+	Suspended         bool
+	Sort              string
 }
 
 func (q *Queries) GetAllTickets(ctx context.Context, arg GetAllTicketsParams) ([]Ticket, error) {
-	rows, err := q.db.QueryContext(ctx, getAllTickets, arg.Limit, arg.Offset)
+	rows, err := q.db.QueryContext(ctx, getAllTickets,
+		arg.Limit,
+		arg.Offset,
+		arg.Q,
+		arg.SearchDescription,
+		arg.Assigned,
+		arg.ViewerID,
+		arg.Suspended,
+		arg.Sort,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -445,18 +488,62 @@ WHERE deleted_at IS NULL
     OR assigned_to = $1
     OR (assigned_to IS NULL AND status = 'Open')
   )
-ORDER BY created_at DESC
+  AND (
+    $4::text = ''
+    OR title ILIKE '%' || $4 || '%'
+    OR (
+      $5::bool
+      AND (
+        ' ' || regexp_replace(lower(description), '[^[:alnum:]]+', ' ', 'g') || ' '
+      ) LIKE '% ' || lower($4) || ' %'
+    )
+  )
+  AND (
+    $6::text = 'any'
+    OR ($6::text = 'me' AND assigned_to = $7)
+    OR ($6::text = 'none' AND assigned_to IS NULL AND status = 'Open')
+  )
+  AND (NOT $8::bool OR is_suspended)
+ORDER BY
+  CASE WHEN $9::text = 'sla' THEN sla_deadline END ASC NULLS LAST,
+  CASE WHEN $9::text = 'priority' THEN
+    CASE priority
+      WHEN 'Critical' THEN 1
+      WHEN 'High' THEN 2
+      WHEN 'Medium' THEN 3
+      WHEN 'Low' THEN 4
+      ELSE 5
+    END
+  END ASC,
+  CASE WHEN $9::text = 'updated' THEN updated_at END DESC,
+  created_at DESC
 LIMIT $2 OFFSET $3
 `
 
 type GetTicketsForTechnicianParams struct {
-	UserID uuid.UUID
-	Limit  int32
-	Offset int32
+	UserID            uuid.UUID
+	Limit             int32
+	Offset            int32
+	Q                 string
+	SearchDescription bool
+	Assigned          string
+	ViewerID          uuid.NullUUID
+	Suspended         bool
+	Sort              string
 }
 
 func (q *Queries) GetTicketsForTechnician(ctx context.Context, arg GetTicketsForTechnicianParams) ([]Ticket, error) {
-	rows, err := q.db.QueryContext(ctx, getTicketsForTechnician, arg.UserID, arg.Limit, arg.Offset)
+	rows, err := q.db.QueryContext(ctx, getTicketsForTechnician,
+		arg.UserID,
+		arg.Limit,
+		arg.Offset,
+		arg.Q,
+		arg.SearchDescription,
+		arg.Assigned,
+		arg.ViewerID,
+		arg.Suspended,
+		arg.Sort,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -498,18 +585,62 @@ func (q *Queries) GetTicketsForTechnician(ctx context.Context, arg GetTicketsFor
 const getTicketsForUser = `-- name: GetTicketsForUser :many
 SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by FROM tickets
 WHERE user_id = $1 AND deleted_at IS NULL
-ORDER BY created_at DESC
+  AND (
+    $4::text = ''
+    OR title ILIKE '%' || $4 || '%'
+    OR (
+      $5::bool
+      AND (
+        ' ' || regexp_replace(lower(description), '[^[:alnum:]]+', ' ', 'g') || ' '
+      ) LIKE '% ' || lower($4) || ' %'
+    )
+  )
+  AND (
+    $6::text = 'any'
+    OR ($6::text = 'me' AND assigned_to = $7)
+    OR ($6::text = 'none' AND assigned_to IS NULL AND status = 'Open')
+  )
+  AND (NOT $8::bool OR is_suspended)
+ORDER BY
+  CASE WHEN $9::text = 'sla' THEN sla_deadline END ASC NULLS LAST,
+  CASE WHEN $9::text = 'priority' THEN
+    CASE priority
+      WHEN 'Critical' THEN 1
+      WHEN 'High' THEN 2
+      WHEN 'Medium' THEN 3
+      WHEN 'Low' THEN 4
+      ELSE 5
+    END
+  END ASC,
+  CASE WHEN $9::text = 'updated' THEN updated_at END DESC,
+  created_at DESC
 LIMIT $2 OFFSET $3
 `
 
 type GetTicketsForUserParams struct {
-	UserID uuid.UUID
-	Limit  int32
-	Offset int32
+	UserID            uuid.UUID
+	Limit             int32
+	Offset            int32
+	Q                 string
+	SearchDescription bool
+	Assigned          string
+	ViewerID          uuid.NullUUID
+	Suspended         bool
+	Sort              string
 }
 
 func (q *Queries) GetTicketsForUser(ctx context.Context, arg GetTicketsForUserParams) ([]Ticket, error) {
-	rows, err := q.db.QueryContext(ctx, getTicketsForUser, arg.UserID, arg.Limit, arg.Offset)
+	rows, err := q.db.QueryContext(ctx, getTicketsForUser,
+		arg.UserID,
+		arg.Limit,
+		arg.Offset,
+		arg.Q,
+		arg.SearchDescription,
+		arg.Assigned,
+		arg.ViewerID,
+		arg.Suspended,
+		arg.Sort,
+	)
 	if err != nil {
 		return nil, err
 	}
