@@ -1,5 +1,6 @@
 import { can } from "../rbac";
 import type { AnalyticsOverview, Ticket } from "../types/api";
+import { ticketCategoryNames, ticketPriorities, ticketStatuses } from "./catalog";
 
 export type MetricCell = {
   label: string;
@@ -35,6 +36,9 @@ export type TicketListFilter = {
   assigned?: "me" | "none" | "any";
   suspended?: boolean;
   sort?: QueueSort;
+  status?: string;
+  priority?: string;
+  category?: string;
 };
 
 export function queueFiltersFor(role: string): { id: QueueFilter; label: string }[] {
@@ -55,6 +59,70 @@ export function ticketListFilter(filter: QueueFilter): TicketListFilter {
     default:
       return {};
   }
+}
+
+export type QueueQuery = {
+  q: string;
+  filter: QueueFilter;
+  sort: QueueSort;
+  status: string;
+  priority: string;
+  category: string;
+};
+
+const queueFilterIds: QueueFilter[] = ["all", "mine", "inbox", "paused"];
+const queueSortIds: QueueSort[] = ["newest", "sla", "priority", "updated"];
+
+function pickAllowed(value: string, allowed: readonly string[], fallback: string): string {
+  return allowed.includes(value) ? value : fallback;
+}
+
+export function parseQueueSearch(params: URLSearchParams, role: string): QueueQuery {
+  let filter = pickAllowed(params.get("filter") ?? "", queueFilterIds, "all") as QueueFilter;
+  if (filter === "inbox" && !can(role, "junior")) {
+    filter = "all";
+  }
+  return {
+    q: (params.get("q") ?? "").trim(),
+    filter,
+    sort: pickAllowed(params.get("sort") ?? "", queueSortIds, "newest") as QueueSort,
+    status: pickAllowed(params.get("status") ?? "", ticketStatuses, ""),
+    priority: pickAllowed(params.get("priority") ?? "", ticketPriorities, ""),
+    category: pickAllowed(params.get("category") ?? "", ticketCategoryNames, ""),
+  };
+}
+
+export function writeQueueSearch(query: QueueQuery): URLSearchParams {
+  const params = new URLSearchParams();
+  if (query.q) {
+    params.set("q", query.q);
+  }
+  if (query.filter !== "all") {
+    params.set("filter", query.filter);
+  }
+  if (query.sort !== "newest") {
+    params.set("sort", query.sort);
+  }
+  if (query.status) {
+    params.set("status", query.status);
+  }
+  if (query.priority) {
+    params.set("priority", query.priority);
+  }
+  if (query.category) {
+    params.set("category", query.category);
+  }
+  return params;
+}
+
+export function queueListOptions(query: QueueQuery): TicketListFilter {
+  return {
+    ...ticketListFilter(query.filter),
+    sort: query.sort,
+    status: query.status,
+    priority: query.priority,
+    category: query.category,
+  };
 }
 
 export function queueMetrics(

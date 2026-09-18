@@ -11,6 +11,8 @@ export const ticketCategoryNames = Object.keys(ticketCatalog) as TicketCategory[
 
 export const ticketPriorities = ["Low", "Medium", "High", "Critical"] as const;
 
+export const ticketStatuses = ["Open", "Solved", "Client Approved", "Closed"] as const;
+
 export function subcategoriesFor(category: string): readonly string[] {
   if (category in ticketCatalog) {
     return ticketCatalog[category as TicketCategory];

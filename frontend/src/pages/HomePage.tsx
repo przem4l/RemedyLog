@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
@@ -9,41 +9,54 @@ import { Select } from "../components/Select";
 import { TicketRow } from "../components/TicketRow";
 import { useConfirmAction } from "../components/useConfirmAction";
 import { can } from "../rbac";
+import { ticketCategoryNames, ticketPriorities, ticketStatuses } from "../tickets/catalog";
 import {
+  parseQueueSearch,
+  queueListOptions,
   queueMetrics,
   queueSearchDebounceMs,
   queueSorts,
-  ticketListFilter,
-  type QueueFilter,
+  writeQueueSearch,
+  type QueueQuery,
   type QueueSort,
 } from "../tickets/metrics";
 import type { AnalyticsOverview, Ticket } from "../types/api";
 
+const facetAll = { value: "", label: "All" };
 const pageSize = 25;
 
 export function HomePage() {
   const { user, client } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const flash = (location.state as { flash?: string } | null)?.flash;
   const role = user?.role ?? "client";
+  const search = searchParams.toString();
+  const query = useMemo(() => parseQueueSearch(new URLSearchParams(search), role), [role, search]);
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [claimingId, setClaimingId] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
-  const [filter, setFilter] = useState<QueueFilter>("all");
-  const [sort, setSort] = useState<QueueSort>("newest");
-  const [draft, setDraft] = useState("");
-  const [q, setQ] = useState("");
+  const [typed, setTyped] = useState<{ value: string; q: string } | null>(null);
+  const draft = typed && typed.q === query.q ? typed.value : query.q;
   const { request, dialog } = useConfirmAction(Boolean(claimingId));
-  const activeFilter: QueueFilter = filter === "inbox" && !can(role, "junior") ? "all" : filter;
+
+  function setQuery(patch: Partial<QueueQuery>, replace = false) {
+    setSearchParams(writeQueueSearch({ ...query, ...patch }), { replace });
+  }
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setQ(draft.trim()), queueSearchDebounceMs);
+    const next = draft.trim();
+    const timer = window.setTimeout(() => {
+      if (next !== query.q) {
+        setSearchParams(writeQueueSearch({ ...query, q: next }), { replace: true });
+      }
+    }, queueSearchDebounceMs);
     return () => window.clearTimeout(timer);
-  }, [draft]);
+  }, [draft, query, setSearchParams]);
 
   useEffect(() => {
     let cancelled = false;
@@ -54,7 +67,7 @@ export function HomePage() {
       try {
         const senior = can(role, "senior");
         const [page, stats] = await Promise.all([
-          client.listTickets(pageSize, 0, q, { ...ticketListFilter(activeFilter), sort }),
+          client.listTickets(pageSize, 0, query.q, queueListOptions(query)),
           senior ? client.analyticsOverview().catch(() => null) : Promise.resolve(null),
         ]);
         if (!cancelled) {
@@ -78,7 +91,7 @@ export function HomePage() {
     return () => {
       cancelled = true;
     };
-  }, [activeFilter, client, q, role, sort]);
+  }, [client, query, role]);
 
   async function loadMore() {
     if (!tickets || busy) {
@@ -87,10 +100,12 @@ export function HomePage() {
     setBusy(true);
     setError("");
     try {
-      const page = await client.listTickets(pageSize, tickets.length, q, {
-        ...ticketListFilter(activeFilter),
-        sort,
-      });
+      const page = await client.listTickets(
+        pageSize,
+        tickets.length,
+        query.q,
+        queueListOptions(query),
+      );
       setTickets([...tickets, ...page]);
       setHasMore(page.length === pageSize);
     } catch (err) {
@@ -101,8 +116,8 @@ export function HomePage() {
   }
 
   function clearSearch() {
-    setDraft("");
-    setQ("");
+    setTyped({ value: "", q: query.q });
+    setQuery({ q: "" }, true);
   }
 
   async function claim(ticketId: string) {
@@ -121,11 +136,12 @@ export function HomePage() {
     }
   }
 
-  const emptyMessage = q
+  const hasFacets = Boolean(query.status || query.priority || query.category);
+  const emptyMessage = query.q
     ? "No tickets match this search."
-    : activeFilter === "inbox"
+    : query.filter === "inbox"
       ? "No unassigned tickets to claim."
-      : activeFilter !== "all"
+      : query.filter !== "all" || hasFacets
         ? "No tickets match this filter."
         : can(role, "junior")
           ? "Queue is empty."
@@ -143,6 +159,38 @@ export function HomePage() {
         </div>
       ) : null}
       <section className="queue-controls" aria-label="Queue controls">
+        <div className="queue-facets">
+          <label className="field">
+            <span>Status</span>
+            <Select
+              value={query.status}
+              onChange={(next) => setQuery({ status: next })}
+              options={[facetAll, ...ticketStatuses.map((name) => ({ value: name, label: name }))]}
+            />
+          </label>
+          <label className="field">
+            <span>Priority</span>
+            <Select
+              value={query.priority}
+              onChange={(next) => setQuery({ priority: next })}
+              options={[
+                facetAll,
+                ...ticketPriorities.map((name) => ({ value: name, label: name })),
+              ]}
+            />
+          </label>
+          <label className="field">
+            <span>Category</span>
+            <Select
+              value={query.category}
+              onChange={(next) => setQuery({ category: next })}
+              options={[
+                facetAll,
+                ...ticketCategoryNames.map((name) => ({ value: name, label: name })),
+              ]}
+            />
+          </label>
+        </div>
         <div className="queue-filters">
           <div className="field">
             <label htmlFor="queue-search">Search</label>
@@ -151,7 +199,7 @@ export function HomePage() {
                 id="queue-search"
                 type="search"
                 value={draft}
-                onChange={(event) => setDraft(event.target.value)}
+                onChange={(event) => setTyped({ value: event.target.value, q: query.q })}
                 autoComplete="off"
                 spellCheck={false}
               />
@@ -170,20 +218,24 @@ export function HomePage() {
           <label className="field">
             <span>Sort</span>
             <Select
-              value={sort}
-              onChange={(next) => setSort(next as QueueSort)}
+              value={query.sort}
+              onChange={(next) => setQuery({ sort: next as QueueSort })}
               options={queueSorts.map((item) => ({ value: item.id, label: item.label }))}
             />
           </label>
         </div>
-        <FilterChips value={activeFilter} onChange={setFilter} role={role} />
+        <FilterChips
+          value={query.filter}
+          onChange={(next) => setQuery({ filter: next })}
+          role={role}
+        />
       </section>
       {error ? <p className="error">{error}</p> : null}
       {tickets === null ? <p className="muted">Loading…</p> : null}
       {tickets && tickets.length === 0 && !error ? (
         <p className="muted">
           {emptyMessage}{" "}
-          {filter === "all" && !q && !can(role, "junior") ? (
+          {query.filter === "all" && !query.q && !hasFacets && !can(role, "junior") ? (
             <Link className="link" to="/tickets/new">
               New ticket
             </Link>

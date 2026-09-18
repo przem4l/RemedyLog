@@ -26,6 +26,9 @@ WHERE user_id = $1 AND deleted_at IS NULL
     OR (sqlc.arg(assigned)::text = 'none' AND assigned_to IS NULL AND status = 'Open')
   )
   AND (NOT sqlc.arg(suspended)::bool OR is_suspended)
+  AND (sqlc.arg(status)::text = '' OR status = sqlc.arg(status))
+  AND (sqlc.arg(priority)::text = '' OR priority = sqlc.arg(priority))
+  AND (sqlc.arg(category)::text = '' OR category = sqlc.arg(category))
 ORDER BY
   CASE WHEN sqlc.arg(sort)::text = 'sla' THEN sla_deadline END ASC NULLS LAST,
   CASE WHEN sqlc.arg(sort)::text = 'priority' THEN
@@ -60,6 +63,9 @@ WHERE deleted_at IS NULL
     OR (sqlc.arg(assigned)::text = 'none' AND assigned_to IS NULL AND status = 'Open')
   )
   AND (NOT sqlc.arg(suspended)::bool OR is_suspended)
+  AND (sqlc.arg(status)::text = '' OR status = sqlc.arg(status))
+  AND (sqlc.arg(priority)::text = '' OR priority = sqlc.arg(priority))
+  AND (sqlc.arg(category)::text = '' OR category = sqlc.arg(category))
 ORDER BY
   CASE WHEN sqlc.arg(sort)::text = 'sla' THEN sla_deadline END ASC NULLS LAST,
   CASE WHEN sqlc.arg(sort)::text = 'priority' THEN
@@ -99,6 +105,9 @@ WHERE deleted_at IS NULL
     OR (sqlc.arg(assigned)::text = 'none' AND assigned_to IS NULL AND status = 'Open')
   )
   AND (NOT sqlc.arg(suspended)::bool OR is_suspended)
+  AND (sqlc.arg(status)::text = '' OR status = sqlc.arg(status))
+  AND (sqlc.arg(priority)::text = '' OR priority = sqlc.arg(priority))
+  AND (sqlc.arg(category)::text = '' OR category = sqlc.arg(category))
 ORDER BY
   CASE WHEN sqlc.arg(sort)::text = 'sla' THEN sla_deadline END ASC NULLS LAST,
   CASE WHEN sqlc.arg(sort)::text = 'priority' THEN
