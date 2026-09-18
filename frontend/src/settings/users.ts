@@ -20,11 +20,7 @@ export function filterUsers(
     if (email && !user.email.toLowerCase().includes(email)) {
       return false;
     }
-    if (
-      id &&
-      !user.id.toLowerCase().includes(id) &&
-      !shortId(user.id).toLowerCase().includes(id)
-    ) {
+    if (id && !user.id.toLowerCase().includes(id) && !shortId(user.id).toLowerCase().includes(id)) {
       return false;
     }
     return true;
