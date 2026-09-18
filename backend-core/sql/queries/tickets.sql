@@ -10,13 +10,69 @@ RETURNING *;
 -- name: GetTicketsForUser :many
 SELECT * FROM tickets
 WHERE user_id = $1 AND deleted_at IS NULL
-ORDER BY created_at DESC
+  AND (
+    sqlc.arg(q)::text = ''
+    OR title ILIKE '%' || sqlc.arg(q) || '%'
+    OR (
+      sqlc.arg(search_description)::bool
+      AND (
+        ' ' || regexp_replace(lower(description), '[^[:alnum:]]+', ' ', 'g') || ' '
+      ) LIKE '% ' || lower(sqlc.arg(q)) || ' %'
+    )
+  )
+  AND (
+    sqlc.arg(assigned)::text = 'any'
+    OR (sqlc.arg(assigned)::text = 'me' AND assigned_to = sqlc.arg(viewer_id))
+    OR (sqlc.arg(assigned)::text = 'none' AND assigned_to IS NULL AND status = 'Open')
+  )
+  AND (NOT sqlc.arg(suspended)::bool OR is_suspended)
+ORDER BY
+  CASE WHEN sqlc.arg(sort)::text = 'sla' THEN sla_deadline END ASC NULLS LAST,
+  CASE WHEN sqlc.arg(sort)::text = 'priority' THEN
+    CASE priority
+      WHEN 'Critical' THEN 1
+      WHEN 'High' THEN 2
+      WHEN 'Medium' THEN 3
+      WHEN 'Low' THEN 4
+      ELSE 5
+    END
+  END ASC,
+  CASE WHEN sqlc.arg(sort)::text = 'updated' THEN updated_at END DESC,
+  created_at DESC
 LIMIT $2 OFFSET $3;
 
 -- name: GetAllTickets :many
 SELECT * FROM tickets
 WHERE deleted_at IS NULL
-ORDER BY created_at DESC
+  AND (
+    sqlc.arg(q)::text = ''
+    OR title ILIKE '%' || sqlc.arg(q) || '%'
+    OR (
+      sqlc.arg(search_description)::bool
+      AND (
+        ' ' || regexp_replace(lower(description), '[^[:alnum:]]+', ' ', 'g') || ' '
+      ) LIKE '% ' || lower(sqlc.arg(q)) || ' %'
+    )
+  )
+  AND (
+    sqlc.arg(assigned)::text = 'any'
+    OR (sqlc.arg(assigned)::text = 'me' AND assigned_to = sqlc.arg(viewer_id))
+    OR (sqlc.arg(assigned)::text = 'none' AND assigned_to IS NULL AND status = 'Open')
+  )
+  AND (NOT sqlc.arg(suspended)::bool OR is_suspended)
+ORDER BY
+  CASE WHEN sqlc.arg(sort)::text = 'sla' THEN sla_deadline END ASC NULLS LAST,
+  CASE WHEN sqlc.arg(sort)::text = 'priority' THEN
+    CASE priority
+      WHEN 'Critical' THEN 1
+      WHEN 'High' THEN 2
+      WHEN 'Medium' THEN 3
+      WHEN 'Low' THEN 4
+      ELSE 5
+    END
+  END ASC,
+  CASE WHEN sqlc.arg(sort)::text = 'updated' THEN updated_at END DESC,
+  created_at DESC
 LIMIT $1 OFFSET $2;
 
 -- name: GetTicketsForTechnician :many
@@ -27,7 +83,35 @@ WHERE deleted_at IS NULL
     OR assigned_to = $1
     OR (assigned_to IS NULL AND status = 'Open')
   )
-ORDER BY created_at DESC
+  AND (
+    sqlc.arg(q)::text = ''
+    OR title ILIKE '%' || sqlc.arg(q) || '%'
+    OR (
+      sqlc.arg(search_description)::bool
+      AND (
+        ' ' || regexp_replace(lower(description), '[^[:alnum:]]+', ' ', 'g') || ' '
+      ) LIKE '% ' || lower(sqlc.arg(q)) || ' %'
+    )
+  )
+  AND (
+    sqlc.arg(assigned)::text = 'any'
+    OR (sqlc.arg(assigned)::text = 'me' AND assigned_to = sqlc.arg(viewer_id))
+    OR (sqlc.arg(assigned)::text = 'none' AND assigned_to IS NULL AND status = 'Open')
+  )
+  AND (NOT sqlc.arg(suspended)::bool OR is_suspended)
+ORDER BY
+  CASE WHEN sqlc.arg(sort)::text = 'sla' THEN sla_deadline END ASC NULLS LAST,
+  CASE WHEN sqlc.arg(sort)::text = 'priority' THEN
+    CASE priority
+      WHEN 'Critical' THEN 1
+      WHEN 'High' THEN 2
+      WHEN 'Medium' THEN 3
+      WHEN 'Low' THEN 4
+      ELSE 5
+    END
+  END ASC,
+  CASE WHEN sqlc.arg(sort)::text = 'updated' THEN updated_at END DESC,
+  created_at DESC
 LIMIT $2 OFFSET $3;
 
 -- name: GetDeletedTicketsForUser :many

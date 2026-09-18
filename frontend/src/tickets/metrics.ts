@@ -13,6 +13,10 @@ export function formatBreachRate(rate: number): string {
 
 export type QueueFilter = "all" | "mine" | "inbox" | "paused";
 
+export type QueueSort = "newest" | "sla" | "priority" | "updated";
+
+export const queueSearchDebounceMs = 250;
+
 export const queueFilters: { id: QueueFilter; label: string }[] = [
   { id: "all", label: "All" },
   { id: "mine", label: "Mine" },
@@ -20,26 +24,36 @@ export const queueFilters: { id: QueueFilter; label: string }[] = [
   { id: "paused", label: "Paused" },
 ];
 
-export function filterTickets(
-  tickets: Ticket[],
-  filter: QueueFilter,
-  userId: string,
-  role = "client",
-): Ticket[] {
+export const queueSorts: { id: QueueSort; label: string }[] = [
+  { id: "newest", label: "Newest" },
+  { id: "sla", label: "SLA soonest" },
+  { id: "priority", label: "Priority" },
+  { id: "updated", label: "Updated" },
+];
+
+export type TicketListFilter = {
+  assigned?: "me" | "none" | "any";
+  suspended?: boolean;
+  sort?: QueueSort;
+};
+
+export function queueFiltersFor(role: string): { id: QueueFilter; label: string }[] {
+  if (!can(role, "junior")) {
+    return queueFilters.filter((chip) => chip.id !== "inbox");
+  }
+  return queueFilters;
+}
+
+export function ticketListFilter(filter: QueueFilter): TicketListFilter {
   switch (filter) {
     case "mine":
-      return tickets.filter((ticket) => ticket.assigned_to === userId);
+      return { assigned: "me" };
     case "inbox":
-      return tickets.filter((ticket) => ticket.status === "Open" && !ticket.assigned_to);
+      return { assigned: "none" };
     case "paused":
-      return tickets.filter((ticket) => ticket.is_suspended);
+      return { suspended: true };
     default:
-      if (can(role, "junior") && !can(role, "senior")) {
-        return tickets.filter(
-          (ticket) => ticket.user_id === userId || ticket.assigned_to === userId,
-        );
-      }
-      return tickets;
+      return {};
   }
 }
 

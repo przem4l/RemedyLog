@@ -1,15 +1,17 @@
-import { queueFilters, type QueueFilter } from "../tickets/metrics";
+import { queueFiltersFor, type QueueFilter } from "../tickets/metrics";
 
 export function FilterChips({
   value,
   onChange,
+  role,
 }: {
   value: QueueFilter;
   onChange: (next: QueueFilter) => void;
+  role: string;
 }) {
   return (
     <div className="chip-row" aria-label="Queue filters">
-      {queueFilters.map((chip) => (
+      {queueFiltersFor(role).map((chip) => (
         <button
           key={chip.id}
           type="button"

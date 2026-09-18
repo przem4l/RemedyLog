@@ -142,6 +142,44 @@ describe("createApiClient", () => {
     await expect(client.listTickets(25, 25)).resolves.toEqual([]);
   });
 
+  it("lists tickets with a search query", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/tickets?limit=25&offset=0&q=vpn");
+      expect(authHeader(init)).toBe("Bearer tok");
+      return jsonResponse(200, []);
+    });
+
+    await expect(client.listTickets(25, 0, " vpn ")).resolves.toEqual([]);
+  });
+
+  it("lists tickets with assigned and suspended filters", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/tickets?limit=25&offset=0&assigned=me&suspended=1");
+      expect(authHeader(init)).toBe("Bearer tok");
+      return jsonResponse(200, []);
+    });
+
+    await expect(
+      client.listTickets(25, 0, "", { assigned: "me", suspended: true }),
+    ).resolves.toEqual([]);
+  });
+
+  it("lists tickets with a non-default sort", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/tickets?limit=25&offset=25&sort=sla");
+      expect(authHeader(init)).toBe("Bearer tok");
+      return jsonResponse(200, []);
+    });
+
+    await expect(client.listTickets(25, 25, "", { sort: "sla" })).resolves.toEqual([]);
+  });
+
   it("fetches analytics overview", async () => {
     const store = memoryStore();
     store.setAccess("tok");
