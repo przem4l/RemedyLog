@@ -218,6 +218,11 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), err)
 		return
 	}
+	facets, err := parseTicketFacets(r)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), err)
+		return
+	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
@@ -235,6 +240,9 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 			ViewerID:          uuid.NullUUID{UUID: user.ID, Valid: true},
 			Suspended:         suspended,
 			Sort:              sort,
+			Status:            facets.Status,
+			Priority:          facets.Priority,
+			Category:          facets.Category,
 		})
 	case getRoleLevel(user.Role) >= getRoleLevel("junior"):
 		tickets, err = cfg.DB.GetTicketsForTechnician(ctx, database.GetTicketsForTechnicianParams{
@@ -247,6 +255,9 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 			ViewerID:          uuid.NullUUID{UUID: user.ID, Valid: true},
 			Suspended:         suspended,
 			Sort:              sort,
+			Status:            facets.Status,
+			Priority:          facets.Priority,
+			Category:          facets.Category,
 		})
 	default:
 		tickets, err = cfg.DB.GetTicketsForUser(ctx, database.GetTicketsForUserParams{
@@ -259,6 +270,9 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 			ViewerID:          uuid.NullUUID{UUID: user.ID, Valid: true},
 			Suspended:         suspended,
 			Sort:              sort,
+			Status:            facets.Status,
+			Priority:          facets.Priority,
+			Category:          facets.Category,
 		})
 	}
 	if err != nil {
@@ -684,6 +698,40 @@ func parseTicketSort(r *http.Request) (string, error) {
 	default:
 		return "", errors.New("sort must be newest, sla, priority, or updated")
 	}
+}
+
+type ticketFacets struct {
+	Status   string
+	Priority string
+	Category string
+}
+
+func parseTicketFacets(r *http.Request) (ticketFacets, error) {
+	status := r.URL.Query().Get("status")
+	if status != "" {
+		switch status {
+		case "Open", "Solved", "Client Approved", "Closed":
+		default:
+			return ticketFacets{}, errors.New("status must be Open, Solved, Client Approved, or Closed")
+		}
+	}
+	priority := r.URL.Query().Get("priority")
+	if priority != "" {
+		switch priority {
+		case "Low", "Medium", "High", "Critical":
+		default:
+			return ticketFacets{}, errors.New("priority must be Low, Medium, High, or Critical")
+		}
+	}
+	category := r.URL.Query().Get("category")
+	if category != "" {
+		switch category {
+		case "Hardware", "Software", "Network", "Other":
+		default:
+			return ticketFacets{}, errors.New("category must be Hardware, Software, Network, or Other")
+		}
+	}
+	return ticketFacets{Status: status, Priority: priority, Category: category}, nil
 }
 
 func parseTicketPage(r *http.Request) (limit, offset int32) {

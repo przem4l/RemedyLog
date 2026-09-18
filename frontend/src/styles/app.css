@@ -374,12 +374,26 @@
   }
 }
 
-.queue-filters .field {
+.queue-facets {
+  display: grid;
+  gap: 1.25rem;
+  margin: 0 0 1rem;
+}
+
+@media (min-width: 768px) {
+  .queue-facets {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+}
+
+.queue-filters .field,
+.queue-facets .field {
   margin-bottom: 0;
 }
 
 .queue-filters .field > label,
-.queue-filters .field > span {
+.queue-filters .field > span,
+.queue-facets .field > span {
   color: var(--muted);
   font-size: 0.75rem;
   letter-spacing: 0.04em;

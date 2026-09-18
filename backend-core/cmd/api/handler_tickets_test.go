@@ -514,6 +514,68 @@ func TestHandlerTicketsGet(t *testing.T) {
 			expectedCode:  http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
 		},
+		{
+			name:  "Senior Inbox plus Critical",
+			user:  database.User{ID: seniorID, Role: "senior"},
+			query: "assigned=none&priority=Critical",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
+					Limit:    25,
+					Offset:   0,
+					Assigned: "none",
+					ViewerID: uuid.NullUUID{UUID: seniorID, Valid: true},
+					Sort:     "newest",
+					Priority: "Critical",
+				}).Return([]database.Ticket{{ID: uuid.New(), Title: "Inbox Critical"}}, nil).Times(1)
+			},
+			expectedCode:  http.StatusOK,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
+			name:  "Senior category and q are AND",
+			user:  database.User{ID: seniorID, Role: "senior"},
+			query: "q=vpn&category=Hardware",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
+					Limit:             25,
+					Offset:            0,
+					Q:                 "vpn",
+					SearchDescription: true,
+					Assigned:          "any",
+					ViewerID:          uuid.NullUUID{UUID: seniorID, Valid: true},
+					Sort:              "newest",
+					Category:          "Hardware",
+				}).Return([]database.Ticket{}, nil).Times(1)
+			},
+			expectedCode:  http.StatusOK,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
+			name:          "Invalid status is 400",
+			user:          database.User{ID: seniorID, Role: "senior"},
+			query:         "status=nope",
+			setupMocks:    func(db *database.MockQuerier) {},
+			expectedCode:  http.StatusBadRequest,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
+			name:  "Client status still uses GetTicketsForUser",
+			user:  database.User{ID: clientID, Role: "client"},
+			query: "status=Open",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketsForUser(gomock.Any(), database.GetTicketsForUserParams{
+					UserID:   clientID,
+					Limit:    25,
+					Offset:   0,
+					Assigned: "any",
+					ViewerID: uuid.NullUUID{UUID: clientID, Valid: true},
+					Sort:     "newest",
+					Status:   "Open",
+				}).Return([]database.Ticket{{ID: uuid.New(), Title: "Mine Open"}}, nil).Times(1)
+			},
+			expectedCode:  http.StatusOK,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
 	}
 
 	for _, tc := range cases {
@@ -615,6 +677,36 @@ func TestParseTicketSort(t *testing.T) {
 		}
 		if err != nil || sort != tc.sort {
 			t.Errorf("%s: got %q %v", tc.raw, sort, err)
+		}
+	}
+}
+
+func TestParseTicketFacets(t *testing.T) {
+	cases := []struct {
+		raw      string
+		status   string
+		priority string
+		category string
+		wantErr  bool
+	}{
+		{"/api/tickets", "", "", "", false},
+		{"/api/tickets?status=Open&priority=High&category=Hardware", "Open", "High", "Hardware", false},
+		{"/api/tickets?status=Client+Approved", "Client Approved", "", "", false},
+		{"/api/tickets?status=nope", "", "", "", true},
+		{"/api/tickets?priority=nope", "", "", "", true},
+		{"/api/tickets?category=nope", "", "", "", true},
+	}
+	for _, tc := range cases {
+		req := httptest.NewRequest(http.MethodGet, tc.raw, nil)
+		facets, err := parseTicketFacets(req)
+		if tc.wantErr {
+			if err == nil {
+				t.Errorf("%s: expected error", tc.raw)
+			}
+			continue
+		}
+		if err != nil || facets.Status != tc.status || facets.Priority != tc.priority || facets.Category != tc.category {
+			t.Errorf("%s: got %+v %v", tc.raw, facets, err)
 		}
 	}
 }

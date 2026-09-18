@@ -180,6 +180,26 @@ describe("createApiClient", () => {
     await expect(client.listTickets(25, 25, "", { sort: "sla" })).resolves.toEqual([]);
   });
 
+  it("lists tickets with status, priority, and category", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe(
+        "/api/tickets?limit=25&offset=0&assigned=none&priority=Critical&category=Hardware",
+      );
+      expect(authHeader(init)).toBe("Bearer tok");
+      return jsonResponse(200, []);
+    });
+
+    await expect(
+      client.listTickets(25, 0, "", {
+        assigned: "none",
+        priority: "Critical",
+        category: "Hardware",
+      }),
+    ).resolves.toEqual([]);
+  });
+
   it("fetches analytics overview", async () => {
     const store = memoryStore();
     store.setAccess("tok");

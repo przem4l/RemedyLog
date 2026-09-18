@@ -180,7 +180,14 @@ export function createApiClient(
       limit = 25,
       offset = 0,
       q = "",
-      filter: { assigned?: "me" | "none" | "any"; suspended?: boolean; sort?: string } = {},
+      filter: {
+        assigned?: "me" | "none" | "any";
+        suspended?: boolean;
+        sort?: string;
+        status?: string;
+        priority?: string;
+        category?: string;
+      } = {},
     ): Promise<Ticket[]> {
       const params = new URLSearchParams({
         limit: String(limit),
@@ -198,6 +205,15 @@ export function createApiClient(
       }
       if (filter.sort && filter.sort !== "newest") {
         params.set("sort", filter.sort);
+      }
+      if (filter.status) {
+        params.set("status", filter.status);
+      }
+      if (filter.priority) {
+        params.set("priority", filter.priority);
+      }
+      if (filter.category) {
+        params.set("category", filter.category);
       }
       return request<Ticket[]>(`/api/tickets?${params}`);
     },

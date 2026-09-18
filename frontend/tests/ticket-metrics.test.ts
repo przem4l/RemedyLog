@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import {
   formatBreachRate,
+  parseQueueSearch,
   queueFiltersFor,
+  queueListOptions,
   queueMetrics,
   queueSorts,
   ticketListFilter,
+  writeQueueSearch,
 } from "../src/tickets/metrics";
 import type { Ticket } from "../src/types/api";
 
@@ -105,5 +108,47 @@ describe("queue chips", () => {
 
   it("lists sort options for the queue select", () => {
     expect(queueSorts.map((item) => item.id)).toEqual(["newest", "sla", "priority", "updated"]);
+  });
+});
+
+describe("queue URL state", () => {
+  it("parses Mine, High, and q and omits defaults when writing", () => {
+    const parsed = parseQueueSearch(
+      new URLSearchParams("q=vpn&filter=mine&priority=High"),
+      "senior",
+    );
+    expect(parsed).toEqual({
+      q: "vpn",
+      filter: "mine",
+      sort: "newest",
+      status: "",
+      priority: "High",
+      category: "",
+    });
+    expect(writeQueueSearch(parsed).toString()).toBe("q=vpn&filter=mine&priority=High");
+  });
+
+  it("treats client inbox as All and ignores invalid facets", () => {
+    const parsed = parseQueueSearch(
+      new URLSearchParams("filter=inbox&sort=nope&status=nope&category=nope"),
+      "client",
+    );
+    expect(parsed.filter).toBe("all");
+    expect(parsed.sort).toBe("newest");
+    expect(parsed.status).toBe("");
+    expect(parsed.category).toBe("");
+    expect(writeQueueSearch(parsed).toString()).toBe("");
+  });
+
+  it("keeps inbox for technicians and maps list options", () => {
+    const parsed = parseQueueSearch(new URLSearchParams("filter=inbox&sort=sla"), "junior");
+    expect(parsed.filter).toBe("inbox");
+    expect(queueListOptions(parsed)).toEqual({
+      assigned: "none",
+      sort: "sla",
+      status: "",
+      priority: "",
+      category: "",
+    });
   });
 });

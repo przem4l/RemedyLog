@@ -10,11 +10,15 @@ import {
   suggestDescriptionMax,
   ticketCatalog,
   ticketCategoryNames,
+  ticketPriorities,
+  ticketStatuses,
 } from "../src/tickets/catalog";
 
 describe("ticket catalog", () => {
   it("matches the ML category tree plus Other", () => {
     expect(ticketCategoryNames).toEqual(["Hardware", "Software", "Network", "Other"]);
+    expect(ticketPriorities).toEqual(["Low", "Medium", "High", "Critical"]);
+    expect(ticketStatuses).toEqual(["Open", "Solved", "Client Approved", "Closed"]);
     expect(ticketCatalog.Hardware).toContain("Printer");
     expect(ticketCatalog.Software).toContain("Active Directory");
     expect(ticketCatalog.Network).toContain("Wifi");
