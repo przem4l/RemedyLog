@@ -64,3 +64,25 @@ func (cfg *apiConfig) handlerRoutingRulesGet(w http.ResponseWriter, r *http.Requ
 
 	cfg.respondWithJSON(w, http.StatusOK, databaseRoutingRulesToRoutingRules(rules))
 }
+
+func (cfg *apiConfig) handlerRoutingRulesDelete(w http.ResponseWriter, r *http.Request, user database.User) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	id, ok := cfg.parseUUIDParam(w, r, "id", "Invalid routing rule ID")
+	if !ok {
+		return
+	}
+
+	rows, err := cfg.DB.DeleteRoutingRule(ctx, id)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't delete routing rule", err)
+		return
+	}
+	if rows == 0 {
+		cfg.respondWithError(w, r, http.StatusNotFound, "Routing rule not found", sql.ErrNoRows)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}

@@ -672,6 +672,10 @@
   .user-filters {
     grid-template-columns: 1fr 1fr;
   }
+
+  .user-filters:has(> :nth-child(3)) {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
 }
 
 .user-filters .field {
