@@ -1,3 +1,5 @@
+import { ApiError } from "../api/client";
+
 export type PasswordChecks = {
   minLength: boolean;
   uppercase: boolean;
@@ -37,4 +39,14 @@ export function passwordChecks(password: string): PasswordChecks {
 export function isPasswordValid(password: string): boolean {
   const checks = passwordChecks(password);
   return checks.minLength && checks.uppercase && checks.number && checks.special;
+}
+
+export function passwordUpdateError(err: unknown): string {
+  if (err instanceof ApiError && err.status === 429) {
+    return "Wait a moment, then try again.";
+  }
+  if (err instanceof ApiError) {
+    return err.message;
+  }
+  return "Something went wrong.";
 }
