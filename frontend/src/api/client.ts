@@ -218,8 +218,13 @@ export function createApiClient(
       return request<Ticket[]>(`/api/tickets?${params}`);
     },
 
-    async analyticsOverview(): Promise<AnalyticsOverview> {
-      return request<AnalyticsOverview>("/api/analytics/overview");
+    async analyticsOverview(range = ""): Promise<AnalyticsOverview> {
+      const params = new URLSearchParams();
+      if (range && range !== "14d") {
+        params.set("range", range);
+      }
+      const query = params.toString();
+      return request<AnalyticsOverview>(`/api/analytics/overview${query ? `?${query}` : ""}`);
     },
 
     async technicianStats(id: string): Promise<TechnicianStats> {

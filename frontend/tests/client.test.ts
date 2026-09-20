@@ -236,6 +236,18 @@ describe("createApiClient", () => {
     });
   });
 
+  it("lists analytics overview for a non-default range", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/analytics/overview?range=7d");
+      expect(authHeader(init)).toBe("Bearer tok");
+      return jsonResponse(200, { total_tickets: 1, created: [], resolved: [] });
+    });
+
+    await expect(client.analyticsOverview("7d")).resolves.toMatchObject({ total_tickets: 1 });
+  });
+
   it("creates a ticket with snake_case fields", async () => {
     const store = memoryStore();
     store.setAccess("tok");

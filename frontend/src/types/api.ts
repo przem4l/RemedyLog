@@ -40,6 +40,11 @@ export type WorkloadRow = {
   active_tickets: number;
 };
 
+export type AnalyticsBucket = {
+  t: string;
+  count: number;
+};
+
 export type AnalyticsOverview = {
   total_tickets: number;
   open_tickets: number;
@@ -47,6 +52,9 @@ export type AnalyticsOverview = {
   in_progress_tickets: number;
   sla_breach_rate: number;
   workload?: WorkloadRow[];
+  range?: string;
+  created?: AnalyticsBucket[];
+  resolved?: AnalyticsBucket[];
 };
 
 export type TechnicianStats = {

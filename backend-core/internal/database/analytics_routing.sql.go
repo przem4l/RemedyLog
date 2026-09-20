@@ -8,9 +8,117 @@ package database
 import (
 	"context"
 	"database/sql"
+	"time"
 
 	"github.com/google/uuid"
 )
+
+const countTicketsCreatedInRange = `-- name: CountTicketsCreatedInRange :many
+SELECT
+    ((date_trunc($2::text, created_at AT TIME ZONE $1::text)
+        AT TIME ZONE $1::text))::timestamptz AS bucket,
+    COUNT(*)::bigint AS ticket_count
+FROM tickets
+WHERE deleted_at IS NULL
+  AND created_at >= $3
+  AND created_at < $4
+GROUP BY 1
+ORDER BY 1
+`
+
+type CountTicketsCreatedInRangeParams struct {
+	Tz         string
+	Trunc      string
+	RangeStart time.Time
+	RangeEnd   time.Time
+}
+
+type CountTicketsCreatedInRangeRow struct {
+	Bucket      time.Time
+	TicketCount int64
+}
+
+func (q *Queries) CountTicketsCreatedInRange(ctx context.Context, arg CountTicketsCreatedInRangeParams) ([]CountTicketsCreatedInRangeRow, error) {
+	rows, err := q.db.QueryContext(ctx, countTicketsCreatedInRange,
+		arg.Tz,
+		arg.Trunc,
+		arg.RangeStart,
+		arg.RangeEnd,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountTicketsCreatedInRangeRow
+	for rows.Next() {
+		var i CountTicketsCreatedInRangeRow
+		if err := rows.Scan(&i.Bucket, &i.TicketCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const countTicketsResolvedInRange = `-- name: CountTicketsResolvedInRange :many
+SELECT
+    ((date_trunc($2::text, updated_at AT TIME ZONE $1::text)
+        AT TIME ZONE $1::text))::timestamptz AS bucket,
+    COUNT(*)::bigint AS ticket_count
+FROM tickets
+WHERE deleted_at IS NULL
+  AND status IN ('Solved', 'Client Approved', 'Closed')
+  AND updated_at >= $3
+  AND updated_at < $4
+GROUP BY 1
+ORDER BY 1
+`
+
+type CountTicketsResolvedInRangeParams struct {
+	Tz         string
+	Trunc      string
+	RangeStart time.Time
+	RangeEnd   time.Time
+}
+
+type CountTicketsResolvedInRangeRow struct {
+	Bucket      time.Time
+	TicketCount int64
+}
+
+func (q *Queries) CountTicketsResolvedInRange(ctx context.Context, arg CountTicketsResolvedInRangeParams) ([]CountTicketsResolvedInRangeRow, error) {
+	rows, err := q.db.QueryContext(ctx, countTicketsResolvedInRange,
+		arg.Tz,
+		arg.Trunc,
+		arg.RangeStart,
+		arg.RangeEnd,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountTicketsResolvedInRangeRow
+	for rows.Next() {
+		var i CountTicketsResolvedInRangeRow
+		if err := rows.Scan(&i.Bucket, &i.TicketCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 const createRoutingRule = `-- name: CreateRoutingRule :one
 INSERT INTO routing_rules (id, category, subcategory, assigned_to)
@@ -124,6 +232,21 @@ func (q *Queries) GetCategoryBottlenecks(ctx context.Context) ([]GetCategoryBott
 		return nil, err
 	}
 	return items, nil
+}
+
+const getOldestTicketCreatedAt = `-- name: GetOldestTicketCreatedAt :one
+SELECT created_at
+FROM tickets
+WHERE deleted_at IS NULL
+ORDER BY created_at ASC
+LIMIT 1
+`
+
+func (q *Queries) GetOldestTicketCreatedAt(ctx context.Context) (time.Time, error) {
+	row := q.db.QueryRowContext(ctx, getOldestTicketCreatedAt)
+	var created_at time.Time
+	err := row.Scan(&created_at)
+	return created_at, err
 }
 
 const getSLABreachRate = `-- name: GetSLABreachRate :one

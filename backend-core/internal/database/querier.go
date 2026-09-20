@@ -7,6 +7,7 @@ package database
 import (
 	"context"
 	"database/sql"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -16,6 +17,8 @@ type Querier interface {
 	ClaimRefreshToken(ctx context.Context, token string) (RefreshToken, error)
 	ClientApproveTicket(ctx context.Context, arg ClientApproveTicketParams) (Ticket, error)
 	CloseTicket(ctx context.Context, id uuid.UUID) (Ticket, error)
+	CountTicketsCreatedInRange(ctx context.Context, arg CountTicketsCreatedInRangeParams) ([]CountTicketsCreatedInRangeRow, error)
+	CountTicketsResolvedInRange(ctx context.Context, arg CountTicketsResolvedInRangeParams) ([]CountTicketsResolvedInRangeRow, error)
 	CreateAttachment(ctx context.Context, arg CreateAttachmentParams) (TicketAttachment, error)
 	CreateAuditLog(ctx context.Context, arg CreateAuditLogParams) (AuditLog, error)
 	CreateComment(ctx context.Context, arg CreateCommentParams) (TicketComment, error)
@@ -48,6 +51,7 @@ type Querier interface {
 	GetGlobalActiveTicketsCount(ctx context.Context) (int64, error)
 	GetGlobalSetting(ctx context.Context, key string) (string, error)
 	GetHandover(ctx context.Context, id uuid.UUID) (TicketHandover, error)
+	GetOldestTicketCreatedAt(ctx context.Context) (time.Time, error)
 	GetPendingHandoversForUser(ctx context.Context, toUser uuid.UUID) ([]TicketHandover, error)
 	GetRefreshToken(ctx context.Context, token string) (RefreshToken, error)
 	GetRoleLimitByRole(ctx context.Context, roleName string) (RoleSetting, error)
