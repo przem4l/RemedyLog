@@ -75,6 +75,23 @@
   font-weight: 700;
 }
 
+.fold.account-password {
+  margin: 1.75rem 0;
+  padding: 1.5rem 0;
+  border-top: 1px solid var(--surface);
+  border-bottom: 1px solid var(--surface);
+}
+
+.fold.account-password .fold-body {
+  margin-top: 1rem;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.account-sign-out {
+  margin-top: 0.25rem;
+}
+
 .field {
   display: flex;
   flex-direction: column;

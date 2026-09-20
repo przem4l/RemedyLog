@@ -1,9 +1,9 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 
-import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
-import { isPasswordValid, passwordChecks } from "../auth/password";
+import { isPasswordValid, passwordUpdateError } from "../auth/password";
+import { PasswordRequirements } from "../components/PasswordRequirements";
 
 export function ChangePasswordPage() {
   const { user, ready, updatePassword } = useAuth();
@@ -14,7 +14,6 @@ export function ChangePasswordPage() {
   const [newPassword, setNewPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const checks = useMemo(() => passwordChecks(newPassword), [newPassword]);
 
   if (!ready) {
     return null;
@@ -35,13 +34,7 @@ export function ChangePasswordPage() {
       await updatePassword(email, oldPassword, newPassword);
       navigate("/", { replace: true });
     } catch (err) {
-      if (err instanceof ApiError && err.status === 429) {
-        setError("Wait a moment, then try again.");
-      } else if (err instanceof ApiError) {
-        setError(err.message);
-      } else {
-        setError("Something went wrong.");
-      }
+      setError(passwordUpdateError(err));
     } finally {
       setBusy(false);
     }
@@ -82,12 +75,7 @@ export function ChangePasswordPage() {
             required
           />
         </label>
-        <ul className="checks">
-          <li className={checks.minLength ? "ok" : undefined}>At least 8 characters</li>
-          <li className={checks.uppercase ? "ok" : undefined}>One uppercase letter</li>
-          <li className={checks.number ? "ok" : undefined}>One number</li>
-          <li className={checks.special ? "ok" : undefined}>One special character</li>
-        </ul>
+        <PasswordRequirements password={newPassword} />
         <button className="pill" type="submit" disabled={busy}>
           Update
         </button>
