@@ -1,15 +1,16 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { isPasswordValid, passwordUpdateError } from "../auth/password";
 import { PasswordRequirements } from "../components/PasswordRequirements";
 import { MetricStrip } from "../components/MetricStrip";
-import { canViewTechnician } from "../me/access";
+import { TicketRow } from "../components/TicketRow";
+import { canViewTechnician, myTicketsPath, recentTicketsFilter } from "../me/access";
 import { profileMetrics } from "../me/metrics";
 import { can, formatRole } from "../rbac";
-import type { RoleLimit, TechnicianStats, User } from "../types/api";
+import type { RoleLimit, TechnicianStats, Ticket, User } from "../types/api";
 
 export function MePage() {
   const { id } = useParams();
@@ -25,6 +26,8 @@ export function MePage() {
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [recent, setRecent] = useState<Ticket[] | null>(null);
+  const [recentError, setRecentError] = useState("");
 
   useEffect(() => {
     if (!user || !targetId) {
@@ -83,6 +86,34 @@ export function MePage() {
     };
   }, [client, self, targetId, user]);
 
+  useEffect(() => {
+    if (!self || !user) {
+      return;
+    }
+    const viewer = user;
+    let cancelled = false;
+
+    async function loadRecent() {
+      setRecentError("");
+      setRecent(null);
+      try {
+        const page = await client.listTickets(5, 0, "", recentTicketsFilter(viewer.role));
+        if (!cancelled) {
+          setRecent(page);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setRecentError(err instanceof ApiError ? err.message : "Couldn't load tickets.");
+        }
+      }
+    }
+
+    void loadRecent();
+    return () => {
+      cancelled = true;
+    };
+  }, [client, self, user]);
+
   async function onPasswordSubmit(event: FormEvent) {
     event.preventDefault();
     if (!user || busy) {
@@ -125,6 +156,41 @@ export function MePage() {
         <>
           <p>{user.email}</p>
           <p className="meta">{formatRole(user.role)}</p>
+          <p className="account-tickets">
+            <Link className="link" to={myTicketsPath(user.role)}>
+              My tickets
+            </Link>
+          </p>
+          <section className="account-recent" aria-labelledby="account-recent-title">
+            <h2 id="account-recent-title" className="section-title">
+              Recent
+            </h2>
+            {recentError ? <p className="error">{recentError}</p> : null}
+            {recent === null && !recentError ? <p className="muted">Loading…</p> : null}
+            {recent && recent.length === 0 && !recentError ? (
+              <p className="muted">
+                No tickets yet{" "}
+                {can(user.role, "junior") ? (
+                  <Link className="link" to={myTicketsPath(user.role)}>
+                    Queue
+                  </Link>
+                ) : (
+                  <Link className="link" to="/tickets/new">
+                    New ticket
+                  </Link>
+                )}
+              </p>
+            ) : null}
+            {recent && recent.length > 0 ? (
+              <ul className="ticket-list">
+                {recent.map((ticket) => (
+                  <li key={ticket.id}>
+                    <TicketRow ticket={ticket} user={user} />
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
           <details className="fold account-password">
             <summary>Password</summary>
             <div className="fold-body">

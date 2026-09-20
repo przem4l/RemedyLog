@@ -92,6 +92,18 @@
   margin-top: 0.25rem;
 }
 
+.account-tickets {
+  margin: 0.85rem 0 0;
+}
+
+.account-recent {
+  margin: 1.5rem 0 0;
+}
+
+.account-recent .ticket-list {
+  margin-bottom: 0;
+}
+
 .field {
   display: flex;
   flex-direction: column;
