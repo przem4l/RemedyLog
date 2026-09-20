@@ -606,6 +606,10 @@
   color: var(--danger);
 }
 
+.metric-value.ok {
+  color: var(--ok);
+}
+
 .metric-value.muted {
   color: var(--muted);
 }
@@ -616,6 +620,153 @@
 
 .sla-hero .metric-value {
   font-size: 2.5rem;
+}
+
+.analytics-trend {
+  margin: 0 0 2rem;
+}
+
+.analytics-trend-head {
+  margin: 0 0 1rem;
+}
+
+.analytics-trend-head .chip-row {
+  margin-top: 0.75rem;
+}
+
+.analytics-trend-caption {
+  margin: 0.85rem 0 0;
+}
+
+.trend-totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  justify-items: center;
+  text-align: center;
+  padding: 1.25rem 0 0.35rem;
+}
+
+.trend-totals .metric-value {
+  font-size: 2.5rem;
+}
+
+.trend-row {
+  margin: 0 0 1.15rem;
+}
+
+.trend-row-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin: 0 0 0.4rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.trend-hover-stat {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  min-width: 7.25rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.trend-hover-label {
+  color: var(--muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.trend-hover-value {
+  min-width: 1.6rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.trend-hover-value-created {
+  color: var(--accent);
+}
+
+.trend-hover-value-resolved {
+  color: var(--ok);
+}
+
+.trend-plot-main {
+  overflow-x: auto;
+}
+
+.trend-bars {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0.85rem, 1fr);
+  gap: 0.2rem;
+  min-width: max(100%, calc(var(--buckets, 14) * 0.95rem));
+}
+
+.trend-chart-dense .trend-bars {
+  grid-auto-columns: minmax(0.4rem, 1fr);
+  min-width: max(100%, calc(var(--buckets, 24) * 0.5rem));
+}
+
+.trend-bar {
+  appearance: none;
+  position: relative;
+  height: 4.5rem;
+  display: flex;
+  align-items: flex-end;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.trend-bar:focus {
+  outline: none;
+}
+
+.trend-bar.is-active .trend-bar-fill,
+.trend-bar:hover .trend-bar-fill {
+  filter: brightness(1.15);
+}
+
+.trend-bar-fill {
+  display: block;
+  width: 100%;
+  min-height: 3px;
+  border-radius: 2px 2px 0 0;
+}
+
+.trend-bar-created .trend-bar-fill {
+  background: var(--accent);
+}
+
+.trend-bar-resolved .trend-bar-fill {
+  background: var(--ok);
+}
+
+.trend-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.35rem;
+  min-width: max(100%, calc(var(--buckets, 14) * 0.95rem));
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.trend-chart-dense .trend-axis {
+  min-width: max(100%, calc(var(--buckets, 24) * 0.5rem));
 }
 
 .ticket-detail-head {

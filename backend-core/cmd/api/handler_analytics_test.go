@@ -12,20 +12,30 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+func expectOverviewTrend(db *database.MockQuerier) {
+	db.EXPECT().GetGlobalSetting(gomock.Any(), gomock.Any()).Return("Europe/Warsaw", nil).AnyTimes()
+	db.EXPECT().CountTicketsCreatedInRange(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
+	db.EXPECT().CountTicketsResolvedInRange(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
+}
+
 func TestHandlerAnalyticsOverview(t *testing.T) {
 	testUserSenior := database.User{ID: uuid.New(), Role: "senior"}
+	testUserJunior := database.User{ID: uuid.New(), Role: "junior"}
 
 	cases := []struct {
 		name          string
 		user          database.User
+		query         string
 		setupMocks    func(db *database.MockQuerier)
 		expectedCode  int
 		checkResponse func(t *testing.T, rec *httptest.ResponseRecorder)
 	}{
 		{
-			name: "Success (Senior)",
-			user: testUserSenior,
+			name:  "Success (Senior) defaults to 14d",
+			user:  testUserSenior,
+			query: "",
 			setupMocks: func(db *database.MockQuerier) {
+				expectOverviewTrend(db)
 				db.EXPECT().GetTeamStats(gomock.Any()).Return(database.GetTeamStatsRow{TotalTickets: 100}, nil).AnyTimes()
 				db.EXPECT().GetSLABreachRate(gomock.Any()).Return(database.GetSLABreachRateRow{BreachedCount: 5}, nil).AnyTimes()
 				db.EXPECT().GetWorkloadDistribution(gomock.Any()).Return([]database.GetWorkloadDistributionRow{}, nil).AnyTimes()
@@ -40,12 +50,61 @@ func TestHandlerAnalyticsOverview(t *testing.T) {
 				if stats["total_tickets"].(float64) != 100 {
 					t.Errorf("Expected 100 total tickets from mock, got %v", stats["total_tickets"])
 				}
+				if stats["range"] != "14d" {
+					t.Errorf("range %v", stats["range"])
+				}
+				created, _ := stats["created"].([]interface{})
+				resolved, _ := stats["resolved"].([]interface{})
+				if len(created) != 14 || len(resolved) != 14 {
+					t.Errorf("14d series created=%d resolved=%d", len(created), len(resolved))
+				}
 			},
 		},
 		{
-			name: "DB Error",
-			user: testUserSenior,
+			name:  "7d has seven buckets",
+			user:  testUserSenior,
+			query: "range=7d",
 			setupMocks: func(db *database.MockQuerier) {
+				expectOverviewTrend(db)
+				db.EXPECT().GetTeamStats(gomock.Any()).Return(database.GetTeamStatsRow{}, nil).AnyTimes()
+				db.EXPECT().GetSLABreachRate(gomock.Any()).Return(database.GetSLABreachRateRow{}, nil).AnyTimes()
+				db.EXPECT().GetWorkloadDistribution(gomock.Any()).Return(nil, nil).AnyTimes()
+				db.EXPECT().GetCategoryBottlenecks(gomock.Any()).Return(nil, nil).AnyTimes()
+			},
+			expectedCode: http.StatusOK,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var stats map[string]interface{}
+				if err := json.NewDecoder(rec.Body).Decode(&stats); err != nil {
+					t.Fatalf("Failed to decode response: %v", err)
+				}
+				created, _ := stats["created"].([]interface{})
+				if stats["range"] != "7d" || len(created) != 7 {
+					t.Errorf("7d got range=%v n=%d", stats["range"], len(created))
+				}
+			},
+		},
+		{
+			name:          "Invalid range is 400",
+			user:          testUserSenior,
+			query:         "range=nope",
+			setupMocks:    func(db *database.MockQuerier) {},
+			expectedCode:  http.StatusBadRequest,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
+			name:          "Forbidden (Junior)",
+			user:          testUserJunior,
+			query:         "",
+			setupMocks:    func(db *database.MockQuerier) {},
+			expectedCode:  http.StatusForbidden,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
+			name:  "DB Error",
+			user:  testUserSenior,
+			query: "",
+			setupMocks: func(db *database.MockQuerier) {
+				expectOverviewTrend(db)
 				db.EXPECT().GetTeamStats(gomock.Any()).Return(database.GetTeamStatsRow{}, errors.New("db error")).AnyTimes()
 			},
 			expectedCode:  http.StatusInternalServerError,
@@ -62,7 +121,11 @@ func TestHandlerAnalyticsOverview(t *testing.T) {
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB}
 
-			req := httptest.NewRequest("GET", "/api/analytics/overview", nil)
+			path := "/api/analytics/overview"
+			if tc.query != "" {
+				path += "?" + tc.query
+			}
+			req := httptest.NewRequest("GET", path, nil)
 			rec := httptest.NewRecorder()
 
 			cfg.handlerAnalyticsOverview(rec, req, tc.user)

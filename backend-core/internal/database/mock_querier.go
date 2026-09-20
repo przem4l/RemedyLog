@@ -13,6 +13,7 @@ import (
 	context "context"
 	sql "database/sql"
 	reflect "reflect"
+	time "time"
 
 	uuid "github.com/google/uuid"
 	gomock "go.uber.org/mock/gomock"
@@ -100,6 +101,36 @@ func (m *MockQuerier) CloseTicket(ctx context.Context, id uuid.UUID) (Ticket, er
 func (mr *MockQuerierMockRecorder) CloseTicket(ctx, id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CloseTicket", reflect.TypeOf((*MockQuerier)(nil).CloseTicket), ctx, id)
+}
+
+// CountTicketsCreatedInRange mocks base method.
+func (m *MockQuerier) CountTicketsCreatedInRange(ctx context.Context, arg CountTicketsCreatedInRangeParams) ([]CountTicketsCreatedInRangeRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountTicketsCreatedInRange", ctx, arg)
+	ret0, _ := ret[0].([]CountTicketsCreatedInRangeRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountTicketsCreatedInRange indicates an expected call of CountTicketsCreatedInRange.
+func (mr *MockQuerierMockRecorder) CountTicketsCreatedInRange(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountTicketsCreatedInRange", reflect.TypeOf((*MockQuerier)(nil).CountTicketsCreatedInRange), ctx, arg)
+}
+
+// CountTicketsResolvedInRange mocks base method.
+func (m *MockQuerier) CountTicketsResolvedInRange(ctx context.Context, arg CountTicketsResolvedInRangeParams) ([]CountTicketsResolvedInRangeRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountTicketsResolvedInRange", ctx, arg)
+	ret0, _ := ret[0].([]CountTicketsResolvedInRangeRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountTicketsResolvedInRange indicates an expected call of CountTicketsResolvedInRange.
+func (mr *MockQuerierMockRecorder) CountTicketsResolvedInRange(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountTicketsResolvedInRange", reflect.TypeOf((*MockQuerier)(nil).CountTicketsResolvedInRange), ctx, arg)
 }
 
 // CreateAttachment mocks base method.
@@ -580,6 +611,21 @@ func (m *MockQuerier) GetHandover(ctx context.Context, id uuid.UUID) (TicketHand
 func (mr *MockQuerierMockRecorder) GetHandover(ctx, id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetHandover", reflect.TypeOf((*MockQuerier)(nil).GetHandover), ctx, id)
+}
+
+// GetOldestTicketCreatedAt mocks base method.
+func (m *MockQuerier) GetOldestTicketCreatedAt(ctx context.Context) (time.Time, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetOldestTicketCreatedAt", ctx)
+	ret0, _ := ret[0].(time.Time)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetOldestTicketCreatedAt indicates an expected call of GetOldestTicketCreatedAt.
+func (mr *MockQuerierMockRecorder) GetOldestTicketCreatedAt(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetOldestTicketCreatedAt", reflect.TypeOf((*MockQuerier)(nil).GetOldestTicketCreatedAt), ctx)
 }
 
 // GetPendingHandoversForUser mocks base method.

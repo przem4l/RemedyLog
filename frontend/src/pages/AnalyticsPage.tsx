@@ -1,14 +1,25 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import { overviewMetrics, overviewWorkload, slaBreachCell } from "../analytics/overview";
+import { TrendChart } from "../analytics/TrendChart";
+import {
+  analyticsRanges,
+  parseAnalyticsRange,
+  writeAnalyticsRange,
+} from "../analytics/range";
 import { useAuth } from "../auth/AuthProvider";
 import { MetricStrip } from "../components/MetricStrip";
 import type { AnalyticsOverview } from "../types/api";
 
 export function AnalyticsPage() {
   const { client } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const range = useMemo(
+    () => parseAnalyticsRange(new URLSearchParams(searchParams.toString())),
+    [searchParams],
+  );
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
   const [error, setError] = useState("");
 
@@ -19,7 +30,7 @@ export function AnalyticsPage() {
       setError("");
       setOverview(null);
       try {
-        const next = await client.analyticsOverview();
+        const next = await client.analyticsOverview(range);
         if (!cancelled) {
           setOverview(next);
         }
@@ -34,10 +45,12 @@ export function AnalyticsPage() {
     return () => {
       cancelled = true;
     };
-  }, [client]);
+  }, [client, range]);
 
   const sla = overview ? slaBreachCell(overview.sla_breach_rate) : null;
   const workload = overview ? overviewWorkload(overview) : [];
+  const created = overview?.created ?? [];
+  const resolved = overview?.resolved ?? [];
 
   return (
     <main className="page page-app">
@@ -52,6 +65,35 @@ export function AnalyticsPage() {
           </p>
         </div>
       ) : null}
+      <section className="analytics-trend" aria-labelledby="analytics-trend-title">
+        <div className="analytics-trend-head">
+          <h2 id="analytics-trend-title" className="section-title">
+            Ticket volume
+          </h2>
+          <div className="chip-row" aria-label="Range">
+            {analyticsRanges.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={range === item.id}
+                className={range === item.id ? "chip active" : "chip"}
+                onClick={() => setSearchParams(writeAnalyticsRange(item.id))}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {overview && created.length > 0 ? (
+          <>
+            <TrendChart created={created} resolved={resolved} range={range} />
+            <p className="muted analytics-trend-caption">
+              Resolved counts tickets in Solved, Client Approved, or Closed by updated time, not a
+              separate resolved_at column.
+            </p>
+          </>
+        ) : null}
+      </section>
       {!overview && !error ? <p className="muted">Loading…</p> : null}
       {overview ? (
         <section className="handover-section">

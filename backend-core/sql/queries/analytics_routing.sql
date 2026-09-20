@@ -54,3 +54,35 @@ FROM tickets
 WHERE deleted_at IS NULL
 GROUP BY category
 ORDER BY ticket_count DESC;
+
+-- name: GetOldestTicketCreatedAt :one
+SELECT created_at
+FROM tickets
+WHERE deleted_at IS NULL
+ORDER BY created_at ASC
+LIMIT 1;
+
+-- name: CountTicketsCreatedInRange :many
+SELECT
+    ((date_trunc(sqlc.arg(trunc)::text, created_at AT TIME ZONE sqlc.arg(tz)::text)
+        AT TIME ZONE sqlc.arg(tz)::text))::timestamptz AS bucket,
+    COUNT(*)::bigint AS ticket_count
+FROM tickets
+WHERE deleted_at IS NULL
+  AND created_at >= sqlc.arg(range_start)
+  AND created_at < sqlc.arg(range_end)
+GROUP BY 1
+ORDER BY 1;
+
+-- name: CountTicketsResolvedInRange :many
+SELECT
+    ((date_trunc(sqlc.arg(trunc)::text, updated_at AT TIME ZONE sqlc.arg(tz)::text)
+        AT TIME ZONE sqlc.arg(tz)::text))::timestamptz AS bucket,
+    COUNT(*)::bigint AS ticket_count
+FROM tickets
+WHERE deleted_at IS NULL
+  AND status IN ('Solved', 'Client Approved', 'Closed')
+  AND updated_at >= sqlc.arg(range_start)
+  AND updated_at < sqlc.arg(range_end)
+GROUP BY 1
+ORDER BY 1;
