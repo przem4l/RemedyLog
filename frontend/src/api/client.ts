@@ -181,7 +181,7 @@ export function createApiClient(
       offset = 0,
       q = "",
       filter: {
-        assigned?: "me" | "none" | "any";
+        assigned?: "me" | "none" | "any" | string;
         suspended?: boolean;
         sort?: string;
         status?: string;
@@ -227,8 +227,13 @@ export function createApiClient(
       return request<AnalyticsOverview>(`/api/analytics/overview${query ? `?${query}` : ""}`);
     },
 
-    async technicianStats(id: string): Promise<TechnicianStats> {
-      return request<TechnicianStats>(`/api/analytics/technician/${id}`);
+    async technicianStats(id: string, range = ""): Promise<TechnicianStats> {
+      const params = new URLSearchParams();
+      if (range && range !== "14d") {
+        params.set("range", range);
+      }
+      const query = params.toString();
+      return request<TechnicianStats>(`/api/analytics/technician/${id}${query ? `?${query}` : ""}`);
     },
 
     async roleLimits(): Promise<RoleLimit[]> {

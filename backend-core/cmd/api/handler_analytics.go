@@ -22,6 +22,12 @@ func (cfg *apiConfig) handlerAnalyticsTechnician(w http.ResponseWriter, r *http.
 		return
 	}
 
+	rawRange := r.URL.Query().Get("range")
+	if _, err := parseAnalyticsRange(rawRange, time.Now(), time.UTC, sql.NullTime{}); err != nil {
+		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), err)
+		return
+	}
+
 	targetNullUUID := uuid.NullUUID{
 		UUID:  targetID,
 		Valid: true,
@@ -35,7 +41,20 @@ func (cfg *apiConfig) handlerAnalyticsTechnician(w http.ResponseWriter, r *http.
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch technician stats", err)
 		return
 	}
-	cfg.respondWithJSON(w, http.StatusOK, databaseTechnicianStatsToTechnicianStats(stats))
+
+	trend, err := cfg.loadAnalyticsTrend(ctx, rawRange, targetNullUUID)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch technician trend", err)
+		return
+	}
+
+	cfg.respondWithJSON(w, http.StatusOK, technicianAnalyticsResponse{
+		TechnicianStats: databaseTechnicianStatsToTechnicianStats(stats),
+		Range:           trend.Range,
+		Created:         trend.Created,
+		Resolved:        trend.Resolved,
+		Bottlenecks:     trend.Bottlenecks,
+	})
 }
 
 func (cfg *apiConfig) handlerAnalyticsOverview(w http.ResponseWriter, r *http.Request, user database.User) {
@@ -53,45 +72,11 @@ func (cfg *apiConfig) handlerAnalyticsOverview(w http.ResponseWriter, r *http.Re
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 
-	loc := loadAnalyticsLocation(ctx, cfg)
-	oldest := sql.NullTime{}
-	if analyticsRangeID(rawRange) == "all" {
-		got, err := cfg.DB.GetOldestTicketCreatedAt(ctx)
-		if err == nil && !got.IsZero() {
-			oldest = sql.NullTime{Time: got, Valid: true}
-		}
-	}
-
-	window, err := parseAnalyticsRange(rawRange, time.Now(), loc, oldest)
-	if err != nil {
-		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), err)
-		return
-	}
-
-	createdRows, err := cfg.DB.CountTicketsCreatedInRange(ctx, database.CountTicketsCreatedInRangeParams{
-		Trunc:      window.Trunc,
-		Tz:         loc.String(),
-		RangeStart: window.Start,
-		RangeEnd:   window.End,
-	})
+	trend, err := cfg.loadAnalyticsTrend(ctx, rawRange, uuid.NullUUID{})
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch created trend", err)
 		return
 	}
-	resolvedRows, err := cfg.DB.CountTicketsResolvedInRange(ctx, database.CountTicketsResolvedInRangeParams{
-		Trunc:      window.Trunc,
-		Tz:         loc.String(),
-		RangeStart: window.Start,
-		RangeEnd:   window.End,
-	})
-	if err != nil {
-		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch resolved trend", err)
-		return
-	}
-
-	buckets := bucketsFor(window)
-	created := fillTrend(buckets, countsFromCreated(createdRows))
-	resolved := fillTrend(buckets, countsFromResolved(resolvedRows))
 
 	stats, err := cfg.DB.GetTeamStats(ctx)
 	if err != nil {
@@ -115,12 +100,6 @@ func (cfg *apiConfig) handlerAnalyticsOverview(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	bottlenecks, err := cfg.DB.GetCategoryBottlenecks(ctx)
-	if err != nil {
-		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch bottlenecks", err)
-		return
-	}
-
 	type analyticsOverviewResponse struct {
 		TotalTickets      int64           `json:"total_tickets"`
 		OpenTickets       int64           `json:"open_tickets"`
@@ -141,11 +120,72 @@ func (cfg *apiConfig) handlerAnalyticsOverview(w http.ResponseWriter, r *http.Re
 		InProgressTickets: stats.InProgressTickets,
 		SLABreachRate:     breachPercentage,
 		Workload:          databaseWorkloadToWorkload(workload),
-		Bottlenecks:       databaseBottlenecksToBottlenecks(bottlenecks),
-		Range:             window.ID,
-		Created:           created,
-		Resolved:          resolved,
+		Bottlenecks:       trend.Bottlenecks,
+		Range:             trend.Range,
+		Created:           trend.Created,
+		Resolved:          trend.Resolved,
 	})
+}
+
+type analyticsTrend struct {
+	Range       string
+	Created     []TrendPoint
+	Resolved    []TrendPoint
+	Bottlenecks []BottleneckRow
+}
+
+func (cfg *apiConfig) loadAnalyticsTrend(ctx context.Context, rawRange string, assignee uuid.NullUUID) (analyticsTrend, error) {
+	loc := loadAnalyticsLocation(ctx, cfg)
+	oldest := sql.NullTime{}
+	if analyticsRangeID(rawRange) == "all" {
+		got, err := cfg.DB.GetOldestTicketCreatedAt(ctx, assignee)
+		if err == nil && !got.IsZero() {
+			oldest = sql.NullTime{Time: got, Valid: true}
+		}
+	}
+
+	window, err := parseAnalyticsRange(rawRange, time.Now(), loc, oldest)
+	if err != nil {
+		return analyticsTrend{}, err
+	}
+
+	createdRows, err := cfg.DB.CountTicketsCreatedInRange(ctx, database.CountTicketsCreatedInRangeParams{
+		Trunc:      window.Trunc,
+		Tz:         loc.String(),
+		RangeStart: window.Start,
+		RangeEnd:   window.End,
+		AssigneeID: assignee,
+	})
+	if err != nil {
+		return analyticsTrend{}, err
+	}
+	resolvedRows, err := cfg.DB.CountTicketsResolvedInRange(ctx, database.CountTicketsResolvedInRangeParams{
+		Trunc:      window.Trunc,
+		Tz:         loc.String(),
+		RangeStart: window.Start,
+		RangeEnd:   window.End,
+		AssigneeID: assignee,
+	})
+	if err != nil {
+		return analyticsTrend{}, err
+	}
+
+	bottlenecks, err := cfg.DB.GetCategoryBottlenecks(ctx, database.GetCategoryBottlenecksParams{
+		RangeStart: window.Start,
+		RangeEnd:   window.End,
+		AssigneeID: assignee,
+	})
+	if err != nil {
+		return analyticsTrend{}, err
+	}
+
+	buckets := bucketsFor(window)
+	return analyticsTrend{
+		Range:       window.ID,
+		Created:     fillTrend(buckets, countsFromCreated(createdRows)),
+		Resolved:    fillTrend(buckets, countsFromResolved(resolvedRows)),
+		Bottlenecks: databaseBottlenecksToBottlenecks(bottlenecks),
+	}, nil
 }
 
 func analyticsRangeID(raw string) string {

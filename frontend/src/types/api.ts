@@ -45,6 +45,12 @@ export type AnalyticsBucket = {
   count: number;
 };
 
+export type BottleneckRow = {
+  category: string;
+  subcategory?: string | null;
+  ticket_count: number;
+};
+
 export type AnalyticsOverview = {
   total_tickets: number;
   open_tickets: number;
@@ -52,6 +58,7 @@ export type AnalyticsOverview = {
   in_progress_tickets: number;
   sla_breach_rate: number;
   workload?: WorkloadRow[];
+  bottlenecks?: BottleneckRow[];
   range?: string;
   created?: AnalyticsBucket[];
   resolved?: AnalyticsBucket[];
@@ -60,6 +67,10 @@ export type AnalyticsOverview = {
 export type TechnicianStats = {
   resolved_tickets: number;
   active_tickets: number;
+  range?: string;
+  created?: AnalyticsBucket[];
+  resolved?: AnalyticsBucket[];
+  bottlenecks?: BottleneckRow[];
 };
 
 export type RoleLimit = {

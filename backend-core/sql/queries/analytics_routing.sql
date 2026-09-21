@@ -47,18 +47,23 @@ GROUP BY users.id, users.email
 ORDER BY active_tickets DESC;
 
 -- name: GetCategoryBottlenecks :many
-SELECT 
+SELECT
     category,
-    COUNT(*) as ticket_count
+    subcategory,
+    COUNT(*)::bigint AS ticket_count
 FROM tickets
 WHERE deleted_at IS NULL
-GROUP BY category
-ORDER BY ticket_count DESC;
+  AND created_at >= sqlc.arg(range_start)
+  AND created_at < sqlc.arg(range_end)
+  AND (sqlc.narg(assignee_id)::uuid IS NULL OR assigned_to = sqlc.narg(assignee_id))
+GROUP BY category, subcategory
+ORDER BY ticket_count DESC, category, subcategory;
 
 -- name: GetOldestTicketCreatedAt :one
 SELECT created_at
 FROM tickets
 WHERE deleted_at IS NULL
+  AND (sqlc.narg(assignee_id)::uuid IS NULL OR assigned_to = sqlc.narg(assignee_id))
 ORDER BY created_at ASC
 LIMIT 1;
 
@@ -71,6 +76,7 @@ FROM tickets
 WHERE deleted_at IS NULL
   AND created_at >= sqlc.arg(range_start)
   AND created_at < sqlc.arg(range_end)
+  AND (sqlc.narg(assignee_id)::uuid IS NULL OR assigned_to = sqlc.narg(assignee_id))
 GROUP BY 1
 ORDER BY 1;
 
@@ -84,5 +90,6 @@ WHERE deleted_at IS NULL
   AND status IN ('Solved', 'Client Approved', 'Closed')
   AND updated_at >= sqlc.arg(range_start)
   AND updated_at < sqlc.arg(range_end)
+  AND (sqlc.narg(assignee_id)::uuid IS NULL OR assigned_to = sqlc.narg(assignee_id))
 GROUP BY 1
 ORDER BY 1;

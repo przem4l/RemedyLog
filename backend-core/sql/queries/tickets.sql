@@ -24,6 +24,7 @@ WHERE user_id = $1 AND deleted_at IS NULL
     sqlc.arg(assigned)::text = 'any'
     OR (sqlc.arg(assigned)::text = 'me' AND assigned_to = sqlc.arg(viewer_id))
     OR (sqlc.arg(assigned)::text = 'none' AND assigned_to IS NULL AND status = 'Open')
+    OR (sqlc.arg(assigned)::text = 'user' AND assigned_to = sqlc.arg(assignee_id))
   )
   AND (NOT sqlc.arg(suspended)::bool OR is_suspended)
   AND (sqlc.arg(status)::text = '' OR status = sqlc.arg(status))
@@ -61,6 +62,7 @@ WHERE deleted_at IS NULL
     sqlc.arg(assigned)::text = 'any'
     OR (sqlc.arg(assigned)::text = 'me' AND assigned_to = sqlc.arg(viewer_id))
     OR (sqlc.arg(assigned)::text = 'none' AND assigned_to IS NULL AND status = 'Open')
+    OR (sqlc.arg(assigned)::text = 'user' AND assigned_to = sqlc.arg(assignee_id))
   )
   AND (NOT sqlc.arg(suspended)::bool OR is_suspended)
   AND (sqlc.arg(status)::text = '' OR status = sqlc.arg(status))
@@ -103,6 +105,7 @@ WHERE deleted_at IS NULL
     sqlc.arg(assigned)::text = 'any'
     OR (sqlc.arg(assigned)::text = 'me' AND assigned_to = sqlc.arg(viewer_id))
     OR (sqlc.arg(assigned)::text = 'none' AND assigned_to IS NULL AND status = 'Open')
+    OR (sqlc.arg(assigned)::text = 'user' AND assigned_to = sqlc.arg(assignee_id))
   )
   AND (NOT sqlc.arg(suspended)::bool OR is_suspended)
   AND (sqlc.arg(status)::text = '' OR status = sqlc.arg(status))

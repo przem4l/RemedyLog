@@ -9,7 +9,7 @@ import (
 
 const defaultAnalyticsRange = "14d"
 
-var errInvalidAnalyticsRange = errors.New("range must be 1d, 7d, 14d, 30d, 1y, or all")
+var errInvalidAnalyticsRange = errors.New("range must be 1d, 7d, 14d, 30d, 1y, all, a day (YYYY-MM-DD), or a period (YYYY-MM-DD:YYYY-MM-DD)")
 
 type analyticsRange struct {
 	ID     string
@@ -59,8 +59,66 @@ func parseAnalyticsRange(raw string, now time.Time, loc *time.Location, oldest s
 		}
 		return analyticsRange{ID: id, Trunc: "month", Start: start, End: month.AddDate(0, 1, 0), NowLoc: loc}, nil
 	default:
+		return parseCalendarAnalyticsRange(id, loc)
+	}
+}
+
+func parseCalendarAnalyticsRange(id string, loc *time.Location) (analyticsRange, error) {
+	fromRaw, toRaw, ok := splitCalendarRange(id)
+	if !ok {
 		return analyticsRange{}, errInvalidAnalyticsRange
 	}
+	start, err := parseCalendarDay(fromRaw, loc)
+	if err != nil {
+		return analyticsRange{}, errInvalidAnalyticsRange
+	}
+	endDay, err := parseCalendarDay(toRaw, loc)
+	if err != nil {
+		return analyticsRange{}, errInvalidAnalyticsRange
+	}
+	if endDay.Before(start) {
+		return analyticsRange{}, errInvalidAnalyticsRange
+	}
+	if endDay.After(start.AddDate(10, 0, 0)) {
+		return analyticsRange{}, errInvalidAnalyticsRange
+	}
+	end := endDay.AddDate(0, 0, 1)
+	days := int(end.Sub(start).Hours() / 24)
+	if days < 1 {
+		days = 1
+	}
+	trunc := "day"
+	switch {
+	case days == 1:
+		trunc = "hour"
+	case days > 62:
+		trunc = "month"
+		start = truncateIn(start, loc, "month")
+		end = truncateIn(endDay, loc, "month").AddDate(0, 1, 0)
+	}
+	return analyticsRange{ID: id, Trunc: trunc, Start: start, End: end, NowLoc: loc}, nil
+}
+
+func splitCalendarRange(id string) (from string, to string, ok bool) {
+	if _, err := parseCalendarDay(id, time.UTC); err == nil && len(id) == 10 {
+		return id, id, true
+	}
+	from, to, found := strings.Cut(id, ":")
+	if !found || from == "" || to == "" {
+		return "", "", false
+	}
+	return from, to, true
+}
+
+func parseCalendarDay(raw string, loc *time.Location) (time.Time, error) {
+	if loc == nil {
+		loc = time.UTC
+	}
+	t, err := time.ParseInLocation("2006-01-02", raw, loc)
+	if err != nil || t.Format("2006-01-02") != raw {
+		return time.Time{}, errInvalidAnalyticsRange
+	}
+	return t, nil
 }
 
 func truncateIn(t time.Time, loc *time.Location, unit string) time.Time {
