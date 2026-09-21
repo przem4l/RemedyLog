@@ -1,6 +1,30 @@
 import { describe, expect, it } from "vitest";
 
-import { canViewTechnician, myTicketsPath, recentTicketsFilter } from "../src/me/access";
+import {
+  canViewTechnician,
+  myTicketsPath,
+  profileAssignedFilter,
+  recentTicketsFilter,
+  splitAssignedTickets,
+} from "../src/me/access";
+import type { Ticket } from "../src/types/api";
+
+function ticket(overrides: Partial<Ticket> = {}): Ticket {
+  return {
+    id: "t1",
+    created_at: "",
+    updated_at: "",
+    title: "x",
+    description: "",
+    status: "Open",
+    user_id: "client-1",
+    category: "Hardware",
+    subcategory: null,
+    priority: "Low",
+    is_suspended: false,
+    ...overrides,
+  };
+}
 
 describe("technician profile access", () => {
   it("matches GET technician stats: self or senior+", () => {
@@ -24,5 +48,29 @@ describe("recent tickets filter", () => {
     expect(recentTicketsFilter("client")).toEqual({ sort: "updated" });
     expect(recentTicketsFilter("junior")).toEqual({ assigned: "me", sort: "updated" });
     expect(recentTicketsFilter("admin")).toEqual({ assigned: "me", sort: "updated" });
+  });
+});
+
+describe("profile assigned tickets", () => {
+  it("filters the queue by technician id", () => {
+    expect(profileAssignedFilter("mid-1")).toEqual({ assigned: "mid-1", sort: "updated" });
+  });
+
+  it("splits open work from resolved statuses", () => {
+    expect(
+      splitAssignedTickets([
+        ticket({ id: "1", status: "Open" }),
+        ticket({ id: "2", status: "Solved" }),
+        ticket({ id: "3", status: "Client Approved" }),
+        ticket({ id: "4", status: "Closed" }),
+      ]),
+    ).toEqual({
+      active: [ticket({ id: "1", status: "Open" })],
+      resolved: [
+        ticket({ id: "2", status: "Solved" }),
+        ticket({ id: "3", status: "Client Approved" }),
+        ticket({ id: "4", status: "Closed" }),
+      ],
+    });
   });
 });

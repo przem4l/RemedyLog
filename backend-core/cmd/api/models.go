@@ -351,8 +351,16 @@ func databaseAuditLogsToAuditLogs(dbLogs []database.AuditLog) []AuditLog {
 }
 
 type TechnicianStats struct {
-	ResolvedTickets int64 `json:"resolved_tickets"`
-	ActiveTickets   int64 `json:"active_tickets"`
+	ResolvedTickets int64           `json:"resolved_tickets"`
+	ActiveTickets   int64           `json:"active_tickets"`
+}
+
+type technicianAnalyticsResponse struct {
+	TechnicianStats
+	Range       string          `json:"range"`
+	Created     []TrendPoint    `json:"created"`
+	Resolved    []TrendPoint    `json:"resolved"`
+	Bottlenecks []BottleneckRow `json:"bottlenecks"`
 }
 
 func databaseTechnicianStatsToTechnicianStats(row database.GetTechnicianPerformanceRow) TechnicianStats {
@@ -381,17 +389,23 @@ func databaseWorkloadToWorkload(rows []database.GetWorkloadDistributionRow) []Wo
 }
 
 type BottleneckRow struct {
-	Category    string `json:"category"`
-	TicketCount int64  `json:"ticket_count"`
+	Category    string  `json:"category"`
+	Subcategory *string `json:"subcategory"`
+	TicketCount int64   `json:"ticket_count"`
 }
 
 func databaseBottlenecksToBottlenecks(rows []database.GetCategoryBottlenecksRow) []BottleneckRow {
 	out := make([]BottleneckRow, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, BottleneckRow{
+		item := BottleneckRow{
 			Category:    row.Category,
 			TicketCount: row.TicketCount,
-		})
+		}
+		if row.Subcategory.Valid && row.Subcategory.String != "" {
+			sub := row.Subcategory.String
+			item.Subcategory = &sub
+		}
+		out = append(out, item)
 	}
 	return out
 }

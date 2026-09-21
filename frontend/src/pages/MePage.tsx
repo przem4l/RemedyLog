@@ -1,13 +1,21 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Link, useParams, useSearchParams } from "react-router";
 
 import { ApiError } from "../api/client";
+import { AnalyticsCharts } from "../analytics/AnalyticsCharts";
+import { parseAnalyticsRange, writeAnalyticsRange } from "../analytics/range";
 import { useAuth } from "../auth/AuthProvider";
 import { isPasswordValid, passwordUpdateError } from "../auth/password";
 import { PasswordRequirements } from "../components/PasswordRequirements";
 import { MetricStrip } from "../components/MetricStrip";
 import { TicketRow } from "../components/TicketRow";
-import { canViewTechnician, myTicketsPath, recentTicketsFilter } from "../me/access";
+import {
+  canViewTechnician,
+  myTicketsPath,
+  profileAssignedFilter,
+  recentTicketsFilter,
+  splitAssignedTickets,
+} from "../me/access";
 import { profileMetrics } from "../me/metrics";
 import { can, formatRole } from "../rbac";
 import type { RoleLimit, TechnicianStats, Ticket, User } from "../types/api";
@@ -15,6 +23,11 @@ import type { RoleLimit, TechnicianStats, Ticket, User } from "../types/api";
 export function MePage() {
   const { id } = useParams();
   const { user, client, signOut, updatePassword } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const range = useMemo(
+    () => parseAnalyticsRange(new URLSearchParams(searchParams.toString())),
+    [searchParams],
+  );
   const targetId = id ?? user?.id;
   const self = Boolean(user && targetId === user.id);
   const [stats, setStats] = useState<TechnicianStats | null>(null);
@@ -28,6 +41,8 @@ export function MePage() {
   const [busy, setBusy] = useState(false);
   const [recent, setRecent] = useState<Ticket[] | null>(null);
   const [recentError, setRecentError] = useState("");
+  const [assigned, setAssigned] = useState<Ticket[] | null>(null);
+  const [assignedError, setAssignedError] = useState("");
 
   useEffect(() => {
     if (!user || !targetId) {
@@ -37,26 +52,60 @@ export function MePage() {
     const technicianId = targetId;
     let cancelled = false;
 
-    async function load() {
+    async function loadStats() {
       setError("");
-      setStats(null);
-      setLimits(null);
-      setProfile(self ? viewer : null);
       if (!canViewTechnician(viewer, technicianId)) {
+        setStats(null);
         setError("Access denied. Cannot view other technicians' stats.");
         return;
       }
       try {
-        const nextStats = await client.technicianStats(technicianId);
-        if (cancelled) {
-          return;
+        const nextStats = await client.technicianStats(technicianId, range);
+        if (!cancelled) {
+          setStats(nextStats);
         }
-        setStats(nextStats);
       } catch (err) {
         if (!cancelled) {
+          setStats(null);
           setError(err instanceof ApiError ? err.message : "Couldn't load stats.");
         }
+      }
+    }
+
+    void loadStats();
+    return () => {
+      cancelled = true;
+    };
+  }, [client, range, targetId, user]);
+
+  useEffect(() => {
+    if (!user || !targetId) {
+      return;
+    }
+    const viewer = user;
+    const technicianId = targetId;
+    let cancelled = false;
+
+    async function loadProfile() {
+      setLimits(null);
+      setProfile(self ? viewer : null);
+      setAssigned(null);
+      setAssignedError("");
+      if (!canViewTechnician(viewer, technicianId)) {
         return;
+      }
+      if (!self && can(viewer.role, "senior")) {
+        try {
+          const page = await client.listTickets(25, 0, "", profileAssignedFilter(technicianId));
+          if (!cancelled) {
+            setAssigned(page);
+          }
+        } catch (err) {
+          if (!cancelled) {
+            setAssignedError(err instanceof ApiError ? err.message : "Couldn't load tickets.");
+            setAssigned([]);
+          }
+        }
       }
       if (!can(viewer.role, "junior")) {
         return;
@@ -80,7 +129,7 @@ export function MePage() {
       }
     }
 
-    void load();
+    void loadProfile();
     return () => {
       cancelled = true;
     };
@@ -142,20 +191,42 @@ export function MePage() {
     return null;
   }
 
-  const role = profile?.role ?? (self ? user.role : "client");
+  const role = profile?.role ?? (self ? user.role : "");
   const metrics =
-    stats === null ? null : profileMetrics(stats, role, can(role, "junior") ? limits : null);
+    stats === null
+      ? null
+      : profileMetrics(stats, role || "junior", role && can(role, "junior") ? limits : null);
+  const assignedSplit = assigned ? splitAssignedTickets(assigned) : null;
+  const showCharts = Boolean(stats && can(user.role, "junior"));
+
+  function setRange(next: typeof range) {
+    setSearchParams(writeAnalyticsRange(next));
+  }
+
+  const charts = showCharts ? (
+    <AnalyticsCharts
+      range={range}
+      onRangeChange={setRange}
+      created={stats?.created ?? []}
+      resolved={stats?.resolved ?? []}
+      bottlenecks={stats?.bottlenecks ?? []}
+      volumeCaption="Assigned tickets. Resolved is Solved, Client Approved, or Closed by updated time."
+      categoryCaption="Assigned tickets in the selected range, trash excluded."
+      headingPrefix="account"
+    />
+  ) : null;
 
   return (
     <main className="page page-app">
       <h1 className="brand">{self ? "Account" : (profile?.email ?? "Technician")}</h1>
       {error ? <p className="error">{error}</p> : null}
-      {metrics ? <MetricStrip cells={metrics} /> : null}
-      {!metrics && !error ? <p className="muted">Loading…</p> : null}
       {self ? (
         <>
+          {metrics ? <MetricStrip cells={metrics} /> : null}
+          {!metrics && !error ? <p className="muted">Loading…</p> : null}
           <p>{user.email}</p>
           <p className="meta">{formatRole(user.role)}</p>
+          {charts}
           <p className="account-tickets">
             <Link className="link" to={myTicketsPath(user.role)}>
               My tickets
@@ -230,9 +301,68 @@ export function MePage() {
             Sign out
           </button>
         </>
-      ) : profile ? (
-        <p className="meta">{formatRole(profile.role)}</p>
+      ) : !error ? (
+        <>
+          <section className="analytics-section" aria-labelledby="account-overview-title">
+            <h2 id="account-overview-title" className="section-title">
+              Overview
+            </h2>
+            {metrics ? <MetricStrip cells={metrics} /> : <p className="muted">Loading…</p>}
+            {profile ? <p className="meta">{formatRole(profile.role)}</p> : null}
+            <p className="muted">
+              Assigned tickets, including paused. Resolved is Solved, Client Approved, or Closed.
+            </p>
+          </section>
+          {charts}
+          <section className="analytics-section account-recent" aria-labelledby="account-assigned-title">
+            <div className="analytics-section-title">
+              <h2 id="account-assigned-title" className="section-title">
+                Assigned
+              </h2>
+              {assignedSplit ? <span className="muted">{assignedSplit.active.length}</span> : null}
+            </div>
+            {assignedError ? <p className="error">{assignedError}</p> : null}
+            {assigned === null && !assignedError ? <p className="muted">Loading…</p> : null}
+            {assignedSplit ? (
+              <ProfileTicketList tickets={assignedSplit.active} empty="No assigned tickets." user={user} />
+            ) : null}
+          </section>
+          <section className="analytics-section account-recent" aria-labelledby="account-resolved-title">
+            <div className="analytics-section-title">
+              <h2 id="account-resolved-title" className="section-title">
+                Resolved
+              </h2>
+              {assignedSplit ? <span className="muted">{assignedSplit.resolved.length}</span> : null}
+            </div>
+            {assignedSplit ? (
+              <ProfileTicketList tickets={assignedSplit.resolved} empty="No resolved tickets." user={user} />
+            ) : null}
+          </section>
+        </>
       ) : null}
     </main>
+  );
+}
+
+function ProfileTicketList({
+  tickets,
+  empty,
+  user,
+}: {
+  tickets: Ticket[];
+  empty: string;
+  user: { id: string; role: string };
+}) {
+  if (tickets.length === 0) {
+    return <p className="muted">{empty}</p>;
+  }
+  return (
+    <ul className="ticket-list">
+      {tickets.map((ticket) => (
+        <li key={ticket.id}>
+          <TicketRow ticket={ticket} user={user} />
+        </li>
+      ))}
+    </ul>
   );
 }

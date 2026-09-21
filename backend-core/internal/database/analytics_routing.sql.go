@@ -22,6 +22,7 @@ FROM tickets
 WHERE deleted_at IS NULL
   AND created_at >= $3
   AND created_at < $4
+  AND ($5::uuid IS NULL OR assigned_to = $5)
 GROUP BY 1
 ORDER BY 1
 `
@@ -31,6 +32,7 @@ type CountTicketsCreatedInRangeParams struct {
 	Trunc      string
 	RangeStart time.Time
 	RangeEnd   time.Time
+	AssigneeID uuid.NullUUID
 }
 
 type CountTicketsCreatedInRangeRow struct {
@@ -44,6 +46,7 @@ func (q *Queries) CountTicketsCreatedInRange(ctx context.Context, arg CountTicke
 		arg.Trunc,
 		arg.RangeStart,
 		arg.RangeEnd,
+		arg.AssigneeID,
 	)
 	if err != nil {
 		return nil, err
@@ -76,6 +79,7 @@ WHERE deleted_at IS NULL
   AND status IN ('Solved', 'Client Approved', 'Closed')
   AND updated_at >= $3
   AND updated_at < $4
+  AND ($5::uuid IS NULL OR assigned_to = $5)
 GROUP BY 1
 ORDER BY 1
 `
@@ -85,6 +89,7 @@ type CountTicketsResolvedInRangeParams struct {
 	Trunc      string
 	RangeStart time.Time
 	RangeEnd   time.Time
+	AssigneeID uuid.NullUUID
 }
 
 type CountTicketsResolvedInRangeRow struct {
@@ -98,6 +103,7 @@ func (q *Queries) CountTicketsResolvedInRange(ctx context.Context, arg CountTick
 		arg.Trunc,
 		arg.RangeStart,
 		arg.RangeEnd,
+		arg.AssigneeID,
 	)
 	if err != nil {
 		return nil, err
@@ -197,22 +203,33 @@ func (q *Queries) GetAllRoutingRules(ctx context.Context) ([]RoutingRule, error)
 }
 
 const getCategoryBottlenecks = `-- name: GetCategoryBottlenecks :many
-SELECT 
+SELECT
     category,
-    COUNT(*) as ticket_count
+    subcategory,
+    COUNT(*)::bigint AS ticket_count
 FROM tickets
 WHERE deleted_at IS NULL
-GROUP BY category
-ORDER BY ticket_count DESC
+  AND created_at >= $1
+  AND created_at < $2
+  AND ($3::uuid IS NULL OR assigned_to = $3)
+GROUP BY category, subcategory
+ORDER BY ticket_count DESC, category, subcategory
 `
+
+type GetCategoryBottlenecksParams struct {
+	RangeStart time.Time
+	RangeEnd   time.Time
+	AssigneeID uuid.NullUUID
+}
 
 type GetCategoryBottlenecksRow struct {
 	Category    string
+	Subcategory sql.NullString
 	TicketCount int64
 }
 
-func (q *Queries) GetCategoryBottlenecks(ctx context.Context) ([]GetCategoryBottlenecksRow, error) {
-	rows, err := q.db.QueryContext(ctx, getCategoryBottlenecks)
+func (q *Queries) GetCategoryBottlenecks(ctx context.Context, arg GetCategoryBottlenecksParams) ([]GetCategoryBottlenecksRow, error) {
+	rows, err := q.db.QueryContext(ctx, getCategoryBottlenecks, arg.RangeStart, arg.RangeEnd, arg.AssigneeID)
 	if err != nil {
 		return nil, err
 	}
@@ -220,7 +237,7 @@ func (q *Queries) GetCategoryBottlenecks(ctx context.Context) ([]GetCategoryBott
 	var items []GetCategoryBottlenecksRow
 	for rows.Next() {
 		var i GetCategoryBottlenecksRow
-		if err := rows.Scan(&i.Category, &i.TicketCount); err != nil {
+		if err := rows.Scan(&i.Category, &i.Subcategory, &i.TicketCount); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -238,12 +255,13 @@ const getOldestTicketCreatedAt = `-- name: GetOldestTicketCreatedAt :one
 SELECT created_at
 FROM tickets
 WHERE deleted_at IS NULL
+  AND ($1::uuid IS NULL OR assigned_to = $1)
 ORDER BY created_at ASC
 LIMIT 1
 `
 
-func (q *Queries) GetOldestTicketCreatedAt(ctx context.Context) (time.Time, error) {
-	row := q.db.QueryRowContext(ctx, getOldestTicketCreatedAt)
+func (q *Queries) GetOldestTicketCreatedAt(ctx context.Context, assigneeID uuid.NullUUID) (time.Time, error) {
+	row := q.db.QueryRowContext(ctx, getOldestTicketCreatedAt, assigneeID)
 	var created_at time.Time
 	err := row.Scan(&created_at)
 	return created_at, err

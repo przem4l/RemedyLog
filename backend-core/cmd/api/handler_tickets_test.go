@@ -243,6 +243,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 	clientID := uuid.New()
 	juniorID := uuid.New()
 	seniorID := uuid.New()
+	otherID := uuid.New()
 
 	cases := []struct {
 		name          string
@@ -491,6 +492,31 @@ func TestHandlerTicketsGet(t *testing.T) {
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
 		},
 		{
+			name:          "Junior assigned=user is 403",
+			user:          database.User{ID: juniorID, Role: "junior"},
+			query:         "assigned=" + otherID.String(),
+			setupMocks:    func(db *database.MockQuerier) {},
+			expectedCode:  http.StatusForbidden,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
+			name:  "Senior assigned=user uses GetAllTickets",
+			user:  database.User{ID: seniorID, Role: "senior"},
+			query: "assigned=" + otherID.String() + "&sort=updated",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
+					Limit:      25,
+					Offset:     0,
+					Assigned:   "user",
+					AssigneeID: uuid.NullUUID{UUID: otherID, Valid: true},
+					ViewerID:   uuid.NullUUID{UUID: seniorID, Valid: true},
+					Sort:       "updated",
+				}).Return([]database.Ticket{{ID: uuid.New(), Title: "Theirs"}}, nil).Times(1)
+			},
+			expectedCode:  http.StatusOK,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
 			name:  "Senior sort=sla",
 			user:  database.User{ID: seniorID, Role: "senior"},
 			query: "sort=sla",
@@ -635,6 +661,7 @@ func TestParseTicketQueueFilter(t *testing.T) {
 		{"/api/tickets", "any", false, false},
 		{"/api/tickets?assigned=me", "me", false, false},
 		{"/api/tickets?assigned=none", "none", false, false},
+		{"/api/tickets?assigned=00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000001", false, false},
 		{"/api/tickets?suspended=1", "any", true, false},
 		{"/api/tickets?assigned=nope", "", false, true},
 	}

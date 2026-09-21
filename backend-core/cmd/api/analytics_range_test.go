@@ -95,6 +95,59 @@ func TestParseAnalyticsRange(t *testing.T) {
 			t.Fatal("expected error")
 		}
 	})
+
+	t.Run("calendar day is twenty-four hours", func(t *testing.T) {
+		got, err := parseAnalyticsRange("2026-09-17", now, loc, sql.NullTime{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		buckets := bucketsFor(got)
+		want := time.Date(2026, 9, 17, 0, 0, 0, 0, loc)
+		if got.Trunc != "hour" || len(buckets) != 24 || !got.Start.Equal(want) || !got.End.Equal(want.AddDate(0, 0, 1)) {
+			t.Fatalf("day: %+v n=%d", got, len(buckets))
+		}
+	})
+
+	t.Run("calendar period uses inclusive days", func(t *testing.T) {
+		got, err := parseAnalyticsRange("2026-09-01:2026-09-07", now, loc, sql.NullTime{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		buckets := bucketsFor(got)
+		if got.Trunc != "day" || len(buckets) != 7 {
+			t.Fatalf("period: trunc=%s n=%d", got.Trunc, len(buckets))
+		}
+		if !buckets[0].Equal(time.Date(2026, 9, 1, 0, 0, 0, 0, loc)) || !buckets[6].Equal(time.Date(2026, 9, 7, 0, 0, 0, 0, loc)) {
+			t.Fatalf("period window %v .. %v", buckets[0], buckets[6])
+		}
+	})
+
+	t.Run("same-day period is hourly", func(t *testing.T) {
+		got, err := parseAnalyticsRange("2026-09-17:2026-09-17", now, loc, sql.NullTime{})
+		if err != nil || got.Trunc != "hour" {
+			t.Fatalf("%+v %v", got, err)
+		}
+	})
+
+	t.Run("long period uses months", func(t *testing.T) {
+		got, err := parseAnalyticsRange("2026-01-15:2026-09-20", now, loc, sql.NullTime{})
+		if err != nil || got.Trunc != "month" {
+			t.Fatalf("%+v %v", got, err)
+		}
+		months := bucketsFor(got)
+		if len(months) != 9 {
+			t.Fatalf("Jan-Sep: %d", len(months))
+		}
+	})
+
+	t.Run("rejects inverted or impossible calendar", func(t *testing.T) {
+		if _, err := parseAnalyticsRange("2026-09-20:2026-09-01", now, loc, sql.NullTime{}); err == nil {
+			t.Fatal("inverted")
+		}
+		if _, err := parseAnalyticsRange("2026-09-31", now, loc, sql.NullTime{}); err == nil {
+			t.Fatal("sep 31")
+		}
+	})
 }
 
 func TestFillTrendInsertsZeros(t *testing.T) {

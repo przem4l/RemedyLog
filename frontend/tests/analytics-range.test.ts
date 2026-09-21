@@ -17,6 +17,11 @@ describe("analytics range URL", () => {
     expect(parseAnalyticsRange(new URLSearchParams("range=nope"))).toBe("14d");
     expect(writeAnalyticsRange("14d").toString()).toBe("");
     expect(writeAnalyticsRange("30d").toString()).toBe("range=30d");
+    expect(parseAnalyticsRange(new URLSearchParams("range=2026-09-17"))).toBe("2026-09-17");
+    expect(parseAnalyticsRange(new URLSearchParams("range=2026-09-01:2026-09-17"))).toBe(
+      "2026-09-01:2026-09-17",
+    );
+    expect(writeAnalyticsRange("2026-09-17").toString()).toBe("range=2026-09-17");
   });
 });
 
@@ -33,6 +38,8 @@ describe("trend bars", () => {
     expect(formatBucketLabel("2026-09-20T00:00:00+02:00", "14d")).toBe("20 Sep");
     expect(formatBucketLabel("2026-09-01T00:00:00+02:00", "1y")).toBe("Sep 2026");
     expect(formatBucketLabel("2026-09-01T00:00:00+02:00", "all")).toBe("Sep 2026");
+    expect(formatBucketLabel("2026-09-17T12:00:00+02:00", "2026-09-17")).toBe("12:00");
+    expect(formatBucketLabel("2026-09-02T00:00:00+02:00", "2026-09-01:2026-09-07")).toBe("2 Sep");
     expect(showBucketLabel(6, 14, "14d")).toBe(true);
     expect(showBucketLabel(1, 14, "14d")).toBe(false);
   });
@@ -41,5 +48,7 @@ describe("trend bars", () => {
     expect(seriesTotal([{ t: "a", count: 3 }, { t: "b", count: 1 }])).toBe(4);
     expect(analyticsRangeLabel("7d")).toBe("7 days");
     expect(analyticsRangeLabel("14d")).toBe("14 days");
+    expect(analyticsRangeLabel("2026-09-17")).toBe("17 Sep");
+    expect(analyticsRangeLabel("2026-09-01:2026-09-07")).toBe("1 Sep – 7 Sep");
   });
 });

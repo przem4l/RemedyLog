@@ -194,6 +194,25 @@ describe("createApiClient", () => {
     ).resolves.toEqual([]);
   });
 
+  it("lists tickets assigned to a technician id", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe(
+        "/api/tickets?limit=25&offset=0&assigned=11111111-1111-1111-1111-111111111111&sort=updated",
+      );
+      expect(authHeader(init)).toBe("Bearer tok");
+      return jsonResponse(200, []);
+    });
+
+    await expect(
+      client.listTickets(25, 0, "", {
+        assigned: "11111111-1111-1111-1111-111111111111",
+        sort: "updated",
+      }),
+    ).resolves.toEqual([]);
+  });
+
   it("lists tickets with status, priority, and category", async () => {
     const store = memoryStore();
     store.setAccess("tok");
@@ -507,6 +526,18 @@ describe("createApiClient", () => {
     await expect(client.roleLimits()).resolves.toMatchObject([
       { role_name: "junior", max_concurrent_tickets: 5 },
     ]);
+  });
+
+  it("loads technician stats for a non-default range", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/analytics/technician/u1?range=7d");
+      expect(authHeader(init)).toBe("Bearer tok");
+      return jsonResponse(200, { resolved_tickets: 3, active_tickets: 1, range: "7d" });
+    });
+
+    await expect(client.technicianStats("u1", "7d")).resolves.toMatchObject({ range: "7d" });
   });
 
   it("updates a role limit", async () => {

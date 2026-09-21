@@ -213,6 +213,21 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 		cfg.respondWithError(w, r, http.StatusBadRequest, "Inbox is not available", nil)
 		return
 	}
+	assignedKey := assigned
+	assigneeID := uuid.NullUUID{}
+	if assigned != "me" && assigned != "none" && assigned != "any" {
+		if getRoleLevel(user.Role) < getRoleLevel("senior") {
+			cfg.respondWithError(w, r, http.StatusForbidden, "Cannot list another technician's tickets", nil)
+			return
+		}
+		parsed, err := uuid.Parse(assigned)
+		if err != nil {
+			cfg.respondWithError(w, r, http.StatusBadRequest, "assigned must be me, none, any, or a user id", err)
+			return
+		}
+		assignedKey = "user"
+		assigneeID = uuid.NullUUID{UUID: parsed, Valid: true}
+	}
 	sort, err := parseTicketSort(r)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), err)
@@ -236,7 +251,8 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 			Offset:            offset,
 			Q:                 q,
 			SearchDescription: searchDescription,
-			Assigned:          assigned,
+			Assigned:          assignedKey,
+			AssigneeID:        assigneeID,
 			ViewerID:          uuid.NullUUID{UUID: user.ID, Valid: true},
 			Suspended:         suspended,
 			Sort:              sort,
@@ -251,7 +267,8 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 			Offset:            offset,
 			Q:                 q,
 			SearchDescription: searchDescription,
-			Assigned:          assigned,
+			Assigned:          assignedKey,
+			AssigneeID:        assigneeID,
 			ViewerID:          uuid.NullUUID{UUID: user.ID, Valid: true},
 			Suspended:         suspended,
 			Sort:              sort,
@@ -266,7 +283,8 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 			Offset:            offset,
 			Q:                 q,
 			SearchDescription: searchDescription,
-			Assigned:          assigned,
+			Assigned:          assignedKey,
+			AssigneeID:        assigneeID,
 			ViewerID:          uuid.NullUUID{UUID: user.ID, Valid: true},
 			Suspended:         suspended,
 			Sort:              sort,
@@ -682,7 +700,9 @@ func parseTicketQueueFilter(r *http.Request) (assigned string, suspended bool, e
 	switch assigned {
 	case "me", "none", "any":
 	default:
-		return "", false, errors.New("assigned must be me, none, or any")
+		if _, parseErr := uuid.Parse(assigned); parseErr != nil {
+			return "", false, errors.New("assigned must be me, none, any, or a user id")
+		}
 	}
 	return assigned, r.URL.Query().Get("suspended") == "1", nil
 }

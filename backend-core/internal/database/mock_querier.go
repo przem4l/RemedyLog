@@ -524,18 +524,18 @@ func (mr *MockQuerierMockRecorder) GetBusinessHoursSettings(ctx any) *gomock.Cal
 }
 
 // GetCategoryBottlenecks mocks base method.
-func (m *MockQuerier) GetCategoryBottlenecks(ctx context.Context) ([]GetCategoryBottlenecksRow, error) {
+func (m *MockQuerier) GetCategoryBottlenecks(ctx context.Context, arg GetCategoryBottlenecksParams) ([]GetCategoryBottlenecksRow, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetCategoryBottlenecks", ctx)
+	ret := m.ctrl.Call(m, "GetCategoryBottlenecks", ctx, arg)
 	ret0, _ := ret[0].([]GetCategoryBottlenecksRow)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // GetCategoryBottlenecks indicates an expected call of GetCategoryBottlenecks.
-func (mr *MockQuerierMockRecorder) GetCategoryBottlenecks(ctx any) *gomock.Call {
+func (mr *MockQuerierMockRecorder) GetCategoryBottlenecks(ctx, arg any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetCategoryBottlenecks", reflect.TypeOf((*MockQuerier)(nil).GetCategoryBottlenecks), ctx)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetCategoryBottlenecks", reflect.TypeOf((*MockQuerier)(nil).GetCategoryBottlenecks), ctx, arg)
 }
 
 // GetCommentsForTicket mocks base method.
@@ -614,18 +614,18 @@ func (mr *MockQuerierMockRecorder) GetHandover(ctx, id any) *gomock.Call {
 }
 
 // GetOldestTicketCreatedAt mocks base method.
-func (m *MockQuerier) GetOldestTicketCreatedAt(ctx context.Context) (time.Time, error) {
+func (m *MockQuerier) GetOldestTicketCreatedAt(ctx context.Context, assigneeID uuid.NullUUID) (time.Time, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetOldestTicketCreatedAt", ctx)
+	ret := m.ctrl.Call(m, "GetOldestTicketCreatedAt", ctx, assigneeID)
 	ret0, _ := ret[0].(time.Time)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // GetOldestTicketCreatedAt indicates an expected call of GetOldestTicketCreatedAt.
-func (mr *MockQuerierMockRecorder) GetOldestTicketCreatedAt(ctx any) *gomock.Call {
+func (mr *MockQuerierMockRecorder) GetOldestTicketCreatedAt(ctx, assigneeID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetOldestTicketCreatedAt", reflect.TypeOf((*MockQuerier)(nil).GetOldestTicketCreatedAt), ctx)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetOldestTicketCreatedAt", reflect.TypeOf((*MockQuerier)(nil).GetOldestTicketCreatedAt), ctx, assigneeID)
 }
 
 // GetPendingHandoversForUser mocks base method.

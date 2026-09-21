@@ -1,11 +1,12 @@
 import { formatBreachRate, type MetricCell } from "../tickets/metrics";
-import type { AnalyticsOverview, WorkloadRow } from "../types/api";
+import type { AnalyticsOverview, BottleneckRow, WorkloadRow } from "../types/api";
 
 export function overviewMetrics(overview: AnalyticsOverview): MetricCell[] {
   return [
     { label: "Total", value: String(overview.total_tickets) },
     { label: "Open", value: String(overview.open_tickets) },
     { label: "In progress", value: String(overview.in_progress_tickets) },
+    slaBreachCell(overview.sla_breach_rate),
   ];
 }
 
@@ -19,4 +20,90 @@ export function slaBreachCell(rate: number): MetricCell {
 
 export function overviewWorkload(overview: AnalyticsOverview): WorkloadRow[] {
   return overview.workload ?? [];
+}
+
+export function overviewBottlenecks(overview: AnalyticsOverview): BottleneckRow[] {
+  return overview.bottlenecks ?? [];
+}
+
+export function bottleneckMax(rows: BottleneckRow[]): number {
+  return Math.max(0, ...groupBottlenecks(rows).map((group) => group.total));
+}
+
+export function bottleneckBarPercent(count: number, max: number): number {
+  if (max <= 0 || count <= 0) {
+    return 0;
+  }
+  return Math.round((count / max) * 100);
+}
+
+export const subcategoryPalette = [
+  "#5b8cff",
+  "#3dd68c",
+  "#f5c542",
+  "#ff7a59",
+  "#c084fc",
+  "#38bdf8",
+  "#fb7185",
+  "#a3e635",
+  "#f97316",
+  "#818cf8",
+  "#2dd4bf",
+  "#e879f9",
+];
+
+export type CategorySegment = {
+  subcategory: string | null;
+  ticket_count: number;
+};
+
+export type CategoryGroup = {
+  category: string;
+  total: number;
+  segments: CategorySegment[];
+};
+
+export function subcategoryLabel(subcategory: string | null | undefined): string {
+  const value = subcategory?.trim() ?? "";
+  return value || "None";
+}
+
+export function groupBottlenecks(rows: BottleneckRow[]): CategoryGroup[] {
+  const groups = new Map<string, CategoryGroup>();
+  for (const row of rows) {
+    let group = groups.get(row.category);
+    if (!group) {
+      group = { category: row.category, total: 0, segments: [] };
+      groups.set(row.category, group);
+    }
+    group.total += row.ticket_count;
+    const key = row.subcategory ?? "";
+    const existing = group.segments.find((item) => (item.subcategory ?? "") === key);
+    if (existing) {
+      existing.ticket_count += row.ticket_count;
+    } else {
+      group.segments.push({ subcategory: row.subcategory ?? null, ticket_count: row.ticket_count });
+    }
+  }
+  const ordered = [...groups.values()].sort((left, right) => right.total - left.total);
+  for (const group of ordered) {
+    group.segments.sort((left, right) => right.ticket_count - left.ticket_count);
+  }
+  return ordered;
+}
+
+export function bottleneckLegend(groups: CategoryGroup[]): { label: string; color: string }[] {
+  const totals = new Map<string, number>();
+  for (const group of groups) {
+    for (const segment of group.segments) {
+      const label = subcategoryLabel(segment.subcategory);
+      totals.set(label, (totals.get(label) ?? 0) + segment.ticket_count);
+    }
+  }
+  return [...totals.entries()]
+    .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
+    .map(([label], index) => ({
+      label,
+      color: subcategoryPalette[index % subcategoryPalette.length] ?? subcategoryPalette[0],
+    }));
 }
