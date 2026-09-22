@@ -1,0 +1,75 @@
+import { useState, type FormEvent } from "react";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
+
+import { useAuth } from "../auth/AuthProvider";
+import { isPasswordValid, passwordUpdateError } from "../auth/password";
+import { PasswordRequirements } from "../components/PasswordRequirements";
+
+export function ResetPasswordPage() {
+  const { user, ready, resetPassword } = useAuth();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const token = params.get("token")?.trim() ?? "";
+  const [newPassword, setNewPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  if (!ready) {
+    return null;
+  }
+  if (user) {
+    return <Navigate to="/" replace />;
+  }
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    setError("");
+    if (!token) {
+      setError("This reset link is invalid or has expired.");
+      return;
+    }
+    if (!isPasswordValid(newPassword)) {
+      setError("New password does not meet the requirements.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await resetPassword(token, newPassword);
+      navigate("/", { replace: true });
+    } catch (err) {
+      setError(passwordUpdateError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="page">
+      <h1 className="brand">RemedyLog</h1>
+      <form onSubmit={(event) => void onSubmit(event)}>
+        {error ? <p className="error">{error}</p> : null}
+        {!token ? <p className="error">This reset link is missing a token.</p> : null}
+        <label className="field">
+          <span>New password</span>
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(event) => setNewPassword(event.target.value)}
+            required
+            disabled={!token}
+          />
+        </label>
+        <PasswordRequirements password={newPassword} />
+        <button className="pill" type="submit" disabled={busy || !token}>
+          Reset password
+        </button>
+      </form>
+      <p className="muted" style={{ marginTop: "1.5rem" }}>
+        <Link className="link" to="/forgot-password">
+          Request a new link
+        </Link>
+      </p>
+    </main>
+  );
+}

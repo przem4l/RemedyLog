@@ -16,6 +16,7 @@ type AuthState = {
   client: ApiClient;
   signIn: (email: string, password: string) => Promise<User>;
   updatePassword: (email: string, oldPassword: string, newPassword: string) => Promise<User>;
+  resetPassword: (token: string, newPassword: string) => Promise<User>;
   signOut: () => Promise<void>;
 };
 
@@ -76,6 +77,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       async updatePassword(email, oldPassword, newPassword) {
         const session = await client.changePassword(email, oldPassword, newPassword);
+        setUser(session.user);
+        return session.user;
+      },
+      async resetPassword(token, newPassword) {
+        const session = await client.resetPassword(token, newPassword);
         setUser(session.user);
         return session.user;
       },

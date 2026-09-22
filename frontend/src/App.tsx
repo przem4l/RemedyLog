@@ -4,11 +4,13 @@ import { AppShell } from "./components/AppShell";
 import { RequireRole } from "./components/RequireRole";
 import { AnalyticsPage } from "./pages/AnalyticsPage";
 import { ChangePasswordPage } from "./pages/ChangePasswordPage";
+import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { HandoversPage } from "./pages/HandoversPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { MePage } from "./pages/MePage";
 import { NewTicketPage } from "./pages/NewTicketPage";
+import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { SettingsHoursPage } from "./pages/SettingsHoursPage";
 import { SettingsLimitsPage } from "./pages/SettingsLimitsPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -29,6 +31,8 @@ export function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/change-password" element={<ChangePasswordPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route element={<AppShell />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/trash" element={<TrashPage />} />

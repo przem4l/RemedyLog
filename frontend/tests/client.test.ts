@@ -71,6 +71,46 @@ describe("createApiClient", () => {
     expect(store.getRefresh()).toBe("refresh-1");
   });
 
+  it("requests a password reset without storing tokens", async () => {
+    const store = memoryStore();
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/users/forgot-password");
+      expect(init?.method).toBe("POST");
+      expect(authHeader(init)).toBeNull();
+      expect(JSON.parse(String(init?.body))).toEqual({ email: "a@b.c" });
+      return jsonResponse(200, {
+        message: "If that email is registered, you can reset the password.",
+      });
+    });
+
+    await expect(client.forgotPassword("a@b.c")).resolves.toEqual({
+      message: "If that email is registered, you can reset the password.",
+    });
+    expect(store.getAccess()).toBeNull();
+  });
+
+  it("stores tokens after resetting a password", async () => {
+    const store = memoryStore();
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/users/reset-password");
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(String(init?.body))).toEqual({
+        token: "reset-1",
+        new_password: "Newpass1!",
+      });
+      return jsonResponse(200, {
+        token: "access-1",
+        refresh_token: "refresh-1",
+        user: { id: "1", email: "a@b.c", role: "junior", created_at: "", updated_at: "" },
+      });
+    });
+
+    const session = await client.resetPassword("reset-1", "Newpass1!");
+    expect(session.user.email).toBe("a@b.c");
+    expect(store.getAccess()).toBe("access-1");
+    expect(store.getRefresh()).toBe("refresh-1");
+  });
+
   it("maps login 403 to password change required", async () => {
     const client = createApiClient(memoryStore(), async () =>
       jsonResponse(403, { error: "Forbidden" }),
