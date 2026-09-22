@@ -78,6 +78,11 @@ export function LoginPage() {
           Update password
         </Link>
       </p>
+      <p className="muted">
+        <Link className="link" to="/forgot-password">
+          Forgot password?
+        </Link>
+      </p>
     </main>
   );
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -213,6 +214,148 @@ func (cfg *apiConfig) handlerRevoke(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+const forgotPasswordMessage = "If that email is registered, you can reset the password."
+
+func (cfg *apiConfig) handlerForgotPassword(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	type parameters struct {
+		Email string `json:"email"`
+	}
+
+	params := parameters{}
+	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
+		return
+	}
+
+	email := strings.TrimSpace(params.Email)
+	if email == "" {
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Email is required", nil)
+		return
+	}
+
+	user, userFound, ok := cfg.loadUserForPasswordCheck(w, r, ctx, email)
+	if !ok {
+		return
+	}
+
+	if !userFound {
+		_ = bcrypt.CompareHashAndPassword([]byte(dummyPasswordHash), []byte("timing"))
+		cfg.respondForgotPassword(w, "")
+		return
+	}
+
+	rawToken, err := auth.MakeRefreshToken()
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't create reset token: %w", err))
+		return
+	}
+
+	if err := cfg.DB.DeleteUnusedPasswordResetTokensForUser(ctx, user.ID); err != nil {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't replace reset token: %w", err))
+		return
+	}
+
+	_, err = cfg.DB.CreatePasswordResetToken(ctx, database.CreatePasswordResetTokenParams{
+		TokenHash: auth.HashOpaqueToken(rawToken),
+		UserID:    user.ID,
+		ExpiresAt: time.Now().UTC().Add(time.Hour),
+	})
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't save reset token: %w", err))
+		return
+	}
+
+	if cfg.Env == "production" {
+		cfg.respondForgotPassword(w, "")
+		return
+	}
+	cfg.respondForgotPassword(w, rawToken)
+}
+
+func (cfg *apiConfig) handlerResetPassword(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	type parameters struct {
+		Token       string `json:"token"`
+		NewPassword string `json:"new_password"`
+	}
+
+	params := parameters{}
+	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
+		return
+	}
+
+	token := strings.TrimSpace(params.Token)
+	if token == "" {
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Reset token is required", nil)
+		return
+	}
+
+	if err := auth.ValidatePassword(params.NewPassword); err != nil {
+		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), nil)
+		return
+	}
+
+	consumed, err := cfg.DB.ConsumePasswordResetToken(ctx, auth.HashOpaqueToken(token))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			cfg.respondWithError(w, r, http.StatusBadRequest, "This reset link is invalid or has expired.", errors.New("invalid or expired password reset token"))
+			return
+		}
+		cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't consume reset token: %w", err))
+		return
+	}
+
+	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(params.NewPassword), bcrypt.DefaultCost)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't hash new password: %w", err))
+		return
+	}
+
+	updatedUser, err := cfg.DB.UpdateUserPassword(ctx, database.UpdateUserPasswordParams{
+		HashedPassword: string(hashedPassword),
+		ID:             consumed.UserID,
+	})
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't update password: %w", err))
+		return
+	}
+
+	if err := cfg.DB.RevokeAllRefreshTokensForUser(ctx, updatedUser.ID); err != nil {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't revoke sessions: %w", err))
+		return
+	}
+
+	accessToken, refreshToken, err := cfg.issueTokens(ctx, updatedUser.ID)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't create session: %w", err))
+		return
+	}
+
+	cfg.respondWithJSON(w, http.StatusOK, struct {
+		Token        string `json:"token"`
+		RefreshToken string `json:"refresh_token"`
+		User         User   `json:"user"`
+	}{
+		Token:        accessToken,
+		RefreshToken: refreshToken,
+		User:         databaseUserToUser(updatedUser),
+	})
+}
+
+func (cfg *apiConfig) respondForgotPassword(w http.ResponseWriter, resetToken string) {
+	cfg.respondWithJSON(w, http.StatusOK, struct {
+		Message    string `json:"message"`
+		ResetToken string `json:"reset_token,omitempty"`
+	}{
+		Message:    forgotPasswordMessage,
+		ResetToken: resetToken,
+	})
 }
 
 func (cfg *apiConfig) issueTokens(ctx context.Context, userID uuid.UUID) (string, string, error) {

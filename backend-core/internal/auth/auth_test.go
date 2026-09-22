@@ -136,6 +136,19 @@ func TestMakeRefreshToken(t *testing.T) {
 	}
 }
 
+func TestHashOpaqueToken(t *testing.T) {
+	hash := HashOpaqueToken("abc")
+	if len(hash) != 64 {
+		t.Fatalf("expected 64-char hex digest, got %d", len(hash))
+	}
+	if hash != HashOpaqueToken("abc") {
+		t.Errorf("HashOpaqueToken should be deterministic")
+	}
+	if hash == HashOpaqueToken("abd") {
+		t.Errorf("HashOpaqueToken should change when the input changes")
+	}
+}
+
 func TestValidatePassword(t *testing.T) {
 	tests := []struct {
 		name        string

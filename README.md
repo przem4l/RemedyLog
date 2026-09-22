@@ -7,7 +7,7 @@
 
 <p align="center"><strong>Tickets that know where they belong.</strong></p>
 
-RemedyLog is an ITSM helpdesk: a Go API, a Python ML categorizer, and a React console that route tickets, enforce business-hours SLAs, and keep technician workload under a hard cap.
+RemedyLog is an ITSM helpdesk: a Go API, a small Python classifier (TF-IDF + Naive Bayes, not an LLM), and a React console that route tickets, enforce business-hours SLAs, and keep technician workload under a hard cap.
 
 ```mermaid
 flowchart LR
@@ -46,24 +46,27 @@ curl http://localhost:8080/api/healthz
 curl http://localhost:8081/
 ```
 
+Compose does not seed users. The local lab database uses `*@ghost.local` accounts; the password is the part before `@` (`senior@ghost.local` / `senior`, and the same pattern for `admin`, `mid`, `junior`, `intern`, `client`). Users created later in Settings must **Update password** on first login.
+
 ## Usage
 
 ### Console
 
-After login you get a role-aware UI: ticket queue and detail (comments, attachments, suspend/resume, resolve/approve/close, trash by owner or senior+), ML-backed category suggestion on create, handovers, analytics (senior+), and settings for SLA, business hours, routing rules, VIP mappings, role limits, and users (admin).
+After login you get a role-aware UI: ticket queue and detail (comments, attachments, suspend/resume, resolve/approve/close, trash by owner or senior+), category suggestion on create, handovers, analytics (senior+), and settings for SLA, business hours, routing rules, VIP mappings, role limits, and users (admin). Login also has **Update password** (first login) and **Forgot password**.
 
 ### Platform
 
 | Piece | What it does |
 | --- | --- |
-| **ML suggest** | `scikit-learn` TF-IDF + Multinomial Naive Bayes. Suggests category/subcategory before create; the client can accept or override. Weak scores fall back to `"Other"`. |
+| **Category suggest** | `scikit-learn` TF-IDF + Multinomial Naive Bayes on a small labeled helpdesk corpus — a classifier, not an LLM. Suggests category/subcategory before create; the client can accept or override. Weak scores fall back to `"Other"`. |
 | **Auto-routing & VIP** | Category/subcategory rules assign a technician. VIP client→technician mappings win, still subject to workload limits. |
 | **SLA** | Deadlines from `sla_settings` counted in business hours (default Mon–Fri 09:00–17:00, `Europe/Warsaw`). Suspend pauses the clock; resume keeps **remaining** business time. |
 | **Workload & RBAC** | Five roles (`client`, `junior`, `mid`, `senior`, `admin`) with concurrent-ticket caps. Assign/VIP/auto-route/handover accept check the cap in a transaction. |
 | **Handovers** | Formal transfer: request → accept/reject, with senior+ admin resolve. |
 | **Lifecycle** | `Open` → `Solved` → `Client Approved` → `Closed`. Analytics treats assigned `Open` as in progress. The creator or senior+ can move a ticket to trash (30 days, then purge) or restore it. |
 | **Audit** | Immutable `audit_logs` per ticket action. |
-| **Auth** | JWT access (1h) + rotating refresh tokens (60d). Rate-limited login/refresh/revoke/change-password. |
+| **Auth** | JWT access (1h) + rotating refresh tokens (60d). Rate-limited login, refresh, revoke, change-password, and forgot-password. |
+| **Forgot password** | No SMTP. The endpoint always returns the same 200 (no email enumeration). Tokens are SHA-256, 1h TTL, one unused token per user. When `ENV` is not `production`, the JSON includes `reset_token` so the UI can open `/reset-password?token=…`. Production (`k8s` ConfigMap `ENV: production`) never returns the token. |
 
 ### Observability (local)
 
@@ -85,7 +88,7 @@ After a green CI on `main`, [`.github/workflows/cd.yaml`](.github/workflows/cd.y
 - `DOCKER_USERNAME/remedylog-ml:<VERSION>` + `:latest` + `:<git-sha>`
 - `DOCKER_USERNAME/remedylog-frontend:<VERSION>` + `:latest` + `:<git-sha>`
 
-`<VERSION>` is the SemVer in the root [`VERSION`](VERSION) file (currently `0.3.0`). CD stops at the registry. Cluster rollout is apply-the-manifests (or extend CD later). Required GitHub secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`.
+`<VERSION>` is the SemVer in the root [`VERSION`](VERSION) file (currently `0.5.0`). CD stops at the registry; it does not roll the cluster. Apply the manifests in [`k8s/`](k8s/) yourself (or extend CD later). Required GitHub secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`.
 
 ### Kubernetes
 

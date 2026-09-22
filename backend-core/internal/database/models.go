@@ -25,6 +25,13 @@ type GlobalSetting struct {
 	UpdatedAt time.Time
 }
 
+type PasswordResetToken struct {
+	TokenHash string
+	UserID    uuid.UUID
+	ExpiresAt time.Time
+	UsedAt    sql.NullTime
+}
+
 type RefreshToken struct {
 	Token     string
 	CreatedAt time.Time

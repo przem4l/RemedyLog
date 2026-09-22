@@ -103,6 +103,21 @@ func (mr *MockQuerierMockRecorder) CloseTicket(ctx, id any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CloseTicket", reflect.TypeOf((*MockQuerier)(nil).CloseTicket), ctx, id)
 }
 
+// ConsumePasswordResetToken mocks base method.
+func (m *MockQuerier) ConsumePasswordResetToken(ctx context.Context, tokenHash string) (PasswordResetToken, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ConsumePasswordResetToken", ctx, tokenHash)
+	ret0, _ := ret[0].(PasswordResetToken)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ConsumePasswordResetToken indicates an expected call of ConsumePasswordResetToken.
+func (mr *MockQuerierMockRecorder) ConsumePasswordResetToken(ctx, tokenHash any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ConsumePasswordResetToken", reflect.TypeOf((*MockQuerier)(nil).ConsumePasswordResetToken), ctx, tokenHash)
+}
+
 // CountTicketsCreatedInRange mocks base method.
 func (m *MockQuerier) CountTicketsCreatedInRange(ctx context.Context, arg CountTicketsCreatedInRangeParams) ([]CountTicketsCreatedInRangeRow, error) {
 	m.ctrl.T.Helper()
@@ -191,6 +206,21 @@ func (m *MockQuerier) CreateHandover(ctx context.Context, arg CreateHandoverPara
 func (mr *MockQuerierMockRecorder) CreateHandover(ctx, arg any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateHandover", reflect.TypeOf((*MockQuerier)(nil).CreateHandover), ctx, arg)
+}
+
+// CreatePasswordResetToken mocks base method.
+func (m *MockQuerier) CreatePasswordResetToken(ctx context.Context, arg CreatePasswordResetTokenParams) (PasswordResetToken, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CreatePasswordResetToken", ctx, arg)
+	ret0, _ := ret[0].(PasswordResetToken)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CreatePasswordResetToken indicates an expected call of CreatePasswordResetToken.
+func (mr *MockQuerierMockRecorder) CreatePasswordResetToken(ctx, arg any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreatePasswordResetToken", reflect.TypeOf((*MockQuerier)(nil).CreatePasswordResetToken), ctx, arg)
 }
 
 // CreateRefreshToken mocks base method.
@@ -296,6 +326,20 @@ func (m *MockQuerier) DeleteTicket(ctx context.Context, id uuid.UUID) (int64, er
 func (mr *MockQuerierMockRecorder) DeleteTicket(ctx, id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteTicket", reflect.TypeOf((*MockQuerier)(nil).DeleteTicket), ctx, id)
+}
+
+// DeleteUnusedPasswordResetTokensForUser mocks base method.
+func (m *MockQuerier) DeleteUnusedPasswordResetTokensForUser(ctx context.Context, userID uuid.UUID) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteUnusedPasswordResetTokensForUser", ctx, userID)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteUnusedPasswordResetTokensForUser indicates an expected call of DeleteUnusedPasswordResetTokensForUser.
+func (mr *MockQuerierMockRecorder) DeleteUnusedPasswordResetTokensForUser(ctx, userID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteUnusedPasswordResetTokensForUser", reflect.TypeOf((*MockQuerier)(nil).DeleteUnusedPasswordResetTokensForUser), ctx, userID)
 }
 
 // DeleteVIPRouting mocks base method.

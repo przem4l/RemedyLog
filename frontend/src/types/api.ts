@@ -12,6 +12,11 @@ export type SessionResponse = {
   user: User;
 };
 
+export type ForgotPasswordResponse = {
+  message: string;
+  reset_token?: string;
+};
+
 export type ErrorBody = {
   error: string;
 };

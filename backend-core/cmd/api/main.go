@@ -39,6 +39,7 @@ type apiConfig struct {
 	sqlDB                      dbPinger
 	Logger                     *slog.Logger
 	JWTSecret                  string
+	Env                        string
 	CorsOrigin                 string
 	authLimiter                *authRateLimiter
 	ActiveTicketsGauge         prometheus.Gauge
@@ -54,7 +55,7 @@ func main() {
 }
 
 func run() error {
-	sensitiveKeys := []string{"password", "key", "api_key", "apikey", "secret", "pin", "creditcardno", "old_password", "new_password", "user", "token", "refresh_token", "access_token", "authorization"}
+	sensitiveKeys := []string{"password", "key", "api_key", "apikey", "secret", "pin", "creditcardno", "old_password", "new_password", "user", "token", "refresh_token", "access_token", "authorization", "reset_token"}
 
 	opts := &slog.HandlerOptions{
 		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
@@ -197,6 +198,7 @@ func run() error {
 		sqlDB:                      db,
 		Logger:                     logger,
 		JWTSecret:                  jwtSecret,
+		Env:                        env,
 		CorsOrigin:                 corsOrigin,
 		authLimiter:                newAuthRateLimiter(),
 		ActiveTicketsGauge:         activeGauge,
@@ -292,6 +294,8 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 	mux.HandleFunc("GET /api/users/list", cfg.middlewareRequireRole("junior", cfg.handlerUsersList))
 	mux.HandleFunc("PUT /api/users/{id}/role", cfg.middlewareRequireRole("admin", cfg.handlerUsersUpdateRole))
 	mux.HandleFunc("POST /api/users/change-password", cfg.middlewareAuthRateLimit(cfg.handlerChangeInitialPassword))
+	mux.HandleFunc("POST /api/users/forgot-password", cfg.middlewareAuthRateLimit(cfg.handlerForgotPassword))
+	mux.HandleFunc("POST /api/users/reset-password", cfg.middlewareAuthRateLimit(cfg.handlerResetPassword))
 
 	mux.HandleFunc("POST /api/login", cfg.middlewareAuthRateLimit(cfg.handlerLogin))
 	mux.HandleFunc("POST /api/refresh", cfg.middlewareAuthRateLimit(cfg.handlerRefresh))

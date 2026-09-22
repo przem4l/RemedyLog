@@ -299,3 +299,170 @@ func TestHandlerChangeInitialPassword(t *testing.T) {
 		})
 	}
 }
+
+func TestHandlerForgotPassword(t *testing.T) {
+	testUser := database.User{
+		ID:    uuid.New(),
+		Email: "test@example.com",
+	}
+
+	t.Run("Unknown email is 200 without storing a token", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+		testDB := database.NewMockQuerier(ctrl)
+		testDB.EXPECT().GetUserByEmail(gomock.Any(), "nobody@example.com").Return(database.User{}, sql.ErrNoRows).Times(1)
+		cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
+
+		bodyBytes, _ := json.Marshal(map[string]string{"email": "nobody@example.com"})
+		req := httptest.NewRequest("POST", "/api/users/forgot-password", bytes.NewReader(bodyBytes))
+		rec := httptest.NewRecorder()
+		cfg.handlerForgotPassword(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("Expected status 200, got %d. Body: %s", rec.Code, rec.Body.String())
+		}
+		var body map[string]string
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if body["message"] == "" {
+			t.Errorf("expected generic message")
+		}
+		if _, ok := body["reset_token"]; ok {
+			t.Errorf("unknown email must not return reset_token")
+		}
+	})
+
+	t.Run("Known email returns reset_token outside production", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+		testDB := database.NewMockQuerier(ctrl)
+		testDB.EXPECT().GetUserByEmail(gomock.Any(), testUser.Email).Return(testUser, nil).Times(1)
+		testDB.EXPECT().DeleteUnusedPasswordResetTokensForUser(gomock.Any(), testUser.ID).Return(nil).Times(1)
+		testDB.EXPECT().CreatePasswordResetToken(gomock.Any(), gomock.Any()).Return(database.PasswordResetToken{}, nil).Times(1)
+		cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
+
+		bodyBytes, _ := json.Marshal(map[string]string{"email": testUser.Email})
+		req := httptest.NewRequest("POST", "/api/users/forgot-password", bytes.NewReader(bodyBytes))
+		rec := httptest.NewRecorder()
+		cfg.handlerForgotPassword(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("Expected status 200, got %d. Body: %s", rec.Code, rec.Body.String())
+		}
+		var body map[string]string
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if body["reset_token"] == "" {
+			t.Errorf("expected reset_token in development")
+		}
+	})
+
+	t.Run("Production omits reset_token", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+		testDB := database.NewMockQuerier(ctrl)
+		testDB.EXPECT().GetUserByEmail(gomock.Any(), testUser.Email).Return(testUser, nil).Times(1)
+		testDB.EXPECT().DeleteUnusedPasswordResetTokensForUser(gomock.Any(), testUser.ID).Return(nil).Times(1)
+		testDB.EXPECT().CreatePasswordResetToken(gomock.Any(), gomock.Any()).Return(database.PasswordResetToken{}, nil).Times(1)
+		cfg := &apiConfig{
+			DB:        testDB,
+			Logger:    slog.New(slog.NewJSONHandler(io.Discard, nil)),
+			JWTSecret: "secret",
+			Env:       "production",
+		}
+
+		bodyBytes, _ := json.Marshal(map[string]string{"email": testUser.Email})
+		req := httptest.NewRequest("POST", "/api/users/forgot-password", bytes.NewReader(bodyBytes))
+		rec := httptest.NewRecorder()
+		cfg.handlerForgotPassword(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("Expected status 200, got %d. Body: %s", rec.Code, rec.Body.String())
+		}
+		var body map[string]string
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if _, ok := body["reset_token"]; ok {
+			t.Errorf("production must not return reset_token")
+		}
+	})
+
+	t.Run("Empty email is 400", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+		testDB := database.NewMockQuerier(ctrl)
+		cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
+
+		bodyBytes, _ := json.Marshal(map[string]string{"email": "  "})
+		req := httptest.NewRequest("POST", "/api/users/forgot-password", bytes.NewReader(bodyBytes))
+		rec := httptest.NewRecorder()
+		cfg.handlerForgotPassword(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("Expected status 400, got %d. Body: %s", rec.Code, rec.Body.String())
+		}
+	})
+}
+
+func TestHandlerResetPassword(t *testing.T) {
+	testUser := database.User{
+		ID:    uuid.New(),
+		Email: "test@example.com",
+	}
+
+	t.Run("Success issues a session", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+		testDB := database.NewMockQuerier(ctrl)
+		testDB.EXPECT().ConsumePasswordResetToken(gomock.Any(), gomock.Any()).Return(database.PasswordResetToken{UserID: testUser.ID}, nil).Times(1)
+		testDB.EXPECT().UpdateUserPassword(gomock.Any(), gomock.Any()).Return(testUser, nil).Times(1)
+		testDB.EXPECT().RevokeAllRefreshTokensForUser(gomock.Any(), testUser.ID).Return(nil).Times(1)
+		testDB.EXPECT().CreateRefreshToken(gomock.Any(), gomock.Any()).Return(database.RefreshToken{}, nil).Times(1)
+		cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
+
+		bodyBytes, _ := json.Marshal(map[string]string{"token": "raw-reset-token", "new_password": "Newpass1!"})
+		req := httptest.NewRequest("POST", "/api/users/reset-password", bytes.NewReader(bodyBytes))
+		rec := httptest.NewRecorder()
+		cfg.handlerResetPassword(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Errorf("Expected status 200, got %d. Body: %s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("Unknown token is 400", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+		testDB := database.NewMockQuerier(ctrl)
+		testDB.EXPECT().ConsumePasswordResetToken(gomock.Any(), gomock.Any()).Return(database.PasswordResetToken{}, sql.ErrNoRows).Times(1)
+		cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
+
+		bodyBytes, _ := json.Marshal(map[string]string{"token": "nope", "new_password": "Newpass1!"})
+		req := httptest.NewRequest("POST", "/api/users/reset-password", bytes.NewReader(bodyBytes))
+		rec := httptest.NewRecorder()
+		cfg.handlerResetPassword(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("Expected status 400, got %d. Body: %s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("Weak password is 400", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+		testDB := database.NewMockQuerier(ctrl)
+		cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
+
+		bodyBytes, _ := json.Marshal(map[string]string{"token": "raw-reset-token", "new_password": "short"})
+		req := httptest.NewRequest("POST", "/api/users/reset-password", bytes.NewReader(bodyBytes))
+		rec := httptest.NewRecorder()
+		cfg.handlerResetPassword(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("Expected status 400, got %d. Body: %s", rec.Code, rec.Body.String())
+		}
+	})
+}

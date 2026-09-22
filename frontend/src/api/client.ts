@@ -5,6 +5,7 @@ import type {
   CategorySuggestion,
   Comment,
   ErrorBody,
+  ForgotPasswordResponse,
   GlobalSetting,
   Handover,
   HandoverAdminAction,
@@ -166,6 +167,28 @@ export function createApiClient(
         body: JSON.stringify({
           email,
           old_password: oldPassword,
+          new_password: newPassword,
+        }),
+      });
+      return applySession(session);
+    },
+
+    async forgotPassword(email: string): Promise<ForgotPasswordResponse> {
+      return request<ForgotPasswordResponse>("/api/users/forgot-password", {
+        method: "POST",
+        skipAuth: true,
+        skipRefresh: true,
+        body: JSON.stringify({ email }),
+      });
+    },
+
+    async resetPassword(token: string, newPassword: string): Promise<SessionResponse> {
+      const session = await request<SessionResponse>("/api/users/reset-password", {
+        method: "POST",
+        skipAuth: true,
+        skipRefresh: true,
+        body: JSON.stringify({
+          token,
           new_password: newPassword,
         }),
       });
