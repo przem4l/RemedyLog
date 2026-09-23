@@ -42,7 +42,11 @@ function CategoryBarRow({
   max,
   colorOf,
 }: {
-  group: { category: string; total: number; segments: { subcategory: string | null; ticket_count: number }[] };
+  group: {
+    category: string;
+    total: number;
+    segments: { subcategory: string | null; ticket_count: number }[];
+  };
   max: number;
   colorOf: (subcategory: string | null) => string | undefined;
 }) {
