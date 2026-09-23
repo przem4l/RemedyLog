@@ -39,9 +39,7 @@ export function TrendChart({
   const n = Math.max(created.length, resolved.length);
   const ticks = Array.from({ length: n }, (_, index) => {
     const iso = created[index]?.t ?? resolved[index]?.t ?? "";
-    return showBucketLabel(index, n, range)
-      ? { iso, index, label: formatBucketLabel(iso, range) }
-      : null;
+    return showBucketLabel(index, n) ? { iso, index, label: formatBucketLabel(iso, range) } : null;
   }).filter((tick): tick is { iso: string; index: number; label: string } => tick !== null);
 
   return (
