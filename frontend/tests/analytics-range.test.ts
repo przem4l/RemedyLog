@@ -48,8 +48,8 @@ describe("trend bars", () => {
     expect(formatBucketLabel("2026-09-01T00:00:00+02:00", "all")).toBe("Sep 2026");
     expect(formatBucketLabel("2026-09-17T12:00:00+02:00", "2026-09-17")).toBe("12:00");
     expect(formatBucketLabel("2026-09-02T00:00:00+02:00", "2026-09-01:2026-09-07")).toBe("2 Sep");
-    expect(showBucketLabel(6, 14, "14d")).toBe(true);
-    expect(showBucketLabel(1, 14, "14d")).toBe(false);
+    expect(showBucketLabel(6, 14)).toBe(true);
+    expect(showBucketLabel(1, 14)).toBe(false);
   });
 
   it("sums a series for the idle counter", () => {

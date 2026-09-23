@@ -187,7 +187,7 @@ export function formatBucketLabel(iso: string, range: AnalyticsRange): string {
   return parts.day && parts.month ? `${parts.day} ${parts.month}` : "";
 }
 
-export function showBucketLabel(index: number, total: number, _range: AnalyticsRange): boolean {
+export function showBucketLabel(index: number, total: number): boolean {
   if (total <= 8) {
     return true;
   }
