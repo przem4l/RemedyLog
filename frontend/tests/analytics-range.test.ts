@@ -27,7 +27,15 @@ describe("analytics range URL", () => {
 
 describe("trend bars", () => {
   it("keeps a zero-count bar at 0% so CSS min-height still shows a stub", () => {
-    expect(trendMax([{ t: "a", count: 3 }, { t: "b", count: 0 }], [{ t: "a", count: 1 }])).toBe(3);
+    expect(
+      trendMax(
+        [
+          { t: "a", count: 3 },
+          { t: "b", count: 0 },
+        ],
+        [{ t: "a", count: 1 }],
+      ),
+    ).toBe(3);
     expect(barPercent(0, 3)).toBe(0);
     expect(barPercent(1, 3)).toBeGreaterThan(0);
     expect(barPercent(3, 3)).toBe(100);
@@ -45,7 +53,12 @@ describe("trend bars", () => {
   });
 
   it("sums a series for the idle counter", () => {
-    expect(seriesTotal([{ t: "a", count: 3 }, { t: "b", count: 1 }])).toBe(4);
+    expect(
+      seriesTotal([
+        { t: "a", count: 3 },
+        { t: "b", count: 1 },
+      ]),
+    ).toBe(4);
     expect(analyticsRangeLabel("7d")).toBe("7 days");
     expect(analyticsRangeLabel("14d")).toBe("14 days");
     expect(analyticsRangeLabel("2026-09-17")).toBe("17 Sep");

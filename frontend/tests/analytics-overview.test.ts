@@ -65,10 +65,16 @@ describe("analytics overview", () => {
     expect(stacked.map((group) => group.category)).toEqual(["Software", "Hardware"]);
     expect(stacked[0]?.total).toBe(3);
     expect(stacked[0]?.segments.map((item) => item.subcategory)).toEqual(["Outlook", "Teams"]);
-    expect(bottleneckMax([
-      { category: "Software", subcategory: "Outlook", ticket_count: 2 },
-      { category: "Software", subcategory: "Teams", ticket_count: 1 },
-    ])).toBe(3);
-    expect(bottleneckLegend(stacked).map((item) => item.label)).toEqual(["Outlook", "Printer", "Teams"]);
+    expect(
+      bottleneckMax([
+        { category: "Software", subcategory: "Outlook", ticket_count: 2 },
+        { category: "Software", subcategory: "Teams", ticket_count: 1 },
+      ]),
+    ).toBe(3);
+    expect(bottleneckLegend(stacked).map((item) => item.label)).toEqual([
+      "Outlook",
+      "Printer",
+      "Teams",
+    ]);
   });
 });

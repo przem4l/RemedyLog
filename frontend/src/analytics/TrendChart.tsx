@@ -39,7 +39,9 @@ export function TrendChart({
   const n = Math.max(created.length, resolved.length);
   const ticks = Array.from({ length: n }, (_, index) => {
     const iso = created[index]?.t ?? resolved[index]?.t ?? "";
-    return showBucketLabel(index, n, range) ? { iso, index, label: formatBucketLabel(iso, range) } : null;
+    return showBucketLabel(index, n, range)
+      ? { iso, index, label: formatBucketLabel(iso, range) }
+      : null;
   }).filter((tick): tick is { iso: string; index: number; label: string } => tick !== null);
 
   return (
@@ -47,8 +49,22 @@ export function TrendChart({
       className={`trend-chart${n > 16 ? " trend-chart-dense" : ""}`}
       style={{ ["--buckets"]: n } as CSSProperties}
     >
-      <TrendRow label="Created" series={created} max={max} range={range} tone="created" ticks={ticks} />
-      <TrendRow label="Resolved" series={resolved} max={max} range={range} tone="resolved" ticks={ticks} />
+      <TrendRow
+        label="Created"
+        series={created}
+        max={max}
+        range={range}
+        tone="created"
+        ticks={ticks}
+      />
+      <TrendRow
+        label="Resolved"
+        series={resolved}
+        max={max}
+        range={range}
+        tone="resolved"
+        ticks={ticks}
+      />
     </div>
   );
 }
@@ -80,7 +96,9 @@ function TrendRow({
           <span className="trend-hover-label">
             {bucket ? formatBucketLabel(bucket.t, range) : analyticsRangeLabel(range)}
           </span>
-          <span className={`trend-hover-value trend-hover-value-${tone}`}>{bucket ? bucket.count : total}</span>
+          <span className={`trend-hover-value trend-hover-value-${tone}`}>
+            {bucket ? bucket.count : total}
+          </span>
         </span>
       </p>
       <div className="trend-plot-main">
@@ -98,7 +116,10 @@ function TrendRow({
               onFocus={() => setActive(index)}
               onBlur={() => setActive((current) => (current === index ? null : current))}
             >
-              <span className="trend-bar-fill" style={{ height: `${barPercent(item.count, max)}%` }} />
+              <span
+                className="trend-bar-fill"
+                style={{ height: `${barPercent(item.count, max)}%` }}
+              />
             </button>
           ))}
         </div>

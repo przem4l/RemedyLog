@@ -4,10 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { ApiError } from "../api/client";
 import { AnalyticsCharts } from "../analytics/AnalyticsCharts";
 import { overviewMetrics, overviewWorkload } from "../analytics/overview";
-import {
-  parseAnalyticsRange,
-  writeAnalyticsRange,
-} from "../analytics/range";
+import { parseAnalyticsRange, writeAnalyticsRange } from "../analytics/range";
 import { useAuth } from "../auth/AuthProvider";
 import { MetricStrip } from "../components/MetricStrip";
 import type { AnalyticsOverview } from "../types/api";
@@ -86,7 +83,10 @@ export function AnalyticsPage() {
               <ul className="ticket-list">
                 {workload.map((row) => (
                   <li key={row.id}>
-                    <Link to={`/account/${row.id}${searchParams.toString() ? `?${searchParams}` : ""}`} className="ticket-row">
+                    <Link
+                      to={`/account/${row.id}${searchParams.toString() ? `?${searchParams}` : ""}`}
+                      className="ticket-row"
+                    >
                       <span className="ticket-copy">
                         <span className="ticket-title">{row.email}</span>
                         <span className="ticket-meta">{row.active_tickets} active</span>

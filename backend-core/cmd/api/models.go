@@ -351,8 +351,8 @@ func databaseAuditLogsToAuditLogs(dbLogs []database.AuditLog) []AuditLog {
 }
 
 type TechnicianStats struct {
-	ResolvedTickets int64           `json:"resolved_tickets"`
-	ActiveTickets   int64           `json:"active_tickets"`
+	ResolvedTickets int64 `json:"resolved_tickets"`
+	ActiveTickets   int64 `json:"active_tickets"`
 }
 
 type technicianAnalyticsResponse struct {

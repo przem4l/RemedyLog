@@ -79,7 +79,11 @@ export function writeAnalyticsRange(range: AnalyticsRange): URLSearchParams {
 }
 
 export function analyticsToday(now = new Date()): string {
-  const parts = warsawParts(now.toISOString(), { year: "numeric", month: "2-digit", day: "2-digit" });
+  const parts = warsawParts(now.toISOString(), {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
   if (!parts.year || !parts.month || !parts.day) {
     return now.toISOString().slice(0, 10);
   }
@@ -125,7 +129,11 @@ export function seriesTotal(series: AnalyticsBucket[]): number {
 }
 
 function formatDayLabel(isoDay: string): string {
-  const parts = warsawParts(`${isoDay}T12:00:00Z`, { day: "numeric", month: "short", year: "numeric" });
+  const parts = warsawParts(`${isoDay}T12:00:00Z`, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
   return parts.day && parts.month ? `${parts.day} ${parts.month}` : isoDay;
 }
 
@@ -151,16 +159,18 @@ export function barPercent(count: number, max: number): number {
   return Math.max(8, Math.round((count / max) * 100));
 }
 
-function warsawParts(
-  iso: string,
-  options: Intl.DateTimeFormatOptions,
-): Record<string, string> {
+function warsawParts(iso: string, options: Intl.DateTimeFormatOptions): Record<string, string> {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
     return {};
   }
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Warsaw", ...options }).formatToParts(date);
-  return Object.fromEntries(parts.filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Europe/Warsaw",
+    ...options,
+  }).formatToParts(date);
+  return Object.fromEntries(
+    parts.filter((part) => part.type !== "literal").map((part) => [part.type, part.value]),
+  );
 }
 
 export function formatBucketLabel(iso: string, range: AnalyticsRange): string {

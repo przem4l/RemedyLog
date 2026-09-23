@@ -314,7 +314,10 @@ export function MePage() {
             </p>
           </section>
           {charts}
-          <section className="analytics-section account-recent" aria-labelledby="account-assigned-title">
+          <section
+            className="analytics-section account-recent"
+            aria-labelledby="account-assigned-title"
+          >
             <div className="analytics-section-title">
               <h2 id="account-assigned-title" className="section-title">
                 Assigned
@@ -324,18 +327,31 @@ export function MePage() {
             {assignedError ? <p className="error">{assignedError}</p> : null}
             {assigned === null && !assignedError ? <p className="muted">Loading…</p> : null}
             {assignedSplit ? (
-              <ProfileTicketList tickets={assignedSplit.active} empty="No assigned tickets." user={user} />
+              <ProfileTicketList
+                tickets={assignedSplit.active}
+                empty="No assigned tickets."
+                user={user}
+              />
             ) : null}
           </section>
-          <section className="analytics-section account-recent" aria-labelledby="account-resolved-title">
+          <section
+            className="analytics-section account-recent"
+            aria-labelledby="account-resolved-title"
+          >
             <div className="analytics-section-title">
               <h2 id="account-resolved-title" className="section-title">
                 Resolved
               </h2>
-              {assignedSplit ? <span className="muted">{assignedSplit.resolved.length}</span> : null}
+              {assignedSplit ? (
+                <span className="muted">{assignedSplit.resolved.length}</span>
+              ) : null}
             </div>
             {assignedSplit ? (
-              <ProfileTicketList tickets={assignedSplit.resolved} empty="No resolved tickets." user={user} />
+              <ProfileTicketList
+                tickets={assignedSplit.resolved}
+                empty="No resolved tickets."
+                user={user}
+              />
             ) : null}
           </section>
         </>
