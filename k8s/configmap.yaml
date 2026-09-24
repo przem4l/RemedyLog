@@ -10,3 +10,4 @@ data:
   CORS_ORIGIN: "https://remedylog.example.com"
   OTEL_EXPORTER_OTLP_ENDPOINT: "jaeger.remedylog.svc.cluster.local:4317"
   OTEL_EXPORTER_OTLP_INSECURE: "true"
+  SEED_DEMO: "0"

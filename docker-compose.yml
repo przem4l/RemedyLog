@@ -51,6 +51,7 @@ services:
       ML_URL: "http://ml:8000"
       OTEL_EXPORTER_OTLP_ENDPOINT: "jaeger:4317"
       OTEL_EXPORTER_OTLP_INSECURE: "true"
+      SEED_DEMO: "1"
     depends_on:
       db:
         condition: service_healthy
