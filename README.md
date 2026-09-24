@@ -82,7 +82,7 @@ After login you get a role-aware UI: ticket queue and detail (comments, attachme
 | **Lifecycle** | `Open` → `Solved` → `Client Approved` → `Closed`. Analytics treats assigned `Open` as in progress. The creator or senior+ can move a ticket to trash (30 days, then purge) or restore it. |
 | **Audit** | Immutable `audit_logs` per ticket action. |
 | **Auth** | JWT access (1h) + rotating refresh tokens (60d). Rate-limited login, refresh, revoke, change-password, and forgot-password. |
-| **Forgot password** | No SMTP. The endpoint always returns the same 200 (no email enumeration). Tokens are SHA-256, 1h TTL, one unused token per user. When `ENV` is not `production`, the JSON includes `reset_token` so the UI can open `/reset-password?token=…`. Production (`k8s` ConfigMap `ENV: production`) never returns the token. |
+| **Forgot password** | No SMTP yet. The endpoint always returns the same 200 (no email enumeration). Tokens are SHA-256, 1h TTL, one unused token per user. Locally (`ENV` not `production`) the JSON may include `reset_token` so the UI can open `/reset-password?token=…`; that field is a lab shortcut, not mail. Production (`k8s` ConfigMap `ENV: production`) never returns the token. |
 
 ### Observability (local)
 
@@ -104,7 +104,7 @@ After a green CI on `main`, [`.github/workflows/cd.yaml`](.github/workflows/cd.y
 - `DOCKER_USERNAME/remedylog-ml:<VERSION>` + `:latest` + `:<git-sha>`
 - `DOCKER_USERNAME/remedylog-frontend:<VERSION>` + `:latest` + `:<git-sha>`
 
-`<VERSION>` is the SemVer in the root [`VERSION`](VERSION) file (currently `0.5.0`). CD stops at the registry; it does not roll the cluster. Apply the manifests in [`k8s/`](k8s/) yourself (or extend CD later). Required GitHub secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`.
+`<VERSION>` is the SemVer in the root [`VERSION`](VERSION) file (currently `0.5.0`). CD stops at the registry; it does not apply `k8s/` or roll the cluster. Manifests pin that same SemVer (`przem4l/remedylog-backend:0.5.0`, `…-ml:0.5.0`, `…-frontend:0.5.0`) — not `:latest`. Apply [`k8s/`](k8s/) yourself after a push. Required GitHub secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`.
 
 ### Kubernetes
 
@@ -144,7 +144,7 @@ kubectl apply -f k8s/migrate-job.yaml
 kubectl wait --for=condition=complete job/db-migrate -n remedylog --timeout=120s
 ```
 
-Pin image tags in Deployments and the migrate Job to the SemVer in `VERSION` before rolling out:
+Image tags in the Deployments and migrate Job are the SemVer in [`VERSION`](VERSION) (`0.5.0` now). Bump `VERSION` and these four files together:
 
 - `k8s/backend-deployment.yaml`
 - `k8s/ml-deployment.yaml`
