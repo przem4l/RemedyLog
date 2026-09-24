@@ -12,7 +12,7 @@ import { TicketAttachments } from "../components/TicketAttachments";
 import { TicketAudit } from "../components/TicketAudit";
 import { TicketThread } from "../components/TicketThread";
 import { ticketActions, type TicketActionId } from "../tickets/actions";
-import { isAllowedImage } from "../tickets/attachments";
+import { attachRejectMessage, isAllowedImage } from "../tickets/attachments";
 import { forceAssignTargets, handoverTargets } from "../tickets/handover";
 import { formatTimestamp, shortId, ticketDetailMetrics } from "../tickets/format";
 import type { Attachment, AuditLog, Comment, Ticket, User } from "../types/api";
@@ -275,7 +275,7 @@ export function TicketPage() {
       return;
     }
     if (!isAllowedImage(file)) {
-      setAttachError("Only JPEG, PNG and WEBP images are allowed");
+      setAttachError(attachRejectMessage);
       return;
     }
     setAttachBusy(true);

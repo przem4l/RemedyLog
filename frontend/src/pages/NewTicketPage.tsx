@@ -3,9 +3,16 @@ import { useNavigate } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
+import { AttachDropzone } from "../components/AttachDropzone";
 import { AutosizeTextarea } from "../components/AutosizeTextarea";
 import { Select } from "../components/Select";
 import type { CategorySuggestion } from "../types/api";
+import {
+  attachRejectMessage,
+  createTicketFlash,
+  takeAllowedImages,
+  uploadAfterCreate,
+} from "../tickets/attachments";
 import {
   applyCategorySuggestion,
   clipForSuggest,
@@ -27,6 +34,8 @@ export function NewTicketPage() {
   const [subcategory, setSubcategory] = useState(subcategoriesFor(ticketCategoryNames[0])[0] ?? "");
   const [suggestion, setSuggestion] = useState<CategorySuggestion | null>(null);
   const [error, setError] = useState("");
+  const [attachError, setAttachError] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const userPicked = useRef(false);
   const subs = useMemo(() => subcategoriesFor(category), [category]);
@@ -78,6 +87,18 @@ export function NewTicketPage() {
     setSubcategory(applied.subcategory);
   }
 
+  function addFiles(next: FileList | File[]) {
+    const taken = takeAllowedImages(next);
+    if (taken.allowed.length > 0) {
+      setFiles((prev) => [...prev, ...taken.allowed]);
+    }
+    setAttachError(taken.rejected ? attachRejectMessage : "");
+  }
+
+  function dropFile(index: number) {
+    setFiles((prev) => prev.filter((_, i) => i !== index));
+  }
+
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setError("");
@@ -90,10 +111,13 @@ export function NewTicketPage() {
         category,
         subcategory: subs.length > 0 ? subcategory : null,
       });
+      const attachFailed = await uploadAfterCreate(files, (file) =>
+        client.uploadAttachment(ticket.id, file),
+      );
       navigate(`/tickets/${ticket.id}`, {
         replace: true,
         state: {
-          flash: ticket.assigned_to ? "Assigned automatically." : "In queue.",
+          flash: createTicketFlash(Boolean(ticket.assigned_to), attachFailed),
         },
       });
     } catch (err) {
@@ -168,6 +192,32 @@ export function NewTicketPage() {
             />
           </label>
         ) : null}
+        <div className="field">
+          <span>Attachments</span>
+          {files.length > 0 ? (
+            <ul className="ticket-list">
+              {files.map((file, index) => (
+                <li key={`${file.name}-${file.size}-${index}`}>
+                  <div className="ticket-row">
+                    <span className="ticket-copy">
+                      <span className="ticket-title">{file.name}</span>
+                    </span>
+                    <button
+                      className="pill pill-inline"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => dropFile(index)}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {attachError ? <p className="error">{attachError}</p> : null}
+          <AttachDropzone busy={busy} onFiles={addFiles} />
+        </div>
         <button className="pill" type="submit" disabled={busy}>
           Create
         </button>

@@ -1,5 +1,6 @@
-import { useEffect, useState, type DragEvent } from "react";
+import { useEffect, useState } from "react";
 
+import { AttachDropzone } from "./AttachDropzone";
 import type { Attachment } from "../types/api";
 
 export function TicketAttachments({
@@ -18,7 +19,6 @@ export function TicketAttachments({
   locked?: boolean;
 }) {
   const [previews, setPreviews] = useState<Record<string, string>>({});
-  const [over, setOver] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -68,12 +68,6 @@ export function TicketAttachments({
     }
   }
 
-  function onDrop(event: DragEvent<HTMLLabelElement>) {
-    event.preventDefault();
-    setOver(false);
-    void takeFiles(event.dataTransfer.files);
-  }
-
   return (
     <section className="attachments" aria-label="Attachments">
       {items.length === 0 ? <p className="muted">No attachments yet.</p> : null}
@@ -99,30 +93,7 @@ export function TicketAttachments({
         </div>
       ) : null}
       {error ? <p className="error">{error}</p> : null}
-      {locked ? null : (
-        <label
-          className={over ? "dropzone over" : "dropzone"}
-          onDragOver={(event) => {
-            event.preventDefault();
-            setOver(true);
-          }}
-          onDragLeave={() => setOver(false)}
-          onDrop={onDrop}
-        >
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            disabled={busy}
-            onChange={(event) => {
-              if (event.target.files) {
-                void takeFiles(event.target.files);
-                event.target.value = "";
-              }
-            }}
-          />
-          Drop a JPEG, PNG or WEBP here
-        </label>
-      )}
+      {locked ? null : <AttachDropzone busy={busy} onFiles={(files) => void takeFiles(files)} />}
     </section>
   );
 }
