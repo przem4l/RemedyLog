@@ -3,7 +3,10 @@ package main
 import (
 	"bytes"
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -295,5 +298,66 @@ func TestHandlerAttachmentsCreateFailClosedLimit(t *testing.T) {
 				t.Errorf("Expected status %d, got %d. Body: %s", tc.expectedCode, rec.Code, rec.Body.String())
 			}
 		})
+	}
+}
+
+func TestFailedAttachLeavesCreatedTicket(t *testing.T) {
+	userID := uuid.New()
+	ticketID := uuid.New()
+	user := database.User{ID: userID, Role: "client"}
+	ticket := database.Ticket{
+		ID:          ticketID,
+		Title:       "Printer jam",
+		Description: "stuck",
+		Category:    "Hardware",
+		UserID:      userID,
+	}
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	db := database.NewMockQuerier(ctrl)
+	db.EXPECT().GetVIPRoutingForClient(gomock.Any(), gomock.Any()).Return(database.VipRouting{}, sql.ErrNoRows).AnyTimes()
+	db.EXPECT().GetSLAHours(gomock.Any(), gomock.Any()).Return(int32(24), nil).AnyTimes()
+	expectDefaultBusinessHours(db)
+	db.EXPECT().GetAllRoutingRules(gomock.Any()).Return([]database.RoutingRule{}, nil).AnyTimes()
+	db.EXPECT().CreateTicket(gomock.Any(), gomock.Any()).Return(ticket, nil).Times(1)
+	db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
+	db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(ticket, nil).Times(2)
+	db.EXPECT().GetGlobalSetting(gomock.Any(), "MAX_UPLOAD_SIZE_BYTES").Return("5242880", nil).Times(1)
+
+	cfg := &apiConfig{
+		DB:     db,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+
+	createBody, err := json.Marshal(map[string]string{
+		"title":       ticket.Title,
+		"description": ticket.Description,
+		"category":    ticket.Category,
+	})
+	if err != nil {
+		t.Fatalf("marshal create body: %v", err)
+	}
+	createReq := httptest.NewRequest(http.MethodPost, "/api/tickets", bytes.NewReader(createBody))
+	createRec := httptest.NewRecorder()
+	cfg.handlerTicketsCreate(createRec, createReq, user)
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("create status %d, want 201. Body: %s", createRec.Code, createRec.Body.String())
+	}
+
+	attachReq := httptest.NewRequest(http.MethodPost, "/api/tickets/"+ticketID.String()+"/attachments", bytes.NewReader([]byte("not multipart")))
+	attachReq.SetPathValue("id", ticketID.String())
+	attachRec := httptest.NewRecorder()
+	cfg.handlerAttachmentsCreate(attachRec, attachReq, user)
+	if attachRec.Code < 400 {
+		t.Fatalf("attach status %d, want 4xx/5xx. Body: %s", attachRec.Code, attachRec.Body.String())
+	}
+
+	getReq := httptest.NewRequest(http.MethodGet, "/api/tickets/"+ticketID.String(), nil)
+	getReq.SetPathValue("id", ticketID.String())
+	getRec := httptest.NewRecorder()
+	cfg.handlerTicketsGetByID(getRec, getReq, user)
+	if getRec.Code != http.StatusOK {
+		t.Fatalf("get status %d, want 200. Body: %s", getRec.Code, getRec.Body.String())
 	}
 }
