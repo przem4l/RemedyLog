@@ -46,7 +46,23 @@ curl http://localhost:8080/api/healthz
 curl http://localhost:8081/
 ```
 
-Compose does not seed users. The local lab database uses `*@ghost.local` accounts; the password is the part before `@` (`senior@ghost.local` / `senior`, and the same pattern for `admin`, `mid`, `junior`, `intern`, `client`). Users created later in Settings must **Update password** on first login.
+### Local lab (`SEED_DEMO`)
+
+Compose sets `SEED_DEMO=1`. On API startup (and only then, never when `ENV=production`) that loads five `*@ghost.local` accounts plus `[demo]` tickets and one pending handover. The password is the local part of the email:
+
+| Login | Password | Role |
+| --- | --- | --- |
+| `admin@ghost.local` | `admin` | admin |
+| `senior@ghost.local` | `senior` | senior |
+| `mid@ghost.local` | `mid` | mid |
+| `junior@ghost.local` | `junior` | junior |
+| `client@ghost.local` | `client` | client |
+
+Start as **`senior@ghost.local` / `senior`**: open the queue (`[demo]` tickets, including an unassigned Open), a technician account under Analytics → Workload, Handovers (one pending), and Settings. Switch to `client@ghost.local` to create a ticket; `junior@ghost.local` to claim and request a handover.
+
+Without `SEED_DEMO` the database is empty after migrate. There is no bootstrap admin: `POST /api/users` requires an existing admin, so you cannot create the first user from the UI.
+
+Kubernetes keeps `SEED_DEMO: "0"`. Users created later in Settings must **Update password** on first login.
 
 ## Usage
 
