@@ -1011,8 +1011,11 @@
 }
 
 .dropzone {
-  display: block;
-  padding: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 8rem;
+  padding: 2rem 1.1rem;
   color: var(--muted);
   background: var(--surface);
   border-radius: 1.25rem;
