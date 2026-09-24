@@ -1,0 +1,311 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/modules/postgres"
+	"github.com/testcontainers/testcontainers-go/wait"
+	"golang.org/x/crypto/bcrypt"
+)
+
+func TestSeedEnabled(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		value string
+		want  bool
+	}{
+		{value: "", want: false},
+		{value: "0", want: false},
+		{value: "false", want: false},
+		{value: "1", want: true},
+		{value: "true", want: true},
+		{value: "TRUE", want: true},
+		{value: " yes ", want: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.value, func(t *testing.T) {
+			t.Parallel()
+			if got := seedEnabled(tc.value); got != tc.want {
+				t.Fatalf("seedEnabled(%q) = %v, want %v", tc.value, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSeedDemoIgnoredInProduction(t *testing.T) {
+	t.Parallel()
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	if err := seedDemo(context.Background(), nil, "production", logger); err != nil {
+		t.Fatalf("production seed: %v", err)
+	}
+}
+
+func TestSeedDemo(t *testing.T) {
+	ctx := context.Background()
+	db := openSeedDB(t, ctx)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	if err := seedDemo(ctx, db, "development", logger); err != nil {
+		t.Fatalf("first seed: %v", err)
+	}
+
+	assertDemoLab(t, ctx, db)
+
+	var clientID uuid.UUID
+	var originalHash string
+	err := db.QueryRowContext(ctx, `SELECT id, hashed_password FROM users WHERE email = $1`, "client@ghost.local").Scan(&clientID, &originalHash)
+	if err != nil {
+		t.Fatalf("load client: %v", err)
+	}
+
+	if err := seedDemo(ctx, db, "development", logger); err != nil {
+		t.Fatalf("second seed: %v", err)
+	}
+	assertDemoLab(t, ctx, db)
+
+	var secondHash string
+	err = db.QueryRowContext(ctx, `SELECT hashed_password FROM users WHERE email = $1`, "client@ghost.local").Scan(&secondHash)
+	if err != nil {
+		t.Fatalf("reload client hash: %v", err)
+	}
+	if secondHash != originalHash {
+		t.Fatalf("existing user password hash changed")
+	}
+}
+
+func TestSeedDemoLeavesExistingUserUntouched(t *testing.T) {
+	ctx := context.Background()
+	db := openSeedDB(t, ctx)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	existingID := uuid.New()
+	existingHash, err := bcrypt.GenerateFromPassword([]byte("keep-me"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatalf("hash: %v", err)
+	}
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO users (id, created_at, updated_at, email, hashed_password, role, requires_password_change)
+		VALUES ($1, NOW(), NOW(), 'client@ghost.local', $2, 'client', TRUE)
+	`, existingID, string(existingHash))
+	if err != nil {
+		t.Fatalf("insert existing client: %v", err)
+	}
+
+	if err := seedDemo(ctx, db, "development", logger); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	var gotID uuid.UUID
+	var gotHash string
+	var role string
+	var requiresChange bool
+	err = db.QueryRowContext(ctx, `
+		SELECT id, hashed_password, role, requires_password_change
+		FROM users WHERE email = $1
+	`, "client@ghost.local").Scan(&gotID, &gotHash, &role, &requiresChange)
+	if err != nil {
+		t.Fatalf("load client: %v", err)
+	}
+	if gotID != existingID {
+		t.Fatalf("user id = %s, want %s", gotID, existingID)
+	}
+	if gotHash != string(existingHash) {
+		t.Fatalf("hashed password changed")
+	}
+	if role != "client" || !requiresChange {
+		t.Fatalf("role=%q requires_password_change=%v", role, requiresChange)
+	}
+
+	var others int
+	err = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE email LIKE $1`, "%@ghost.local").Scan(&others)
+	if err != nil {
+		t.Fatalf("count ghost users: %v", err)
+	}
+	if others != len(demoRoles) {
+		t.Fatalf("ghost users = %d, want %d", others, len(demoRoles))
+	}
+}
+
+func assertDemoLab(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
+
+	var userCount int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE email LIKE $1`, "%@ghost.local").Scan(&userCount); err != nil {
+		t.Fatalf("count users: %v", err)
+	}
+	if userCount != len(demoRoles) {
+		t.Fatalf("users = %d, want %d", userCount, len(demoRoles))
+	}
+
+	for _, role := range demoRoles {
+		email := role + "@ghost.local"
+		var hash string
+		var requiresChange bool
+		var gotRole string
+		err := db.QueryRowContext(ctx, `
+			SELECT hashed_password, requires_password_change, role FROM users WHERE email = $1
+		`, email).Scan(&hash, &requiresChange, &gotRole)
+		if err != nil {
+			t.Fatalf("user %s: %v", email, err)
+		}
+		if gotRole != role {
+			t.Fatalf("%s role = %q, want %q", email, gotRole, role)
+		}
+		if requiresChange {
+			t.Fatalf("%s requires password change", email)
+		}
+		if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(role)); err != nil {
+			t.Fatalf("%s password %q does not match hash: %v", email, role, err)
+		}
+	}
+
+	var ticketCount int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tickets WHERE title LIKE $1`, demoTicketPrefix+"%").Scan(&ticketCount); err != nil {
+		t.Fatalf("count tickets: %v", err)
+	}
+	if ticketCount != len(demoTickets()) {
+		t.Fatalf("demo tickets = %d, want %d", ticketCount, len(demoTickets()))
+	}
+
+	wantStatus := map[string]int{
+		"Open":            0,
+		"Solved":          0,
+		"Client Approved": 0,
+		"Closed":          0,
+	}
+	for _, ticket := range demoTickets() {
+		wantStatus[ticket.status]++
+	}
+	rows, err := db.QueryContext(ctx, `SELECT status, COUNT(*) FROM tickets WHERE title LIKE $1 GROUP BY status`, demoTicketPrefix+"%")
+	if err != nil {
+		t.Fatalf("status counts: %v", err)
+	}
+	defer rows.Close()
+	gotStatus := map[string]int{}
+	for rows.Next() {
+		var status string
+		var n int
+		if err := rows.Scan(&status, &n); err != nil {
+			t.Fatalf("scan status: %v", err)
+		}
+		gotStatus[status] = n
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("status rows: %v", err)
+	}
+	for status, n := range wantStatus {
+		if gotStatus[status] != n {
+			t.Fatalf("status %q count = %d, want %d", status, gotStatus[status], n)
+		}
+	}
+
+	var suspended int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tickets WHERE title LIKE $1 AND is_suspended`, demoTicketPrefix+"%").Scan(&suspended); err != nil {
+		t.Fatalf("count suspended: %v", err)
+	}
+	if suspended != 1 {
+		t.Fatalf("suspended tickets = %d, want 1", suspended)
+	}
+
+	var pending int
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM ticket_handovers h
+		JOIN tickets t ON t.id = h.ticket_id
+		WHERE t.title LIKE $1 AND h.status = 'Pending'
+	`, demoTicketPrefix+"%").Scan(&pending); err != nil {
+		t.Fatalf("count handovers: %v", err)
+	}
+	if pending != 1 {
+		t.Fatalf("pending handovers = %d, want 1", pending)
+	}
+
+	var unassigned int
+	if err := db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM tickets
+		WHERE title LIKE $1 AND assigned_to IS NULL AND status = 'Open'
+	`, demoTicketPrefix+"%").Scan(&unassigned); err != nil {
+		t.Fatalf("count unassigned: %v", err)
+	}
+	if unassigned != 1 {
+		t.Fatalf("unassigned open tickets = %d, want 1", unassigned)
+	}
+}
+
+func openSeedDB(t *testing.T, ctx context.Context) *sql.DB {
+	t.Helper()
+
+	postgresContainer, err := postgres.Run(ctx,
+		"postgres:15-alpine",
+		postgres.WithDatabase("testdb"),
+		postgres.WithUsername("user"),
+		postgres.WithPassword("password"),
+		testcontainers.WithWaitStrategy(
+			wait.ForLog("database system is ready to accept connections").
+				WithOccurrence(2).
+				WithStartupTimeout(60*time.Second),
+		),
+	)
+	if err != nil {
+		t.Fatalf("Failed to start container: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := postgresContainer.Terminate(ctx); err != nil {
+			t.Errorf("Failed to terminate container: %v", err)
+		}
+	})
+
+	connStr, err := postgresContainer.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		t.Fatalf("Failed to get connection string: %v", err)
+	}
+
+	db, err := sql.Open("postgres", connStr)
+	if err != nil {
+		t.Fatalf("Failed to connect to db: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = db.Close()
+	})
+
+	if err := db.Ping(); err != nil {
+		t.Fatalf("Failed to ping db: %v", err)
+	}
+
+	err = filepath.WalkDir("../../sql/schema", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || !strings.HasSuffix(d.Name(), ".sql") {
+			return nil
+		}
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		parts := strings.Split(string(content), "-- +goose Down")
+		if len(parts) == 0 {
+			return nil
+		}
+		if _, err = db.Exec(parts[0]); err != nil {
+			return fmt.Errorf("error executing %s: %v", path, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Failed to run migrations: %v", err)
+	}
+	return db
+}

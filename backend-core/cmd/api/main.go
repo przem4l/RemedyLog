@@ -213,6 +213,18 @@ func run() error {
 		logger.Error("Failed to fetch initial active tickets count", "error", err)
 	}
 
+	if seedEnabled(os.Getenv("SEED_DEMO")) {
+		seedCtx, seedCancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer seedCancel()
+		if err := seedDemo(seedCtx, db, env, logger); err != nil {
+			return fmt.Errorf("demo seed: %w", err)
+		}
+		activeTicketsCount, err = dbQueries.GetGlobalActiveTicketsCount(context.Background())
+		if err == nil {
+			cfg.ActiveTicketsGauge.Set(float64(activeTicketsCount))
+		}
+	}
+
 	server := &http.Server{
 		Addr:              ":" + port,
 		Handler:           cfg.SetupRouter(),
