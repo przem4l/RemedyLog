@@ -367,7 +367,7 @@ func (cfg *apiConfig) respondHandoverTxError(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if errors.Is(err, errHandoverAssignmentChanged) {
-		cfg.respondWithError(w, r, http.StatusConflict, errHandoverAssignmentChanged.Error(), err)
+		cfg.respondWithError(w, r, http.StatusConflict, "Ticket is no longer assigned to the handover sender", err)
 		return
 	}
 	if errors.Is(err, errHandoverNotPending) {

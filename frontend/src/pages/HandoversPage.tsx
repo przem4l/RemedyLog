@@ -1,13 +1,21 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { ForceAssignForm } from "../components/ForceAssignForm";
+import { HandoverForm } from "../components/HandoverForm";
 import { HandoverRow } from "../components/HandoverRow";
+import { Select } from "../components/Select";
 import { useConfirmAction } from "../components/useConfirmAction";
 import { can } from "../rbac";
-import { forceAssignTargets } from "../tickets/handover";
-import type { Handover, HandoverAdminAction, HandoverResponse, User } from "../types/api";
+import {
+  defaultHandoverTicketId,
+  forceAssignTargets,
+  handoverAssignedTickets,
+  handoverTargets,
+  requestHandoverFromList,
+} from "../tickets/handover";
+import type { Handover, HandoverAdminAction, HandoverResponse, Ticket, User } from "../types/api";
 
 export function HandoversPage() {
   const { client, user } = useAuth();
@@ -20,7 +28,34 @@ export function HandoversPage() {
   const [reassignError, setReassignError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [reassignId, setReassignId] = useState<string | null>(null);
-  const { request, dialog } = useConfirmAction(Boolean(busyId));
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createBusy, setCreateBusy] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const [createTickets, setCreateTickets] = useState<Ticket[] | null>(null);
+  const [ticketId, setTicketId] = useState("");
+  const [flash, setFlash] = useState("");
+  const { request, dialog } = useConfirmAction(Boolean(busyId) || createBusy);
+
+  const pendingTicketIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const item of mine ?? []) {
+      ids.add(item.ticket_id);
+    }
+    for (const item of all ?? []) {
+      ids.add(item.ticket_id);
+    }
+    return ids;
+  }, [mine, all]);
+
+  const assigned = useMemo(
+    () => handoverAssignedTickets(createTickets ?? [], user?.id ?? ""),
+    [createTickets, user?.id],
+  );
+
+  const selectedPending = Boolean(ticketId) && pendingTicketIds.has(ticketId);
+  const pendingHint = selectedPending
+    ? "This ticket already has a pending handover. Accept, reject, or cancel it first."
+    : "";
 
   useEffect(() => {
     let cancelled = false;
@@ -139,9 +174,132 @@ export function HandoversPage() {
     }
   }
 
+  async function openCreate() {
+    if (!user || createBusy) {
+      return;
+    }
+    setCreateOpen(true);
+    setCreateError("");
+    setFlash("");
+    setCreateTickets(null);
+    setTicketId("");
+    setCreateBusy(true);
+    try {
+      const [tickets, users] = await Promise.all([
+        client.listTickets(100, 0, "", { assigned: "me", status: "Open" }),
+        staffUsers !== null ? Promise.resolve(staffUsers) : client.listUsers(),
+      ]);
+      setStaffUsers(users);
+      setCreateTickets(tickets);
+      setTicketId(defaultHandoverTicketId(tickets, user.id, pendingTicketIds));
+    } catch (err) {
+      setCreateError(err instanceof ApiError ? err.message : "Couldn't load tickets.");
+      setCreateTickets([]);
+      setStaffUsers((prev) => prev ?? []);
+    } finally {
+      setCreateBusy(false);
+    }
+  }
+
+  async function onCreate(toUser: string, reason: string) {
+    if (createBusy) {
+      return;
+    }
+    setCreateBusy(true);
+    setCreateError("");
+    try {
+      const result = await requestHandoverFromList({
+        ticketId,
+        toUser,
+        reason,
+        pendingTicketIds,
+        createHandover: client.createHandover,
+        listPending: client.listPendingHandovers,
+        listAll: senior ? client.listAllHandovers : undefined,
+      });
+      if (!result.created) {
+        return;
+      }
+      setMine(result.mine);
+      if (result.all !== undefined) {
+        setAll(result.all);
+      }
+      setCreateOpen(false);
+      setFlash("Handover requested.");
+    } catch (err) {
+      setCreateError(err instanceof ApiError ? err.message : "Something went wrong.");
+    } finally {
+      setCreateBusy(false);
+    }
+  }
+
   return (
     <main className="page page-app">
       <h1 className="brand">Handovers</h1>
+      {flash ? <p className="muted">{flash}</p> : null}
+      {!createOpen ? (
+        <button
+          className="pill"
+          type="button"
+          disabled={createBusy}
+          onClick={() => void openCreate()}
+        >
+          New handover
+        </button>
+      ) : (
+        <section>
+          {createTickets === null ? <p className="muted">Loading…</p> : null}
+          {createTickets && assigned.length === 0 && !createError ? (
+            <p className="muted">No open tickets assigned to you.</p>
+          ) : null}
+          {createTickets && assigned.length > 0 ? (
+            <>
+              <label className="field">
+                <span>Ticket</span>
+                <Select
+                  value={ticketId}
+                  onChange={setTicketId}
+                  disabled={createBusy}
+                  options={assigned.map((ticket) => ({
+                    value: ticket.id,
+                    label: pendingTicketIds.has(ticket.id)
+                      ? `${ticket.title} (pending)`
+                      : ticket.title,
+                  }))}
+                />
+              </label>
+              {staffUsers === null ? (
+                <p className="muted">Loading…</p>
+              ) : (
+                <HandoverForm
+                  users={handoverTargets(staffUsers, user?.id ?? "")}
+                  busy={createBusy}
+                  error={createError || pendingHint}
+                  onSubmit={onCreate}
+                  onCancel={() => {
+                    setCreateOpen(false);
+                    setCreateError("");
+                  }}
+                />
+              )}
+            </>
+          ) : null}
+          {createError && assigned.length === 0 ? <p className="error">{createError}</p> : null}
+          {createTickets && assigned.length === 0 ? (
+            <button
+              className="pill pill-inline"
+              type="button"
+              disabled={createBusy}
+              onClick={() => {
+                setCreateOpen(false);
+                setCreateError("");
+              }}
+            >
+              Cancel
+            </button>
+          ) : null}
+        </section>
+      )}
       <section>
         <p className="muted">For me</p>
         {error ? <p className="error">{error}</p> : null}
@@ -180,10 +338,7 @@ export function HandoversPage() {
           {allError ? <p className="error">{allError}</p> : null}
           {all === null ? <p className="muted">Loading…</p> : null}
           {all && all.length === 0 && !allError ? (
-            <p className="muted">
-              No pending handovers. To create one, open a ticket assigned to you and choose
-              Handover.
-            </p>
+            <p className="muted">No pending handovers.</p>
           ) : null}
           {all && all.length > 0 ? (
             <ul className="ticket-list">
