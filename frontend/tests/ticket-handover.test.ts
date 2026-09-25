@@ -1,7 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { forceAssignTargets, handoverTargets } from "../src/tickets/handover";
-import type { User } from "../src/types/api";
+import {
+  defaultHandoverTicketId,
+  forceAssignTargets,
+  handoverAssignedTickets,
+  handoverEligibleTickets,
+  handoverTargets,
+  requestHandoverFromList,
+} from "../src/tickets/handover";
+import type { Handover, Ticket, User } from "../src/types/api";
 
 function user(id: string, role: string, email = `${id}@ghost.local`): User {
   return {
@@ -22,6 +29,117 @@ describe("handover targets", () => {
       user("senior-1", "senior"),
     ];
     expect(handoverTargets(users, "me").map((item) => item.id)).toEqual(["mid-1", "senior-1"]);
+  });
+});
+
+function ticket(overrides: Partial<Ticket> = {}): Ticket {
+  return {
+    id: "t1",
+    created_at: "",
+    updated_at: "",
+    title: "x",
+    description: "",
+    status: "Open",
+    user_id: "client-1",
+    category: "Hardware",
+    subcategory: null,
+    priority: "Low",
+    assigned_to: "me",
+    is_suspended: false,
+    ...overrides,
+  };
+}
+
+describe("handover eligible tickets", () => {
+  it("keeps my open assigned tickets that are not pending", () => {
+    const tickets = [
+      ticket({ id: "ok" }),
+      ticket({ id: "other", assigned_to: "them" }),
+      ticket({ id: "solved", status: "Solved" }),
+      ticket({ id: "paused", is_suspended: true }),
+      ticket({ id: "trashed", deleted_at: "2026-01-01T00:00:00Z" }),
+      ticket({ id: "pending" }),
+    ];
+    expect(handoverAssignedTickets(tickets, "me").map((item) => item.id)).toEqual([
+      "ok",
+      "pending",
+    ]);
+    expect(handoverEligibleTickets(tickets, "me", ["pending"]).map((item) => item.id)).toEqual([
+      "ok",
+    ]);
+    expect(defaultHandoverTicketId(tickets, "me", ["pending"])).toBe("ok");
+    expect(defaultHandoverTicketId(tickets, "me", ["ok", "pending"])).toBe("ok");
+    expect(defaultHandoverTicketId(tickets, "nobody")).toBe("");
+  });
+});
+
+describe("handovers page create flow", () => {
+  function handover(id: string, ticketId: string): Handover {
+    return {
+      id,
+      ticket_id: ticketId,
+      from_user: "me",
+      to_user: "mid-1",
+      status: "Pending",
+      reason: "need backup",
+      created_at: "",
+      updated_at: "",
+    };
+  }
+
+  it("creates then reloads pending for the current user", async () => {
+    const created = handover("h1", "ok");
+    const createHandover = vi.fn().mockResolvedValue(created);
+    const listPending = vi.fn().mockResolvedValue([created]);
+    const listAll = vi.fn();
+    await expect(
+      requestHandoverFromList({
+        ticketId: "ok",
+        toUser: "mid-1",
+        reason: "need backup",
+        createHandover,
+        listPending,
+      }),
+    ).resolves.toEqual({ created: true, mine: [created] });
+    expect(createHandover).toHaveBeenCalledWith("ok", "mid-1", "need backup");
+    expect(listPending).toHaveBeenCalledOnce();
+    expect(listAll).not.toHaveBeenCalled();
+  });
+
+  it("reloads all pending after create when the viewer can list them", async () => {
+    const created = handover("h1", "ok");
+    const createHandover = vi.fn().mockResolvedValue(created);
+    const listPending = vi.fn().mockResolvedValue([]);
+    const listAll = vi.fn().mockResolvedValue([created]);
+    await expect(
+      requestHandoverFromList({
+        ticketId: "ok",
+        toUser: "mid-1",
+        reason: "need backup",
+        createHandover,
+        listPending,
+        listAll,
+      }),
+    ).resolves.toEqual({ created: true, mine: [], all: [created] });
+    expect(listPending).toHaveBeenCalledOnce();
+    expect(listAll).toHaveBeenCalledOnce();
+  });
+
+  it("does not create when the ticket already has a pending handover", async () => {
+    const createHandover = vi.fn();
+    const listPending = vi.fn();
+    await expect(
+      requestHandoverFromList({
+        ticketId: "pending",
+        toUser: "mid-1",
+        reason: "need backup",
+        pendingTicketIds: ["pending"],
+        createHandover,
+        listPending,
+      }),
+    ).resolves.toEqual({ created: false, mine: [] });
+    expect(createHandover).not.toHaveBeenCalled();
+    expect(listPending).not.toHaveBeenCalled();
   });
 });
 
