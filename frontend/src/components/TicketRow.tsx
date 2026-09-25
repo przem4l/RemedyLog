@@ -1,14 +1,14 @@
 import { Link } from "react-router";
 
 import { canClaimTicket, canOpenTicket } from "../tickets/access";
-import { formatSlaLabel, slaKind, statusProgress } from "../tickets/format";
+import { formatPurgeLabel, formatSlaLabel, slaKind, statusProgress } from "../tickets/format";
 import type { Ticket } from "../types/api";
 import { CategoryThumb } from "./CategoryThumb";
 
 function TicketCopy({ ticket, now }: { ticket: Ticket; now?: Date }) {
   const at = now ?? new Date();
-  const kind = slaKind(ticket, at);
-  const sla = formatSlaLabel(ticket, at);
+  const kind = ticket.deleted_at ? "muted" : slaKind(ticket, at);
+  const sla = ticket.deleted_at ? formatPurgeLabel(ticket, at) : formatSlaLabel(ticket, at);
   const category = ticket.subcategory
     ? `${ticket.category}/${ticket.subcategory}`
     : ticket.category;

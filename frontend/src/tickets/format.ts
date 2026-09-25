@@ -52,6 +52,22 @@ export function formatSlaLabel(ticket: Ticket, now = new Date()): string {
   return `${Math.floor(hours / 24)}d left`;
 }
 
+export function formatPurgeLabel(ticket: Ticket, now = new Date()): string {
+  const at = ticket.purge_at ?? ticket.deleted_at;
+  if (!at) {
+    return "";
+  }
+  const remainingMs = new Date(at).getTime() - now.getTime();
+  if (Number.isNaN(remainingMs)) {
+    return "";
+  }
+  if (remainingMs <= 0) {
+    return "Purge due";
+  }
+  const days = Math.ceil(remainingMs / 86_400_000);
+  return days === 1 ? "1d until purge" : `${days}d until purge`;
+}
+
 export function formatTicketMeta(ticket: Ticket, now = new Date()): string {
   const category = ticket.subcategory
     ? `${ticket.category}/${ticket.subcategory}`

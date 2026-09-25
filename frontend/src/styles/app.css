@@ -933,6 +933,30 @@
   margin-top: 2rem;
 }
 
+.ticket-actions-compact {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0;
+}
+
+.ticket-actions-compact .action-secondary {
+  justify-content: flex-start;
+}
+
+.trash-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.trash-item .ticket-row {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
 .action-secondary {
   display: flex;
   flex-wrap: wrap;

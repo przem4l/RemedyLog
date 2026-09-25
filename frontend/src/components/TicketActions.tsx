@@ -5,11 +5,13 @@ export function TicketActions({
   primary,
   overflow,
   busy,
+  compact,
   onAction,
 }: {
   primary: TicketAction | null;
   overflow: TicketAction[];
   busy: boolean;
+  compact?: boolean;
   onAction: (id: TicketActionId) => void;
 }) {
   const { request, dialog } = useConfirmAction(busy);
@@ -19,10 +21,10 @@ export function TicketActions({
   }
 
   return (
-    <div className="ticket-actions">
+    <div className={compact ? "ticket-actions ticket-actions-compact" : "ticket-actions"}>
       {primary ? (
         <button
-          className="pill"
+          className={compact ? "pill pill-inline" : "pill"}
           type="button"
           disabled={busy}
           onClick={() => request(primary.id, () => onAction(primary.id))}

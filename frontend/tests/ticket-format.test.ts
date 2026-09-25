@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  formatPurgeLabel,
   formatSlaLabel,
   formatTicketMeta,
   shortId,
@@ -58,6 +59,16 @@ describe("ticket format", () => {
     expect(formatTicketMeta(ticket({ sla_deadline: "2026-09-08T15:00:00Z" }), now)).toBe(
       "High · Hardware/Printer · 3h left · 1/3",
     );
+  });
+
+  it("counts days until purge", () => {
+    expect(formatPurgeLabel(ticket({ purge_at: "2026-09-10T12:00:00Z" }), now)).toBe(
+      "2d until purge",
+    );
+    expect(formatPurgeLabel(ticket({ purge_at: "2026-09-09T00:00:00Z" }), now)).toBe(
+      "1d until purge",
+    );
+    expect(formatPurgeLabel(ticket({ purge_at: "2026-09-08T11:00:00Z" }), now)).toBe("Purge due");
   });
 
   it("builds detail metrics for SLA, priority, and status", () => {
