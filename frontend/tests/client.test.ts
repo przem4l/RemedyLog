@@ -404,9 +404,7 @@ describe("createApiClient", () => {
     const store = memoryStore();
     store.setAccess("tok");
     const client = createApiClient(store, async (input, init) => {
-      expect(String(input)).toBe(
-        "/api/trash?limit=25&offset=0&q=vpn&assigned=me&sort=priority",
-      );
+      expect(String(input)).toBe("/api/trash?limit=25&offset=0&q=vpn&assigned=me&sort=priority");
       expect(init?.method ?? "GET").toBe("GET");
       expect(authHeader(init)).toBe("Bearer tok");
       return jsonResponse(200, []);

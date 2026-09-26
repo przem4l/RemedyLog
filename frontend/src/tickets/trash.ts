@@ -64,7 +64,9 @@ export function trashListOptions(query: TrashQuery): TicketListFilter {
   };
 }
 
-export function trashEmptyMessage(query: Pick<TrashQuery, "q" | "status" | "priority" | "category">): string {
+export function trashEmptyMessage(
+  query: Pick<TrashQuery, "q" | "status" | "priority" | "category">,
+): string {
   if (query.q) {
     return "No tickets match this search.";
   }
