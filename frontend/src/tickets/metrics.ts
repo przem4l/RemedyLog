@@ -35,7 +35,7 @@ export const queueSorts: { id: QueueSort; label: string }[] = [
 export type TicketListFilter = {
   assigned?: "me" | "none" | "any" | string;
   suspended?: boolean;
-  sort?: QueueSort;
+  sort?: string;
   status?: string;
   priority?: string;
   category?: string;

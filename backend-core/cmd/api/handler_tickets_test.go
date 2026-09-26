@@ -691,6 +691,7 @@ func TestParseTicketSort(t *testing.T) {
 		{"/api/tickets?sort=sla", "sla", false},
 		{"/api/tickets?sort=priority", "priority", false},
 		{"/api/tickets?sort=updated", "updated", false},
+		{"/api/tickets?sort=purge", "purge", false},
 		{"/api/tickets?sort=nope", "", true},
 	}
 	for _, tc := range cases {
@@ -1640,9 +1641,14 @@ func TestHandlerTicketsTrashList(t *testing.T) {
 	defer ctrl.Finish()
 	testDB := database.NewMockQuerier(ctrl)
 	testDB.EXPECT().GetDeletedTicketsForUser(gomock.Any(), database.GetDeletedTicketsForUserParams{
-		UserID: ownerID,
-		Limit:  25,
-		Offset: 0,
+		UserID:            ownerID,
+		Limit:             25,
+		Offset:            0,
+		Q:                 "",
+		SearchDescription: false,
+		Assigned:          "any",
+		ViewerID:          uuid.NullUUID{UUID: ownerID, Valid: true},
+		Sort:              "newest",
 	}).Return([]database.Ticket{{ID: uuid.New(), UserID: ownerID}}, nil)
 
 	cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
@@ -1651,6 +1657,111 @@ func TestHandlerTicketsTrashList(t *testing.T) {
 	cfg.handlerTicketsTrashList(rec, req, database.User{ID: ownerID, Role: "client"})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestHandlerTicketsTrashListSearch(t *testing.T) {
+	ownerID := uuid.New()
+	ticketID := uuid.New()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	testDB := database.NewMockQuerier(ctrl)
+	testDB.EXPECT().GetDeletedTicketsForUser(gomock.Any(), database.GetDeletedTicketsForUserParams{
+		UserID:            ownerID,
+		Limit:             25,
+		Offset:            0,
+		Q:                 "vpn",
+		SearchDescription: true,
+		Assigned:          "any",
+		ViewerID:          uuid.NullUUID{UUID: ownerID, Valid: true},
+		Sort:              "newest",
+	}).Return([]database.Ticket{{ID: ticketID, UserID: ownerID, Title: "VPN down"}}, nil)
+	seniorID := uuid.New()
+	testDB.EXPECT().GetAllDeletedTickets(gomock.Any(), database.GetAllDeletedTicketsParams{
+		Limit:             25,
+		Offset:            0,
+		Q:                 "client@",
+		SearchDescription: true,
+		Assigned:          "any",
+		ViewerID:          uuid.NullUUID{UUID: seniorID, Valid: true},
+		Sort:              "newest",
+	}).Return([]database.Ticket{{ID: ticketID, UserID: ownerID, Title: "VPN down"}}, nil)
+
+	cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
+
+	clientReq := httptest.NewRequest(http.MethodGet, "/api/trash?q=vpn", nil)
+	clientRec := httptest.NewRecorder()
+	cfg.handlerTicketsTrashList(clientRec, clientReq, database.User{ID: ownerID, Role: "client"})
+	if clientRec.Code != http.StatusOK {
+		t.Fatalf("client search expected 200, got %d: %s", clientRec.Code, clientRec.Body.String())
+	}
+
+	seniorReq := httptest.NewRequest(http.MethodGet, "/api/trash?q=client%40", nil)
+	seniorRec := httptest.NewRecorder()
+	cfg.handlerTicketsTrashList(seniorRec, seniorReq, database.User{ID: seniorID, Role: "senior"})
+	if seniorRec.Code != http.StatusOK {
+		t.Fatalf("senior search expected 200, got %d: %s", seniorRec.Code, seniorRec.Body.String())
+	}
+
+	testDB.EXPECT().GetDeletedTicketsForUser(gomock.Any(), database.GetDeletedTicketsForUserParams{
+		UserID:            ownerID,
+		Limit:             25,
+		Offset:            0,
+		Q:                 "other@",
+		SearchDescription: true,
+		Assigned:          "any",
+		ViewerID:          uuid.NullUUID{UUID: ownerID, Valid: true},
+		Sort:              "newest",
+	}).Return([]database.Ticket{}, nil)
+	scopedReq := httptest.NewRequest(http.MethodGet, "/api/trash?q=other%40", nil)
+	scopedRec := httptest.NewRecorder()
+	cfg.handlerTicketsTrashList(scopedRec, scopedReq, database.User{ID: ownerID, Role: "client"})
+	if scopedRec.Code != http.StatusOK {
+		t.Fatalf("client scoped search expected 200, got %d: %s", scopedRec.Code, scopedRec.Body.String())
+	}
+}
+
+func TestHandlerTicketsTrashListFilters(t *testing.T) {
+	ownerID := uuid.New()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	testDB := database.NewMockQuerier(ctrl)
+	testDB.EXPECT().GetDeletedTicketsForUser(gomock.Any(), database.GetDeletedTicketsForUserParams{
+		UserID:            ownerID,
+		Limit:             25,
+		Offset:            0,
+		Q:                 "",
+		SearchDescription: false,
+		Assigned:          "any",
+		ViewerID:          uuid.NullUUID{UUID: ownerID, Valid: true},
+		Sort:              "priority",
+		Status:            "Open",
+		Priority:          "High",
+		Category:          "Network",
+	}).Return([]database.Ticket{}, nil)
+	testDB.EXPECT().GetDeletedTicketsForUser(gomock.Any(), database.GetDeletedTicketsForUserParams{
+		UserID:            ownerID,
+		Limit:             25,
+		Offset:            0,
+		Q:                 "",
+		SearchDescription: false,
+		Assigned:          "any",
+		ViewerID:          uuid.NullUUID{UUID: ownerID, Valid: true},
+		Sort:              "purge",
+	}).Return([]database.Ticket{}, nil)
+
+	cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
+	req := httptest.NewRequest(http.MethodGet, "/api/trash?sort=priority&status=Open&priority=High&category=Network", nil)
+	rec := httptest.NewRecorder()
+	cfg.handlerTicketsTrashList(rec, req, database.User{ID: ownerID, Role: "client"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	purgeReq := httptest.NewRequest(http.MethodGet, "/api/trash?sort=purge", nil)
+	purgeRec := httptest.NewRecorder()
+	cfg.handlerTicketsTrashList(purgeRec, purgeReq, database.User{ID: ownerID, Role: "client"})
+	if purgeRec.Code != http.StatusOK {
+		t.Fatalf("purge sort expected 200, got %d: %s", purgeRec.Code, purgeRec.Body.String())
 	}
 }
 

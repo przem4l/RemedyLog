@@ -202,40 +202,8 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 }
 
 func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, user database.User) {
-	limit, offset := parseTicketPage(r)
-	q, searchDescription := parseTicketSearch(r)
-	assigned, suspended, err := parseTicketQueueFilter(r)
-	if err != nil {
-		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), err)
-		return
-	}
-	if assigned == "none" && getRoleLevel(user.Role) < getRoleLevel("junior") {
-		cfg.respondWithError(w, r, http.StatusBadRequest, "Inbox is not available", nil)
-		return
-	}
-	assignedKey := assigned
-	assigneeID := uuid.NullUUID{}
-	if assigned != "me" && assigned != "none" && assigned != "any" {
-		if getRoleLevel(user.Role) < getRoleLevel("senior") {
-			cfg.respondWithError(w, r, http.StatusForbidden, "Cannot list another technician's tickets", nil)
-			return
-		}
-		parsed, err := uuid.Parse(assigned)
-		if err != nil {
-			cfg.respondWithError(w, r, http.StatusBadRequest, "assigned must be me, none, any, or a user id", err)
-			return
-		}
-		assignedKey = "user"
-		assigneeID = uuid.NullUUID{UUID: parsed, Valid: true}
-	}
-	sort, err := parseTicketSort(r)
-	if err != nil {
-		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), err)
-		return
-	}
-	facets, err := parseTicketFacets(r)
-	if err != nil {
-		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), err)
+	query, ok := cfg.parseTicketListQuery(w, r, user)
+	if !ok {
 		return
 	}
 
@@ -243,54 +211,55 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 	defer cancel()
 
 	var tickets []database.Ticket
+	var err error
 
 	switch {
 	case getRoleLevel(user.Role) >= getRoleLevel("senior"):
 		tickets, err = cfg.DB.GetAllTickets(ctx, database.GetAllTicketsParams{
-			Limit:             limit,
-			Offset:            offset,
-			Q:                 q,
-			SearchDescription: searchDescription,
-			Assigned:          assignedKey,
-			AssigneeID:        assigneeID,
-			ViewerID:          uuid.NullUUID{UUID: user.ID, Valid: true},
-			Suspended:         suspended,
-			Sort:              sort,
-			Status:            facets.Status,
-			Priority:          facets.Priority,
-			Category:          facets.Category,
+			Limit:             query.Limit,
+			Offset:            query.Offset,
+			Q:                 query.Q,
+			SearchDescription: query.SearchDescription,
+			Assigned:          query.Assigned,
+			AssigneeID:        query.AssigneeID,
+			ViewerID:          query.ViewerID,
+			Suspended:         query.Suspended,
+			Sort:              query.Sort,
+			Status:            query.Facets.Status,
+			Priority:          query.Facets.Priority,
+			Category:          query.Facets.Category,
 		})
 	case getRoleLevel(user.Role) >= getRoleLevel("junior"):
 		tickets, err = cfg.DB.GetTicketsForTechnician(ctx, database.GetTicketsForTechnicianParams{
 			UserID:            user.ID,
-			Limit:             limit,
-			Offset:            offset,
-			Q:                 q,
-			SearchDescription: searchDescription,
-			Assigned:          assignedKey,
-			AssigneeID:        assigneeID,
-			ViewerID:          uuid.NullUUID{UUID: user.ID, Valid: true},
-			Suspended:         suspended,
-			Sort:              sort,
-			Status:            facets.Status,
-			Priority:          facets.Priority,
-			Category:          facets.Category,
+			Limit:             query.Limit,
+			Offset:            query.Offset,
+			Q:                 query.Q,
+			SearchDescription: query.SearchDescription,
+			Assigned:          query.Assigned,
+			AssigneeID:        query.AssigneeID,
+			ViewerID:          query.ViewerID,
+			Suspended:         query.Suspended,
+			Sort:              query.Sort,
+			Status:            query.Facets.Status,
+			Priority:          query.Facets.Priority,
+			Category:          query.Facets.Category,
 		})
 	default:
 		tickets, err = cfg.DB.GetTicketsForUser(ctx, database.GetTicketsForUserParams{
 			UserID:            user.ID,
-			Limit:             limit,
-			Offset:            offset,
-			Q:                 q,
-			SearchDescription: searchDescription,
-			Assigned:          assignedKey,
-			AssigneeID:        assigneeID,
-			ViewerID:          uuid.NullUUID{UUID: user.ID, Valid: true},
-			Suspended:         suspended,
-			Sort:              sort,
-			Status:            facets.Status,
-			Priority:          facets.Priority,
-			Category:          facets.Category,
+			Limit:             query.Limit,
+			Offset:            query.Offset,
+			Q:                 query.Q,
+			SearchDescription: query.SearchDescription,
+			Assigned:          query.Assigned,
+			AssigneeID:        query.AssigneeID,
+			ViewerID:          query.ViewerID,
+			Suspended:         query.Suspended,
+			Sort:              query.Sort,
+			Status:            query.Facets.Status,
+			Priority:          query.Facets.Priority,
+			Category:          query.Facets.Category,
 		})
 	}
 	if err != nil {
@@ -692,6 +661,70 @@ func parseTicketSearch(r *http.Request) (q string, searchDescription bool) {
 	return q, utf8.RuneCountInString(q) >= 3
 }
 
+type ticketListQuery struct {
+	Limit             int32
+	Offset            int32
+	Q                 string
+	SearchDescription bool
+	Assigned          string
+	AssigneeID        uuid.NullUUID
+	ViewerID          uuid.NullUUID
+	Suspended         bool
+	Sort              string
+	Facets            ticketFacets
+}
+
+func (cfg *apiConfig) parseTicketListQuery(w http.ResponseWriter, r *http.Request, user database.User) (ticketListQuery, bool) {
+	limit, offset := parseTicketPage(r)
+	q, searchDescription := parseTicketSearch(r)
+	assigned, suspended, err := parseTicketQueueFilter(r)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), err)
+		return ticketListQuery{}, false
+	}
+	if assigned == "none" && getRoleLevel(user.Role) < getRoleLevel("junior") {
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Inbox is not available", nil)
+		return ticketListQuery{}, false
+	}
+	assignedKey := assigned
+	assigneeID := uuid.NullUUID{}
+	if assigned != "me" && assigned != "none" && assigned != "any" {
+		if getRoleLevel(user.Role) < getRoleLevel("senior") {
+			cfg.respondWithError(w, r, http.StatusForbidden, "Cannot list another technician's tickets", nil)
+			return ticketListQuery{}, false
+		}
+		parsed, err := uuid.Parse(assigned)
+		if err != nil {
+			cfg.respondWithError(w, r, http.StatusBadRequest, "assigned must be me, none, any, or a user id", err)
+			return ticketListQuery{}, false
+		}
+		assignedKey = "user"
+		assigneeID = uuid.NullUUID{UUID: parsed, Valid: true}
+	}
+	sort, err := parseTicketSort(r)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), err)
+		return ticketListQuery{}, false
+	}
+	facets, err := parseTicketFacets(r)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), err)
+		return ticketListQuery{}, false
+	}
+	return ticketListQuery{
+		Limit:             limit,
+		Offset:            offset,
+		Q:                 q,
+		SearchDescription: searchDescription,
+		Assigned:          assignedKey,
+		AssigneeID:        assigneeID,
+		ViewerID:          uuid.NullUUID{UUID: user.ID, Valid: true},
+		Suspended:         suspended,
+		Sort:              sort,
+		Facets:            facets,
+	}, true
+}
+
 func parseTicketQueueFilter(r *http.Request) (assigned string, suspended bool, err error) {
 	assigned = r.URL.Query().Get("assigned")
 	if assigned == "" {
@@ -713,10 +746,10 @@ func parseTicketSort(r *http.Request) (string, error) {
 		sort = "newest"
 	}
 	switch sort {
-	case "newest", "sla", "priority", "updated":
+	case "newest", "sla", "priority", "updated", "purge":
 		return sort, nil
 	default:
-		return "", errors.New("sort must be newest, sla, priority, or updated")
+		return "", errors.New("sort must be newest, sla, priority, updated, or purge")
 	}
 }
 
@@ -769,7 +802,10 @@ func parseTicketPage(r *http.Request) (limit, offset int32) {
 }
 
 func (cfg *apiConfig) handlerTicketsTrashList(w http.ResponseWriter, r *http.Request, user database.User) {
-	limit, offset := parseTicketPage(r)
+	query, ok := cfg.parseTicketListQuery(w, r, user)
+	if !ok {
+		return
+	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
@@ -778,14 +814,34 @@ func (cfg *apiConfig) handlerTicketsTrashList(w http.ResponseWriter, r *http.Req
 	var err error
 	if getRoleLevel(user.Role) >= roleLevelSenior {
 		tickets, err = cfg.DB.GetAllDeletedTickets(ctx, database.GetAllDeletedTicketsParams{
-			Limit:  limit,
-			Offset: offset,
+			Limit:             query.Limit,
+			Offset:            query.Offset,
+			Q:                 query.Q,
+			SearchDescription: query.SearchDescription,
+			Assigned:          query.Assigned,
+			ViewerID:          query.ViewerID,
+			AssigneeID:        query.AssigneeID,
+			Suspended:         query.Suspended,
+			Status:            query.Facets.Status,
+			Priority:          query.Facets.Priority,
+			Category:          query.Facets.Category,
+			Sort:              query.Sort,
 		})
 	} else {
 		tickets, err = cfg.DB.GetDeletedTicketsForUser(ctx, database.GetDeletedTicketsForUserParams{
-			UserID: user.ID,
-			Limit:  limit,
-			Offset: offset,
+			UserID:            user.ID,
+			Limit:             query.Limit,
+			Offset:            query.Offset,
+			Q:                 query.Q,
+			SearchDescription: query.SearchDescription,
+			Assigned:          query.Assigned,
+			ViewerID:          query.ViewerID,
+			AssigneeID:        query.AssigneeID,
+			Suspended:         query.Suspended,
+			Status:            query.Facets.Status,
+			Priority:          query.Facets.Priority,
+			Category:          query.Facets.Category,
+			Sort:              query.Sort,
 		})
 	}
 	if err != nil {
