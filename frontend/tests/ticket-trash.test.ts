@@ -48,9 +48,11 @@ describe("trash list actions", () => {
   it("parses trash search and sort from the URL", () => {
     expect(parseTrashSearch(new URLSearchParams("q=vpn&sort=purge")).sort).toBe("purge");
     expect(parseTrashSearch(new URLSearchParams("sort=sla")).sort).toBe("newest");
-    expect(writeTrashSearch({ q: "", sort: "purge", status: "", priority: "", category: "" }).get("sort")).toBe(
-      "purge",
-    );
+    expect(
+      writeTrashSearch({ q: "", sort: "purge", status: "", priority: "", category: "" }).get(
+        "sort",
+      ),
+    ).toBe("purge");
   });
 
   it("offers restore and delete forever on a trashed row", () => {
