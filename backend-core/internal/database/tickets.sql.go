@@ -240,19 +240,79 @@ func (q *Queries) GetActiveTicketsCount(ctx context.Context, assignedTo uuid.Nul
 }
 
 const getAllDeletedTickets = `-- name: GetAllDeletedTickets :many
-SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by FROM tickets
-WHERE deleted_at IS NOT NULL
-ORDER BY deleted_at DESC
+SELECT tickets.id, tickets.created_at, tickets.updated_at, tickets.title, tickets.description, tickets.status, tickets.user_id, tickets.category, tickets.subcategory, tickets.priority, tickets.sla_deadline, tickets.assigned_to, tickets.is_suspended, tickets.suspended_at, tickets.deleted_at, tickets.deleted_by
+FROM tickets
+LEFT JOIN users AS owners ON owners.id = tickets.user_id
+LEFT JOIN users AS assignees ON assignees.id = tickets.assigned_to
+WHERE tickets.deleted_at IS NOT NULL
+  AND (
+    $3::text = ''
+    OR tickets.title ILIKE '%' || $3 || '%'
+    OR owners.email ILIKE '%' || $3 || '%'
+    OR assignees.email ILIKE '%' || $3 || '%'
+    OR tickets.id::text ILIKE '%' || $3 || '%'
+    OR (
+      $4::bool
+      AND (
+        ' ' || regexp_replace(lower(tickets.description), '[^[:alnum:]]+', ' ', 'g') || ' '
+      ) LIKE '% ' || lower($3) || ' %'
+    )
+  )
+  AND (
+    $5::text = 'any'
+    OR ($5::text = 'me' AND tickets.assigned_to = $6)
+    OR ($5::text = 'none' AND tickets.assigned_to IS NULL AND tickets.status = 'Open')
+    OR ($5::text = 'user' AND tickets.assigned_to = $7)
+  )
+  AND (NOT $8::bool OR tickets.is_suspended)
+  AND ($9::text = '' OR tickets.status = $9)
+  AND ($10::text = '' OR tickets.priority = $10)
+  AND ($11::text = '' OR tickets.category = $11)
+ORDER BY
+  CASE WHEN $12::text = 'purge' THEN tickets.deleted_at END ASC,
+  CASE WHEN $12::text = 'priority' THEN
+    CASE tickets.priority
+      WHEN 'Critical' THEN 1
+      WHEN 'High' THEN 2
+      WHEN 'Medium' THEN 3
+      WHEN 'Low' THEN 4
+      ELSE 5
+    END
+  END ASC,
+  tickets.deleted_at DESC
 LIMIT $1 OFFSET $2
 `
 
 type GetAllDeletedTicketsParams struct {
-	Limit  int32
-	Offset int32
+	Limit             int32
+	Offset            int32
+	Q                 string
+	SearchDescription bool
+	Assigned          string
+	ViewerID          uuid.NullUUID
+	AssigneeID        uuid.NullUUID
+	Suspended         bool
+	Status            string
+	Priority          string
+	Category          string
+	Sort              string
 }
 
 func (q *Queries) GetAllDeletedTickets(ctx context.Context, arg GetAllDeletedTicketsParams) ([]Ticket, error) {
-	rows, err := q.db.QueryContext(ctx, getAllDeletedTickets, arg.Limit, arg.Offset)
+	rows, err := q.db.QueryContext(ctx, getAllDeletedTickets,
+		arg.Limit,
+		arg.Offset,
+		arg.Q,
+		arg.SearchDescription,
+		arg.Assigned,
+		arg.ViewerID,
+		arg.AssigneeID,
+		arg.Suspended,
+		arg.Status,
+		arg.Priority,
+		arg.Category,
+		arg.Sort,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -399,20 +459,81 @@ func (q *Queries) GetAllTickets(ctx context.Context, arg GetAllTicketsParams) ([
 }
 
 const getDeletedTicketsForUser = `-- name: GetDeletedTicketsForUser :many
-SELECT id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by FROM tickets
-WHERE user_id = $1 AND deleted_at IS NOT NULL
-ORDER BY deleted_at DESC
+SELECT tickets.id, tickets.created_at, tickets.updated_at, tickets.title, tickets.description, tickets.status, tickets.user_id, tickets.category, tickets.subcategory, tickets.priority, tickets.sla_deadline, tickets.assigned_to, tickets.is_suspended, tickets.suspended_at, tickets.deleted_at, tickets.deleted_by
+FROM tickets
+LEFT JOIN users AS owners ON owners.id = tickets.user_id
+LEFT JOIN users AS assignees ON assignees.id = tickets.assigned_to
+WHERE tickets.user_id = $1 AND tickets.deleted_at IS NOT NULL
+  AND (
+    $4::text = ''
+    OR tickets.title ILIKE '%' || $4 || '%'
+    OR owners.email ILIKE '%' || $4 || '%'
+    OR assignees.email ILIKE '%' || $4 || '%'
+    OR tickets.id::text ILIKE '%' || $4 || '%'
+    OR (
+      $5::bool
+      AND (
+        ' ' || regexp_replace(lower(tickets.description), '[^[:alnum:]]+', ' ', 'g') || ' '
+      ) LIKE '% ' || lower($4) || ' %'
+    )
+  )
+  AND (
+    $6::text = 'any'
+    OR ($6::text = 'me' AND tickets.assigned_to = $7)
+    OR ($6::text = 'none' AND tickets.assigned_to IS NULL AND tickets.status = 'Open')
+    OR ($6::text = 'user' AND tickets.assigned_to = $8)
+  )
+  AND (NOT $9::bool OR tickets.is_suspended)
+  AND ($10::text = '' OR tickets.status = $10)
+  AND ($11::text = '' OR tickets.priority = $11)
+  AND ($12::text = '' OR tickets.category = $12)
+ORDER BY
+  CASE WHEN $13::text = 'purge' THEN tickets.deleted_at END ASC,
+  CASE WHEN $13::text = 'priority' THEN
+    CASE tickets.priority
+      WHEN 'Critical' THEN 1
+      WHEN 'High' THEN 2
+      WHEN 'Medium' THEN 3
+      WHEN 'Low' THEN 4
+      ELSE 5
+    END
+  END ASC,
+  tickets.deleted_at DESC
 LIMIT $2 OFFSET $3
 `
 
 type GetDeletedTicketsForUserParams struct {
-	UserID uuid.UUID
-	Limit  int32
-	Offset int32
+	UserID            uuid.UUID
+	Limit             int32
+	Offset            int32
+	Q                 string
+	SearchDescription bool
+	Assigned          string
+	ViewerID          uuid.NullUUID
+	AssigneeID        uuid.NullUUID
+	Suspended         bool
+	Status            string
+	Priority          string
+	Category          string
+	Sort              string
 }
 
 func (q *Queries) GetDeletedTicketsForUser(ctx context.Context, arg GetDeletedTicketsForUserParams) ([]Ticket, error) {
-	rows, err := q.db.QueryContext(ctx, getDeletedTicketsForUser, arg.UserID, arg.Limit, arg.Offset)
+	rows, err := q.db.QueryContext(ctx, getDeletedTicketsForUser,
+		arg.UserID,
+		arg.Limit,
+		arg.Offset,
+		arg.Q,
+		arg.SearchDescription,
+		arg.Assigned,
+		arg.ViewerID,
+		arg.AssigneeID,
+		arg.Suspended,
+		arg.Status,
+		arg.Priority,
+		arg.Category,
+		arg.Sort,
+	)
 	if err != nil {
 		return nil, err
 	}

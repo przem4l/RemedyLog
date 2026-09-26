@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { ticketActions } from "../src/tickets/actions";
-import { dropTicket, runTrashListAction, trashListFlash } from "../src/tickets/trash";
+import {
+  dropTicket,
+  parseTrashSearch,
+  runTrashListAction,
+  trashEmptyMessage,
+  trashListFlash,
+  writeTrashSearch,
+} from "../src/tickets/trash";
 import type { Ticket } from "../src/types/api";
 
 function ticket(overrides: Partial<Ticket> = {}): Ticket {
@@ -24,6 +31,28 @@ function ticket(overrides: Partial<Ticket> = {}): Ticket {
 }
 
 describe("trash list actions", () => {
+  it("explains empty trash vs search vs filter", () => {
+    const empty = {
+      q: "",
+      filter: "all" as const,
+      sort: "newest" as const,
+      status: "",
+      priority: "",
+      category: "",
+    };
+    expect(trashEmptyMessage(empty)).toBe("Trash is empty.");
+    expect(trashEmptyMessage({ ...empty, q: "vpn" })).toBe("No tickets match this search.");
+    expect(trashEmptyMessage({ ...empty, status: "Open" })).toBe("No tickets match this filter.");
+  });
+
+  it("parses trash search and sort from the URL", () => {
+    expect(parseTrashSearch(new URLSearchParams("q=vpn&sort=purge")).sort).toBe("purge");
+    expect(parseTrashSearch(new URLSearchParams("sort=sla")).sort).toBe("newest");
+    expect(writeTrashSearch({ q: "", sort: "purge", status: "", priority: "", category: "" }).get("sort")).toBe(
+      "purge",
+    );
+  });
+
   it("offers restore and delete forever on a trashed row", () => {
     const actions = ticketActions(ticket(), { id: "client-1", role: "client" });
     expect(actions.primary).toEqual({ id: "restore", label: "Restore" });

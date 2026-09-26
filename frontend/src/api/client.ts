@@ -20,6 +20,7 @@ import type {
   VIPRouting,
 } from "../types/api";
 import type { TicketLifecycleId } from "../tickets/actions";
+import type { TicketListFilter } from "../tickets/metrics";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -53,6 +54,41 @@ type RequestOptions = RequestInit & {
 
 export function apiUrl(path: string, base = ""): string {
   return `${base.replace(/\/$/, "")}${path}`;
+}
+
+function ticketListParams(
+  limit: number,
+  offset: number,
+  q: string,
+  filter: TicketListFilter,
+): URLSearchParams {
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  });
+  const query = q.trim();
+  if (query) {
+    params.set("q", query);
+  }
+  if (filter.assigned && filter.assigned !== "any") {
+    params.set("assigned", filter.assigned);
+  }
+  if (filter.suspended) {
+    params.set("suspended", "1");
+  }
+  if (filter.sort && filter.sort !== "newest") {
+    params.set("sort", filter.sort);
+  }
+  if (filter.status) {
+    params.set("status", filter.status);
+  }
+  if (filter.priority) {
+    params.set("priority", filter.priority);
+  }
+  if (filter.category) {
+    params.set("category", filter.category);
+  }
+  return params;
 }
 
 export function createApiClient(
@@ -203,42 +239,9 @@ export function createApiClient(
       limit = 25,
       offset = 0,
       q = "",
-      filter: {
-        assigned?: "me" | "none" | "any" | string;
-        suspended?: boolean;
-        sort?: string;
-        status?: string;
-        priority?: string;
-        category?: string;
-      } = {},
+      filter: TicketListFilter = {},
     ): Promise<Ticket[]> {
-      const params = new URLSearchParams({
-        limit: String(limit),
-        offset: String(offset),
-      });
-      const query = q.trim();
-      if (query) {
-        params.set("q", query);
-      }
-      if (filter.assigned && filter.assigned !== "any") {
-        params.set("assigned", filter.assigned);
-      }
-      if (filter.suspended) {
-        params.set("suspended", "1");
-      }
-      if (filter.sort && filter.sort !== "newest") {
-        params.set("sort", filter.sort);
-      }
-      if (filter.status) {
-        params.set("status", filter.status);
-      }
-      if (filter.priority) {
-        params.set("priority", filter.priority);
-      }
-      if (filter.category) {
-        params.set("category", filter.category);
-      }
-      return request<Ticket[]>(`/api/tickets?${params}`);
+      return request<Ticket[]>(`/api/tickets?${ticketListParams(limit, offset, q, filter)}`);
     },
 
     async analyticsOverview(range = ""): Promise<AnalyticsOverview> {
@@ -368,12 +371,13 @@ export function createApiClient(
       return request<void>(`/api/tickets/${id}/permanent`, { method: "PUT" });
     },
 
-    async listTrash(limit = 25, offset = 0): Promise<Ticket[]> {
-      const params = new URLSearchParams({
-        limit: String(limit),
-        offset: String(offset),
-      });
-      return request<Ticket[]>(`/api/trash?${params}`);
+    async listTrash(
+      limit = 25,
+      offset = 0,
+      q = "",
+      filter: TicketListFilter = {},
+    ): Promise<Ticket[]> {
+      return request<Ticket[]>(`/api/trash?${ticketListParams(limit, offset, q, filter)}`);
     },
 
     async getTicket(id: string): Promise<Ticket> {
