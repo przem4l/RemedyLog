@@ -52,6 +52,9 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: "jaeger:4317"
       OTEL_EXPORTER_OTLP_INSECURE: "true"
       SEED_DEMO: "1"
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_FROM: "noreply@remedylog.local"
     depends_on:
       db:
         condition: service_healthy
@@ -124,6 +127,23 @@ services:
       - "4318:4318"
     mem_limit: 512m
     cpus: 0.50
+
+  mailpit:
+    image: axllent/mailpit:v1.31.2
+    container_name: remedylog-mailpit
+    restart: unless-stopped
+    ports:
+      - "8025:8025"
+    expose:
+      - "1025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    mem_limit: 128m
+    cpus: 0.25
 
   frontend:
     build:
