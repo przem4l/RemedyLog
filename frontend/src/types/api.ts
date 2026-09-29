@@ -113,6 +113,8 @@ export type VIPRouting = {
 export type CategorySuggestion = {
   category: string;
   subcategory?: string | null;
+  category_confidence?: number;
+  subcategory_confidence?: number | null;
 };
 
 export type Comment = {

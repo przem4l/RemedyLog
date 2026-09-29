@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/mlclient"
 )
 
 func TestDatabaseModelsMarshalSnakeCase(t *testing.T) {
@@ -22,6 +23,19 @@ func TestDatabaseModelsMarshalSnakeCase(t *testing.T) {
 		forbidKeys   []string
 		wantContains map[string]any
 	}{
+		{
+			name: "Category suggestion",
+			payload: categorySuggestionFromML(mlclient.CategorizeResponse{
+				Category:           "Network",
+				CategoryConfidence: 0.72,
+			}),
+			wantKeys:   []string{"category", "category_confidence"},
+			forbidKeys: []string{"CategoryConfidence"},
+			wantContains: map[string]any{
+				"category":            "Network",
+				"category_confidence": 0.72,
+			},
+		},
 		{
 			name: "Comment",
 			payload: databaseCommentToComment(database.TicketComment{

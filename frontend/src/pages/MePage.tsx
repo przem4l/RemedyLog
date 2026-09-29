@@ -5,7 +5,7 @@ import { ApiError } from "../api/client";
 import { AnalyticsCharts } from "../analytics/AnalyticsCharts";
 import { parseAnalyticsRange, writeAnalyticsRange } from "../analytics/range";
 import { useAuth } from "../auth/AuthProvider";
-import { isPasswordValid, passwordUpdateError } from "../auth/password";
+import { isPasswordValid, passwordRequirementsMessage, passwordUpdateError } from "../auth/password";
 import { PasswordRequirements } from "../components/PasswordRequirements";
 import { MetricStrip } from "../components/MetricStrip";
 import { TicketRow } from "../components/TicketRow";
@@ -205,7 +205,7 @@ export function MePage() {
     setPasswordError("");
     setFlash("");
     if (!isPasswordValid(newPassword)) {
-      setPasswordError("New password does not meet the requirements.");
+      setPasswordError(passwordRequirementsMessage);
       return;
     }
     setBusy(true);

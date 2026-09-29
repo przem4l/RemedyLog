@@ -91,9 +91,12 @@ func TestE2EFlow(t *testing.T) {
 	defer ctrl.Finish()
 	mockML := mlclient.NewMockMLClient(ctrl)
 	subcat := "System Crash"
+	subConf := 0.55
 	mockML.EXPECT().CategorizeTicket(gomock.Any(), gomock.Any(), gomock.Any()).Return(mlclient.CategorizeResponse{
-		Category:    "Software",
-		Subcategory: &subcat,
+		Category:              "Software",
+		Subcategory:           &subcat,
+		CategoryConfidence:    0.91,
+		SubcategoryConfidence: &subConf,
 	}, nil).AnyTimes()
 
 	cfg := &apiConfig{
@@ -185,9 +188,12 @@ func TestE2EFlow(t *testing.T) {
 	}
 	defer resSuggest.Body.Close()
 
-	var suggestRes mlclient.CategorizeResponse
+	var suggestRes CategorySuggestion
 	if err := json.NewDecoder(resSuggest.Body).Decode(&suggestRes); err != nil {
 		t.Fatalf("Failed to decode suggest response: %v", err)
+	}
+	if suggestRes.CategoryConfidence != 0.91 {
+		t.Fatalf("Expected category_confidence 0.91, got %v", suggestRes.CategoryConfidence)
 	}
 
 	ticketReqBody := map[string]interface{}{

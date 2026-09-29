@@ -239,6 +239,125 @@ func TestHandlerTicketsCreate(t *testing.T) {
 	}
 }
 
+func TestHandlerTicketsSuggestCategory(t *testing.T) {
+	testUser := database.User{ID: uuid.New()}
+	subcat := "Wifi"
+	subConf := 0.33
+
+	cases := []struct {
+		name          string
+		reqBody       interface{}
+		setupML       func(ml *mlclient.MockMLClient)
+		expectedCode  int
+		checkResponse func(t *testing.T, rec *httptest.ResponseRecorder)
+	}{
+		{
+			name: "Success passes ML confidence",
+			reqBody: map[string]string{
+				"title":       "No wifi",
+				"description": "Cannot connect",
+			},
+			setupML: func(ml *mlclient.MockMLClient) {
+				ml.EXPECT().CategorizeTicket(gomock.Any(), "No wifi", "Cannot connect").Return(mlclient.CategorizeResponse{
+					Category:              "Network",
+					Subcategory:           &subcat,
+					CategoryConfidence:    0.72,
+					SubcategoryConfidence: &subConf,
+				}, nil).Times(1)
+			},
+			expectedCode: http.StatusOK,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				var got CategorySuggestion
+				if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+					t.Fatalf("Could not decode response: %v", err)
+				}
+				if got.Category != "Network" || got.Subcategory == nil || *got.Subcategory != "Wifi" {
+					t.Errorf("unexpected suggestion: %+v", got)
+				}
+				if got.CategoryConfidence != 0.72 {
+					t.Errorf("category_confidence: got %v", got.CategoryConfidence)
+				}
+				if got.SubcategoryConfidence == nil || *got.SubcategoryConfidence != 0.33 {
+					t.Errorf("subcategory_confidence: got %v", got.SubcategoryConfidence)
+				}
+			},
+		},
+		{
+			name: "Other omits subcategory confidence",
+			reqBody: map[string]string{
+				"title":       "Budget",
+				"description": "Need Q3 numbers",
+			},
+			setupML: func(ml *mlclient.MockMLClient) {
+				ml.EXPECT().CategorizeTicket(gomock.Any(), "Budget", "Need Q3 numbers").Return(mlclient.CategorizeResponse{
+					Category:           "Other",
+					CategoryConfidence: 0.18,
+				}, nil).Times(1)
+			},
+			expectedCode: http.StatusOK,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
+				body := rec.Body.Bytes()
+				if bytes.Contains(body, []byte("subcategory_confidence")) {
+					t.Errorf("expected omitted subcategory_confidence, got %s", body)
+				}
+				var got CategorySuggestion
+				if err := json.Unmarshal(body, &got); err != nil {
+					t.Fatalf("Could not decode response: %v", err)
+				}
+				if got.Category != "Other" || got.CategoryConfidence != 0.18 {
+					t.Errorf("unexpected suggestion: %+v", got)
+				}
+			},
+		},
+		{
+			name:          "Empty title",
+			reqBody:       map[string]string{"description": "x"},
+			setupML:       func(ml *mlclient.MockMLClient) {},
+			expectedCode:  http.StatusBadRequest,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
+			name: "ML error",
+			reqBody: map[string]string{
+				"title":       "No wifi",
+				"description": "Cannot connect",
+			},
+			setupML: func(ml *mlclient.MockMLClient) {
+				ml.EXPECT().CategorizeTicket(gomock.Any(), gomock.Any(), gomock.Any()).Return(
+					mlclient.CategorizeResponse{}, errors.New("ml down"),
+				).Times(1)
+			},
+			expectedCode:  http.StatusInternalServerError,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			mockML := mlclient.NewMockMLClient(ctrl)
+			tc.setupML(mockML)
+
+			cfg := &apiConfig{
+				MLClient: mockML,
+				Logger:   slog.New(slog.NewJSONHandler(io.Discard, nil)),
+			}
+
+			bodyBytes, _ := json.Marshal(tc.reqBody)
+			req := httptest.NewRequest("POST", "/api/tickets/suggest-category", bytes.NewReader(bodyBytes))
+			rec := httptest.NewRecorder()
+			cfg.handlerTicketsSuggestCategory(rec, req, testUser)
+
+			if rec.Code != tc.expectedCode {
+				t.Errorf("Expected status %d, got %d", tc.expectedCode, rec.Code)
+			}
+			tc.checkResponse(t, rec)
+		})
+	}
+}
+
 func TestHandlerTicketsGet(t *testing.T) {
 	clientID := uuid.New()
 	juniorID := uuid.New()

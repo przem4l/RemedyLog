@@ -360,12 +360,19 @@ describe("createApiClient", () => {
         title: "Printer jam",
         description: "out of paper",
       });
-      return jsonResponse(200, { category: "Hardware", subcategory: "Printer" });
+      return jsonResponse(200, {
+        category: "Hardware",
+        subcategory: "Printer",
+        category_confidence: 0.81,
+        subcategory_confidence: 0.44,
+      });
     });
 
     await expect(client.suggestCategory("Printer jam", "out of paper")).resolves.toEqual({
       category: "Hardware",
       subcategory: "Printer",
+      category_confidence: 0.81,
+      subcategory_confidence: 0.44,
     });
   });
 

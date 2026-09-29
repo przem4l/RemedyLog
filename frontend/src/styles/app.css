@@ -929,6 +929,36 @@
   color: var(--accent);
 }
 
+.category-pick {
+  margin-bottom: 1.25rem;
+}
+
+.category-pick .field {
+  margin-bottom: 0.85rem;
+}
+
+.category-pick .field:last-of-type {
+  margin-bottom: 0.4rem;
+}
+
+.field-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.75rem;
+  margin: 0;
+  color: var(--accent);
+  font-size: 0.85rem;
+}
+
+.field-hint .link {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
 .ticket-actions {
   display: flex;
   flex-direction: column;

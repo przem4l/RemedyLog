@@ -1,3 +1,5 @@
+import type { CategorySuggestion } from "../types/api";
+
 export const ticketCatalog = {
   Hardware: ["Monitor", "PC", "Peripheral", "Printer"],
   Software: ["Active Directory", "Excel", "Outlook", "PowerPoint", "Teams", "Word"],
@@ -51,4 +53,36 @@ export function matchesSuggestion(
 ): boolean {
   const applied = applyCategorySuggestion(suggestion);
   return applied.category === category && applied.subcategory === subcategory;
+}
+
+export function suggestionConfidencePct(suggestion: CategorySuggestion): number | null {
+  const n = suggestion.category_confidence;
+  if (typeof n !== "number" || !Number.isFinite(n)) {
+    return null;
+  }
+  return Math.round(Math.min(1, Math.max(0, n)) * 100);
+}
+
+export function suggestionIsWeak(suggestion: CategorySuggestion): boolean {
+  return applyCategorySuggestion(suggestion).category === "Other";
+}
+
+export function formatSuggestionPath(suggestion: CategorySuggestion): string {
+  const applied = applyCategorySuggestion(suggestion);
+  if (applied.subcategory) {
+    return `${applied.category} · ${applied.subcategory}`;
+  }
+  return applied.category;
+}
+
+export function suggestionHintText(suggestion: CategorySuggestion, matched: boolean): string {
+  const pct = suggestionConfidencePct(suggestion);
+  const confidence = pct === null ? "" : ` · ${pct}%`;
+  if (suggestionIsWeak(suggestion)) {
+    return `Suggested category: Other${confidence} (low confidence)`;
+  }
+  if (matched) {
+    return `Suggested category${confidence}`;
+  }
+  return `Suggested category: ${formatSuggestionPath(suggestion)}${confidence}`;
 }

@@ -55,7 +55,11 @@ def build_and_train_model(csv_path: Optional[str] = None):
     return model
 
 
-def select_category(classes, probs) -> dict[str, str]:
+def _confidence(prob: float) -> float:
+    return max(0.0, min(1.0, round(float(prob), 4)))
+
+
+def select_category(classes, probs) -> dict[str, str | float]:
     category_probs: dict[str, float] = {}
     best_sub_by_cat: dict[str, tuple[str, float]] = {}
 
@@ -67,16 +71,22 @@ def select_category(classes, probs) -> dict[str, str]:
             best_sub_by_cat[cat] = (subcat, float(prob))
 
     best_cat = max(category_probs, key=category_probs.get)
-    best_cat_prob = category_probs[best_cat]
+    best_cat_prob = _confidence(category_probs[best_cat])
 
     if best_cat_prob < CATEGORY_THRESHOLD:
-        return {"category": "Other"}
+        return {"category": "Other", "category_confidence": best_cat_prob}
 
     subcat, sub_prob = best_sub_by_cat[best_cat]
+    sub_prob = _confidence(sub_prob)
     if sub_prob < SUBCATEGORY_THRESHOLD:
-        return {"category": best_cat}
+        return {"category": best_cat, "category_confidence": best_cat_prob}
 
-    return {"category": best_cat, "subcategory": subcat}
+    return {
+        "category": best_cat,
+        "subcategory": subcat,
+        "category_confidence": best_cat_prob,
+        "subcategory_confidence": sub_prob,
+    }
 
 
 class TicketClassifier:
@@ -96,7 +106,7 @@ class TicketClassifier:
         else:
             self.model = build_and_train_model()
 
-    def predict(self, text: str) -> dict[str, str]:
+    def predict(self, text: str) -> dict[str, str | float]:
         probs = self.model.predict_proba([text])[0]
         return select_category(self.model.classes_, probs)
 

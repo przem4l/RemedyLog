@@ -109,6 +109,8 @@ class TicketRequest(BaseModel):
 class TicketResponse(BaseModel):
     category: str
     subcategory: Optional[str] = None
+    category_confidence: float = Field(ge=0, le=1)
+    subcategory_confidence: Optional[float] = Field(default=None, ge=0, le=1)
 
 
 class HealthResponse(BaseModel):

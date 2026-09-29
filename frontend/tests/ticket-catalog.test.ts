@@ -3,11 +3,15 @@ import { describe, expect, it } from "vitest";
 import {
   applyCategorySuggestion,
   clipForSuggest,
+  formatSuggestionPath,
   matchesSuggestion,
   readyForSuggest,
   subcategoriesFor,
   suggestDebounceMs,
   suggestDescriptionMax,
+  suggestionConfidencePct,
+  suggestionHintText,
+  suggestionIsWeak,
   ticketCatalog,
   ticketCategoryNames,
   ticketPriorities,
@@ -49,5 +53,46 @@ describe("ticket catalog", () => {
     expect(
       matchesSuggestion("Hardware", "Printer", { category: "Hardware", subcategory: "Printer" }),
     ).toBe(true);
+  });
+
+  it("formats suggestion confidence without NaN", () => {
+    expect(
+      suggestionConfidencePct({
+        category: "Hardware",
+        subcategory: "Printer",
+        category_confidence: 0.81,
+      }),
+    ).toBe(81);
+    expect(suggestionConfidencePct({ category: "Hardware" })).toBeNull();
+    expect(suggestionConfidencePct({ category: "Hardware", category_confidence: Number.NaN })).toBe(
+      null,
+    );
+    expect(suggestionIsWeak({ category: "Other", category_confidence: 0.22 })).toBe(true);
+    expect(suggestionIsWeak({ category: "Hardware", subcategory: "Printer" })).toBe(false);
+    expect(
+      formatSuggestionPath({ category: "Hardware", subcategory: "Printer" }),
+    ).toBe("Hardware · Printer");
+    expect(
+      suggestionHintText(
+        {
+          category: "Hardware",
+          subcategory: "Printer",
+          category_confidence: 0.81,
+        },
+        true,
+      ),
+    ).toBe("Suggested category · 81%");
+    expect(suggestionHintText({ category: "Other", category_confidence: 0.22 }, true)).toBe(
+      "Suggested category: Other · 22% (low confidence)",
+    );
+    expect(
+      suggestionHintText({ category: "Hardware", subcategory: "Printer" }, true),
+    ).toBe("Suggested category");
+    expect(
+      suggestionHintText(
+        { category: "Hardware", subcategory: "Printer", category_confidence: 0.81 },
+        false,
+      ),
+    ).toBe("Suggested category: Hardware · Printer · 81%");
   });
 });

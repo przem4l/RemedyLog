@@ -2,7 +2,11 @@ import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 
 import { useAuth } from "../auth/AuthProvider";
-import { isPasswordValid, passwordUpdateError } from "../auth/password";
+import {
+  isPasswordValid,
+  passwordRequirementsMessage,
+  passwordUpdateError,
+} from "../auth/password";
 import { PasswordRequirements } from "../components/PasswordRequirements";
 
 export function ChangePasswordPage() {
@@ -26,7 +30,7 @@ export function ChangePasswordPage() {
     event.preventDefault();
     setError("");
     if (!isPasswordValid(newPassword)) {
-      setError("New password does not meet the requirements.");
+      setError(passwordRequirementsMessage);
       return;
     }
     setBusy(true);
