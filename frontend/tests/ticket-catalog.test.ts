@@ -69,9 +69,9 @@ describe("ticket catalog", () => {
     );
     expect(suggestionIsWeak({ category: "Other", category_confidence: 0.22 })).toBe(true);
     expect(suggestionIsWeak({ category: "Hardware", subcategory: "Printer" })).toBe(false);
-    expect(
-      formatSuggestionPath({ category: "Hardware", subcategory: "Printer" }),
-    ).toBe("Hardware · Printer");
+    expect(formatSuggestionPath({ category: "Hardware", subcategory: "Printer" })).toBe(
+      "Hardware · Printer",
+    );
     expect(
       suggestionHintText(
         {
@@ -85,9 +85,9 @@ describe("ticket catalog", () => {
     expect(suggestionHintText({ category: "Other", category_confidence: 0.22 }, true)).toBe(
       "Suggested category: Other · 22% (low confidence)",
     );
-    expect(
-      suggestionHintText({ category: "Hardware", subcategory: "Printer" }, true),
-    ).toBe("Suggested category");
+    expect(suggestionHintText({ category: "Hardware", subcategory: "Printer" }, true)).toBe(
+      "Suggested category",
+    );
     expect(
       suggestionHintText(
         { category: "Hardware", subcategory: "Printer", category_confidence: 0.81 },
