@@ -172,29 +172,29 @@ export function NewTicketPage() {
               options={ticketCategoryNames.map((item) => ({ value: item, label: item }))}
             />
           </label>
-        {subs.length > 0 ? (
-          <label className="field">
-            <span>Subcategory</span>
-            <Select
-              value={subcategory}
-              onChange={(next) => {
-                userPicked.current = true;
-                setSubcategory(next);
-              }}
-              options={subs.map((item) => ({ value: item, label: item }))}
-            />
-          </label>
-        ) : null}
-        {suggestion ? (
-          <p className={`field-hint${suggestionIsWeak(suggestion) ? " weak" : ""}`}>
-            <span>{suggestionHintText(suggestion, suggestionMatch)}</span>
-            {!suggestionMatch ? (
-              <button className="link" type="button" onClick={applySuggestion}>
-                Apply
-              </button>
-            ) : null}
-          </p>
-        ) : null}
+          {subs.length > 0 ? (
+            <label className="field">
+              <span>Subcategory</span>
+              <Select
+                value={subcategory}
+                onChange={(next) => {
+                  userPicked.current = true;
+                  setSubcategory(next);
+                }}
+                options={subs.map((item) => ({ value: item, label: item }))}
+              />
+            </label>
+          ) : null}
+          {suggestion ? (
+            <p className={`field-hint${suggestionIsWeak(suggestion) ? " weak" : ""}`}>
+              <span>{suggestionHintText(suggestion, suggestionMatch)}</span>
+              {!suggestionMatch ? (
+                <button className="link" type="button" onClick={applySuggestion}>
+                  Apply
+                </button>
+              ) : null}
+            </p>
+          ) : null}
         </div>
         <div className="field">
           <span>Attachments</span>

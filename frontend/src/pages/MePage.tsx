@@ -5,7 +5,11 @@ import { ApiError } from "../api/client";
 import { AnalyticsCharts } from "../analytics/AnalyticsCharts";
 import { parseAnalyticsRange, writeAnalyticsRange } from "../analytics/range";
 import { useAuth } from "../auth/AuthProvider";
-import { isPasswordValid, passwordRequirementsMessage, passwordUpdateError } from "../auth/password";
+import {
+  isPasswordValid,
+  passwordRequirementsMessage,
+  passwordUpdateError,
+} from "../auth/password";
 import { PasswordRequirements } from "../components/PasswordRequirements";
 import { MetricStrip } from "../components/MetricStrip";
 import { TicketRow } from "../components/TicketRow";
@@ -414,15 +418,7 @@ export function MePage() {
   );
 }
 
-function SectionHeading({
-  id,
-  label,
-  count,
-}: {
-  id: string;
-  label: string;
-  count?: number;
-}) {
+function SectionHeading({ id, label, count }: { id: string; label: string; count?: number }) {
   return (
     <h2 id={id} className="section-title">
       {count === undefined ? label : `${label} · Total: ${count}`}
