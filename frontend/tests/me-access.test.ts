@@ -6,6 +6,7 @@ import {
   profileAssignedFilter,
   recentTicketsFilter,
   splitAssignedTickets,
+  technicianQueuePath,
 } from "../src/me/access";
 import type { Ticket } from "../src/types/api";
 
@@ -40,6 +41,10 @@ describe("my tickets path", () => {
     expect(myTicketsPath("junior")).toBe("/?filter=mine");
     expect(myTicketsPath("senior")).toBe("/?filter=mine");
     expect(myTicketsPath("admin")).toBe("/?filter=mine");
+  });
+
+  it("opens a technician's assigned tickets in the queue", () => {
+    expect(technicianQueuePath("mid-1")).toBe("/?assigned=mid-1");
   });
 });
 

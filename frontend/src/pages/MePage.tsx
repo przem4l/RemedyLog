@@ -15,10 +15,13 @@ import {
   profileAssignedFilter,
   recentTicketsFilter,
   splitAssignedTickets,
+  technicianQueuePath,
 } from "../me/access";
 import { profileMetrics } from "../me/metrics";
 import { can, formatRole } from "../rbac";
 import type { RoleLimit, TechnicianStats, Ticket, User } from "../types/api";
+
+const assignedPageSize = 25;
 
 export function MePage() {
   const { id } = useParams();
@@ -43,6 +46,8 @@ export function MePage() {
   const [recentError, setRecentError] = useState("");
   const [assigned, setAssigned] = useState<Ticket[] | null>(null);
   const [assignedError, setAssignedError] = useState("");
+  const [assignedHasMore, setAssignedHasMore] = useState(false);
+  const [assignedBusy, setAssignedBusy] = useState(false);
 
   useEffect(() => {
     if (!user || !targetId) {
@@ -91,14 +96,21 @@ export function MePage() {
       setProfile(self ? viewer : null);
       setAssigned(null);
       setAssignedError("");
+      setAssignedHasMore(false);
       if (!canViewTechnician(viewer, technicianId)) {
         return;
       }
       if (!self && can(viewer.role, "senior")) {
         try {
-          const page = await client.listTickets(25, 0, "", profileAssignedFilter(technicianId));
+          const page = await client.listTickets(
+            assignedPageSize,
+            0,
+            "",
+            profileAssignedFilter(technicianId),
+          );
           if (!cancelled) {
             setAssigned(page);
+            setAssignedHasMore(page.length === assignedPageSize);
           }
         } catch (err) {
           if (!cancelled) {
@@ -162,6 +174,28 @@ export function MePage() {
       cancelled = true;
     };
   }, [client, self, user]);
+
+  async function loadMoreAssigned() {
+    if (!user || !targetId || !assigned || assignedBusy || !assignedHasMore) {
+      return;
+    }
+    setAssignedBusy(true);
+    setAssignedError("");
+    try {
+      const page = await client.listTickets(
+        assignedPageSize,
+        assigned.length,
+        "",
+        profileAssignedFilter(targetId),
+      );
+      setAssigned([...assigned, ...page]);
+      setAssignedHasMore(page.length === assignedPageSize);
+    } catch (err) {
+      setAssignedError(err instanceof ApiError ? err.message : "Couldn't load tickets.");
+    } finally {
+      setAssignedBusy(false);
+    }
+  }
 
   async function onPasswordSubmit(event: FormEvent) {
     event.preventDefault();
@@ -322,11 +356,23 @@ export function MePage() {
               <h2 id="account-assigned-title" className="section-title">
                 Assigned
               </h2>
-              {assignedSplit ? <span className="muted">{assignedSplit.active.length}</span> : null}
+              <span>
+                {assignedSplit ? (
+                  <span className="muted">{assignedSplit.active.length} </span>
+                ) : null}
+                {targetId ? (
+                  <Link className="link" to={technicianQueuePath(targetId)}>
+                    Open in queue
+                  </Link>
+                ) : null}
+              </span>
             </div>
             {assignedError ? <p className="error">{assignedError}</p> : null}
             {assigned === null && !assignedError ? <p className="muted">Loading…</p> : null}
-            {assignedSplit ? (
+            {assigned && assigned.length === 0 && !assignedError ? (
+              <p className="muted">No assigned tickets.</p>
+            ) : null}
+            {assignedSplit && assigned && assigned.length > 0 ? (
               <ProfileTicketList
                 tickets={assignedSplit.active}
                 empty="No assigned tickets."
@@ -334,26 +380,38 @@ export function MePage() {
               />
             ) : null}
           </section>
-          <section
-            className="analytics-section account-recent"
-            aria-labelledby="account-resolved-title"
-          >
-            <div className="analytics-section-title">
-              <h2 id="account-resolved-title" className="section-title">
-                Resolved
-              </h2>
-              {assignedSplit ? (
-                <span className="muted">{assignedSplit.resolved.length}</span>
+          {assigned && assigned.length > 0 ? (
+            <section
+              className="analytics-section account-recent"
+              aria-labelledby="account-resolved-title"
+            >
+              <div className="analytics-section-title">
+                <h2 id="account-resolved-title" className="section-title">
+                  Resolved
+                </h2>
+                {assignedSplit ? (
+                  <span className="muted">{assignedSplit.resolved.length}</span>
+                ) : null}
+              </div>
+              {assignedSplit && assigned && assigned.length > 0 ? (
+                <ProfileTicketList
+                  tickets={assignedSplit.resolved}
+                  empty="No resolved tickets."
+                  user={user}
+                />
               ) : null}
-            </div>
-            {assignedSplit ? (
-              <ProfileTicketList
-                tickets={assignedSplit.resolved}
-                empty="No resolved tickets."
-                user={user}
-              />
-            ) : null}
-          </section>
+            </section>
+          ) : null}
+          {assignedHasMore ? (
+            <button
+              className="pill pill-inline"
+              type="button"
+              disabled={assignedBusy}
+              onClick={() => void loadMoreAssigned()}
+            >
+              Load more
+            </button>
+          ) : null}
         </>
       ) : null}
     </main>

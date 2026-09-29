@@ -64,6 +64,7 @@ export function ticketListFilter(filter: QueueFilter): TicketListFilter {
 export type QueueQuery = {
   q: string;
   filter: QueueFilter;
+  assigned: string;
   sort: QueueSort;
   status: string;
   priority: string;
@@ -77,14 +78,19 @@ function pickAllowed(value: string, allowed: readonly string[], fallback: string
   return allowed.includes(value) ? value : fallback;
 }
 
+const technicianIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function parseQueueSearch(params: URLSearchParams, role: string): QueueQuery {
   let filter = pickAllowed(params.get("filter") ?? "", queueFilterIds, "all") as QueueFilter;
   if (filter === "inbox" && !can(role, "junior")) {
     filter = "all";
   }
+  const assignedRaw = (params.get("assigned") ?? "").trim();
+  const assigned = technicianIdPattern.test(assignedRaw) ? assignedRaw : "";
   return {
     q: (params.get("q") ?? "").trim(),
-    filter,
+    filter: assigned ? "all" : filter,
+    assigned,
     sort: pickAllowed(params.get("sort") ?? "", queueSortIds, "newest") as QueueSort,
     status: pickAllowed(params.get("status") ?? "", ticketStatuses, ""),
     priority: pickAllowed(params.get("priority") ?? "", ticketPriorities, ""),
@@ -97,7 +103,9 @@ export function writeQueueSearch(query: QueueQuery): URLSearchParams {
   if (query.q) {
     params.set("q", query.q);
   }
-  if (query.filter !== "all") {
+  if (query.assigned) {
+    params.set("assigned", query.assigned);
+  } else if (query.filter !== "all") {
     params.set("filter", query.filter);
   }
   if (query.sort !== "newest") {
@@ -117,7 +125,7 @@ export function writeQueueSearch(query: QueueQuery): URLSearchParams {
 
 export function queueListOptions(query: QueueQuery): TicketListFilter {
   return {
-    ...ticketListFilter(query.filter),
+    ...(query.assigned ? { assigned: query.assigned } : ticketListFilter(query.filter)),
     sort: query.sort,
     status: query.status,
     priority: query.priority,

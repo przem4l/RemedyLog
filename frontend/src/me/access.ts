@@ -5,6 +5,10 @@ export function canViewTechnician(viewer: { id: string; role: string }, targetId
   return viewer.id === targetId || can(viewer.role, "senior");
 }
 
+export function technicianQueuePath(technicianId: string): string {
+  return `/?assigned=${encodeURIComponent(technicianId)}`;
+}
+
 export function myTicketsPath(role: string): string {
   return can(role, "junior") ? "/?filter=mine" : "/";
 }

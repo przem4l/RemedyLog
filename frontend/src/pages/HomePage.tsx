@@ -45,7 +45,11 @@ export function HomePage() {
   const { request, dialog } = useConfirmAction(Boolean(claimingId));
 
   function setQuery(patch: Partial<QueueQuery>, replace = false) {
-    setSearchParams(writeQueueSearch({ ...query, ...patch }), { replace });
+    const next = { ...query, ...patch };
+    if (patch.filter !== undefined) {
+      next.assigned = "";
+    }
+    setSearchParams(writeQueueSearch(next), { replace });
   }
 
   useEffect(() => {
@@ -141,7 +145,7 @@ export function HomePage() {
     ? "No tickets match this search."
     : query.filter === "inbox"
       ? "No unassigned tickets to claim."
-      : query.filter !== "all" || hasFacets
+      : query.assigned || query.filter !== "all" || hasFacets
         ? "No tickets match this filter."
         : can(role, "junior")
           ? "Queue is empty."
