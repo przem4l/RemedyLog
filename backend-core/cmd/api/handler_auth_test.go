@@ -307,91 +307,70 @@ func TestHandlerForgotPassword(t *testing.T) {
 		ID:    uuid.New(),
 		Email: "test@example.com",
 	}
+	wantBody, err := json.Marshal(struct {
+		Message string `json:"message"`
+	}{Message: forgotPasswordMessage})
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	t.Run("Unknown email is 200 without storing a token", func(t *testing.T) {
-		ctrl := gomock.NewController(t)
-		defer ctrl.Finish()
-		testDB := database.NewMockQuerier(ctrl)
-		testDB.EXPECT().GetUserByEmail(gomock.Any(), "nobody@example.com").Return(database.User{}, sql.ErrNoRows).Times(1)
-		mailer := &stubMailer{}
-		cfg := &apiConfig{
-			DB:        testDB,
-			Logger:    slog.New(slog.NewJSONHandler(io.Discard, nil)),
-			JWTSecret: "secret",
-			Mailer:    mailer,
-		}
+	cases := []struct {
+		name      string
+		email     string
+		smtpErr   error
+		found     bool
+		wantMails int
+	}{
+		{name: "unknown email", email: "nobody@example.com", found: false, wantMails: 0},
+		{name: "known email smtp success", email: testUser.Email, found: true, wantMails: 1},
+		{name: "known email smtp failure", email: testUser.Email, found: true, smtpErr: errors.New("smtp down"), wantMails: 1},
+	}
 
-		bodyBytes, _ := json.Marshal(map[string]string{"email": "nobody@example.com"})
-		req := httptest.NewRequest("POST", "/api/users/forgot-password", bytes.NewReader(bodyBytes))
-		rec := httptest.NewRecorder()
-		cfg.handlerForgotPassword(rec, req)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+			testDB := database.NewMockQuerier(ctrl)
+			if !tc.found {
+				testDB.EXPECT().GetUserByEmail(gomock.Any(), tc.email).Return(database.User{}, sql.ErrNoRows).Times(1)
+			} else {
+				testDB.EXPECT().GetUserByEmail(gomock.Any(), tc.email).Return(testUser, nil).Times(1)
+				testDB.EXPECT().DeleteUnusedPasswordResetTokensForUser(gomock.Any(), testUser.ID).Return(nil).Times(1)
+				testDB.EXPECT().CreatePasswordResetToken(gomock.Any(), gomock.Any()).Return(database.PasswordResetToken{}, nil).Times(1)
+			}
+			mailer := &stubMailer{err: tc.smtpErr}
+			cfg := &apiConfig{
+				DB:         testDB,
+				Logger:     slog.New(slog.NewJSONHandler(io.Discard, nil)),
+				JWTSecret:  "secret",
+				CorsOrigin: "http://localhost:8081",
+				Mailer:     mailer,
+			}
 
-		if rec.Code != http.StatusOK {
-			t.Fatalf("Expected status 200, got %d. Body: %s", rec.Code, rec.Body.String())
-		}
-		assertForgotPasswordBody(t, rec.Body.Bytes())
-		if mailer.calls != 0 {
-			t.Errorf("unknown email must not send mail")
-		}
-	})
+			bodyBytes, _ := json.Marshal(map[string]string{"email": tc.email})
+			req := httptest.NewRequest("POST", "/api/users/forgot-password", bytes.NewReader(bodyBytes))
+			rec := httptest.NewRecorder()
+			cfg.handlerForgotPassword(rec, req)
 
-	t.Run("Known email sends mail and never returns reset_token", func(t *testing.T) {
-		ctrl := gomock.NewController(t)
-		defer ctrl.Finish()
-		testDB := database.NewMockQuerier(ctrl)
-		testDB.EXPECT().GetUserByEmail(gomock.Any(), testUser.Email).Return(testUser, nil).Times(1)
-		testDB.EXPECT().DeleteUnusedPasswordResetTokensForUser(gomock.Any(), testUser.ID).Return(nil).Times(1)
-		testDB.EXPECT().CreatePasswordResetToken(gomock.Any(), gomock.Any()).Return(database.PasswordResetToken{}, nil).Times(1)
-		mailer := &stubMailer{}
-		cfg := &apiConfig{
-			DB:         testDB,
-			Logger:     slog.New(slog.NewJSONHandler(io.Discard, nil)),
-			JWTSecret:  "secret",
-			CorsOrigin: "http://localhost:8081",
-			Mailer:     mailer,
-		}
-
-		bodyBytes, _ := json.Marshal(map[string]string{"email": testUser.Email})
-		req := httptest.NewRequest("POST", "/api/users/forgot-password", bytes.NewReader(bodyBytes))
-		rec := httptest.NewRecorder()
-		cfg.handlerForgotPassword(rec, req)
-
-		if rec.Code != http.StatusOK {
-			t.Fatalf("Expected status 200, got %d. Body: %s", rec.Code, rec.Body.String())
-		}
-		assertForgotPasswordBody(t, rec.Body.Bytes())
-		if mailer.calls != 1 || mailer.to != testUser.Email {
-			t.Fatalf("mailer calls=%d to=%q", mailer.calls, mailer.to)
-		}
-		if !strings.Contains(mailer.url, "/reset-password?token=") {
-			t.Errorf("reset link = %q", mailer.url)
-		}
-	})
-
-	t.Run("SMTP failure still returns 200 without reset_token", func(t *testing.T) {
-		ctrl := gomock.NewController(t)
-		defer ctrl.Finish()
-		testDB := database.NewMockQuerier(ctrl)
-		testDB.EXPECT().GetUserByEmail(gomock.Any(), testUser.Email).Return(testUser, nil).Times(1)
-		testDB.EXPECT().DeleteUnusedPasswordResetTokensForUser(gomock.Any(), testUser.ID).Return(nil).Times(1)
-		testDB.EXPECT().CreatePasswordResetToken(gomock.Any(), gomock.Any()).Return(database.PasswordResetToken{}, nil).Times(1)
-		cfg := &apiConfig{
-			DB:        testDB,
-			Logger:    slog.New(slog.NewJSONHandler(io.Discard, nil)),
-			JWTSecret: "secret",
-			Mailer:    &stubMailer{err: errors.New("smtp down")},
-		}
-
-		bodyBytes, _ := json.Marshal(map[string]string{"email": testUser.Email})
-		req := httptest.NewRequest("POST", "/api/users/forgot-password", bytes.NewReader(bodyBytes))
-		rec := httptest.NewRecorder()
-		cfg.handlerForgotPassword(rec, req)
-
-		if rec.Code != http.StatusOK {
-			t.Fatalf("Expected status 200, got %d. Body: %s", rec.Code, rec.Body.String())
-		}
-		assertForgotPasswordBody(t, rec.Body.Bytes())
-	})
+			if rec.Code != http.StatusOK {
+				t.Fatalf("Expected status 200, got %d. Body: %s", rec.Code, rec.Body.String())
+			}
+			if !bytes.Equal(rec.Body.Bytes(), wantBody) {
+				t.Errorf("body = %s, want %s", rec.Body.Bytes(), wantBody)
+			}
+			if mailer.calls != tc.wantMails {
+				t.Errorf("mailer calls = %d, want %d", mailer.calls, tc.wantMails)
+			}
+			if tc.wantMails == 1 {
+				if mailer.to != testUser.Email {
+					t.Errorf("mail to = %q", mailer.to)
+				}
+				if !strings.Contains(mailer.url, "/reset-password?token=") {
+					t.Errorf("reset link = %q", mailer.url)
+				}
+			}
+		})
+	}
 
 	t.Run("Empty email is 400", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
@@ -422,20 +401,6 @@ func (s *stubMailer) SendPasswordReset(_ context.Context, to, resetURL string) e
 	s.to = to
 	s.url = resetURL
 	return s.err
-}
-
-func assertForgotPasswordBody(t *testing.T, raw []byte) {
-	t.Helper()
-	var body map[string]string
-	if err := json.Unmarshal(raw, &body); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if body["message"] == "" {
-		t.Errorf("expected generic message")
-	}
-	if _, ok := body["reset_token"]; ok {
-		t.Errorf("must not return reset_token")
-	}
 }
 
 func TestHandlerResetPassword(t *testing.T) {
