@@ -517,7 +517,7 @@ func (cfg *apiConfig) handlerTicketsSuggestCategory(w http.ResponseWriter, r *ht
 		return
 	}
 
-	cfg.respondWithJSON(w, http.StatusOK, mlResponse)
+	cfg.respondWithJSON(w, http.StatusOK, categorySuggestionFromML(mlResponse))
 }
 
 func (cfg *apiConfig) handlerTicketsResolve(w http.ResponseWriter, r *http.Request, user database.User) {

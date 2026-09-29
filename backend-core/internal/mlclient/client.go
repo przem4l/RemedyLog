@@ -40,8 +40,10 @@ type categorizeRequest struct {
 }
 
 type CategorizeResponse struct {
-	Category    string  `json:"category"`
-	Subcategory *string `json:"subcategory"`
+	Category              string   `json:"category"`
+	Subcategory           *string  `json:"subcategory,omitempty"`
+	CategoryConfidence    float64  `json:"category_confidence"`
+	SubcategoryConfidence *float64 `json:"subcategory_confidence,omitempty"`
 }
 
 // CategorizeTicket sends the ticket title and description to the ML service to predict category and subcategory.

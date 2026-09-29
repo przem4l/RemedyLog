@@ -1,5 +1,8 @@
 import { ApiError } from "../api/client";
 
+/** Local checklist copy. The server still rejects via API 400 — do not substitute this for err.message. */
+export const passwordRequirementsMessage = "New password does not meet the requirements.";
+
 export type PasswordChecks = {
   minLength: boolean;
   uppercase: boolean;
@@ -7,6 +10,8 @@ export type PasswordChecks = {
   special: boolean;
 };
 
+// Checklist-only mirror of backend-core/internal/auth ValidatePassword.
+// The API is the source of truth: a 400 body is shown as err.message.
 export function passwordChecks(password: string): PasswordChecks {
   let uppercase = false;
   let number = false;

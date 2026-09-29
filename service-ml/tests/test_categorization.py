@@ -4,6 +4,25 @@ from app.model import select_category
 
 client = TestClient(app)
 
+CONFIDENCE_KEYS = {
+    "category",
+    "subcategory",
+    "category_confidence",
+    "subcategory_confidence",
+}
+
+
+def assert_categorize_shape(data: dict) -> None:
+    assert set(data) <= CONFIDENCE_KEYS
+    assert "category" in data
+    assert isinstance(data["category_confidence"], (int, float))
+    assert 0.0 <= data["category_confidence"] <= 1.0
+    if "subcategory" in data:
+        assert isinstance(data["subcategory_confidence"], (int, float))
+        assert 0.0 <= data["subcategory_confidence"] <= 1.0
+    else:
+        assert "subcategory_confidence" not in data
+
 
 def test_healthz():
     response = client.get("api/healthz")
@@ -29,6 +48,7 @@ def test_categorize_network_wifi():
     data = response.json()
     assert data["category"] == "Network"
     assert data["subcategory"] == "Wifi"
+    assert_categorize_shape(data)
 
 
 def test_categorize_hardware_printer():
@@ -42,6 +62,7 @@ def test_categorize_hardware_printer():
     data = response.json()
     assert data["category"] == "Hardware"
     assert data["subcategory"] == "Printer"
+    assert_categorize_shape(data)
 
 
 def test_categorize_software_word():
@@ -55,6 +76,7 @@ def test_categorize_software_word():
     data = response.json()
     assert data["category"] == "Software"
     assert data["subcategory"] == "Word"
+    assert_categorize_shape(data)
 
 
 def test_categorize_unknown_fallback():
@@ -69,6 +91,7 @@ def test_categorize_unknown_fallback():
     data = response.json()
     assert data["category"] == "Other"
     assert "subcategory" not in data
+    assert_categorize_shape(data)
 
 
 def test_categorize_empty_payload_validation():
@@ -104,12 +127,17 @@ def test_select_category_subcategory_belongs_to_best_cat():
     classes = ["Network:Wifi", "Network:LAN", "Hardware:Printer"]
     probs = [0.22, 0.28, 0.40]
     result = select_category(classes, probs)
-    assert result == {"category": "Network", "subcategory": "LAN"}
+    assert result == {
+        "category": "Network",
+        "subcategory": "LAN",
+        "category_confidence": 0.5,
+        "subcategory_confidence": 0.28,
+    }
 
 
 def test_select_category_omits_weak_subcategory():
     classes = ["Network:Wifi", "Network:LAN", "Network:VPN"]
     probs = [0.14, 0.14, 0.14]
     result = select_category(classes, probs)
-    assert result == {"category": "Network"}
+    assert result == {"category": "Network", "category_confidence": 0.42}
     assert "subcategory" not in result

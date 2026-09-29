@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/mlclient"
 )
 
 func nullStringPtr(ns sql.NullString) *string {
@@ -408,4 +409,20 @@ func databaseBottlenecksToBottlenecks(rows []database.GetCategoryBottlenecksRow)
 		out = append(out, item)
 	}
 	return out
+}
+
+type CategorySuggestion struct {
+	Category              string   `json:"category"`
+	Subcategory           *string  `json:"subcategory,omitempty"`
+	CategoryConfidence    float64  `json:"category_confidence"`
+	SubcategoryConfidence *float64 `json:"subcategory_confidence,omitempty"`
+}
+
+func categorySuggestionFromML(ml mlclient.CategorizeResponse) CategorySuggestion {
+	return CategorySuggestion{
+		Category:              ml.Category,
+		Subcategory:           ml.Subcategory,
+		CategoryConfidence:    ml.CategoryConfidence,
+		SubcategoryConfidence: ml.SubcategoryConfidence,
+	}
 }

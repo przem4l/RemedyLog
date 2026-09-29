@@ -20,6 +20,8 @@ import {
   readyForSuggest,
   subcategoriesFor,
   suggestDebounceMs,
+  suggestionHintText,
+  suggestionIsWeak,
   ticketCategoryNames,
   ticketPriorities,
 } from "../tickets/catalog";
@@ -39,6 +41,9 @@ export function NewTicketPage() {
   const [busy, setBusy] = useState(false);
   const userPicked = useRef(false);
   const subs = useMemo(() => subcategoriesFor(category), [category]);
+  const suggestionMatch = Boolean(
+    suggestion && matchesSuggestion(category, subcategory, suggestion),
+  );
 
   useEffect(() => {
     if (!readyForSuggest(title, description)) {
@@ -150,19 +155,6 @@ export function NewTicketPage() {
             required
           />
         </label>
-        {suggestion ? (
-          <div className="chip-row">
-            <button
-              type="button"
-              className={
-                matchesSuggestion(category, subcategory, suggestion) ? "chip active" : "chip"
-              }
-              onClick={applySuggestion}
-            >
-              Suggested
-            </button>
-          </div>
-        ) : null}
         <label className="field">
           <span>Priority</span>
           <Select
@@ -171,14 +163,15 @@ export function NewTicketPage() {
             options={ticketPriorities.map((item) => ({ value: item, label: item }))}
           />
         </label>
-        <label className="field">
-          <span>Category</span>
-          <Select
-            value={category}
-            onChange={(next) => pickCategory(next as (typeof ticketCategoryNames)[number])}
-            options={ticketCategoryNames.map((item) => ({ value: item, label: item }))}
-          />
-        </label>
+        <div className="category-pick">
+          <label className="field">
+            <span>Category</span>
+            <Select
+              value={category}
+              onChange={(next) => pickCategory(next as (typeof ticketCategoryNames)[number])}
+              options={ticketCategoryNames.map((item) => ({ value: item, label: item }))}
+            />
+          </label>
         {subs.length > 0 ? (
           <label className="field">
             <span>Subcategory</span>
@@ -192,6 +185,17 @@ export function NewTicketPage() {
             />
           </label>
         ) : null}
+        {suggestion ? (
+          <p className={`field-hint${suggestionIsWeak(suggestion) ? " weak" : ""}`}>
+            <span>{suggestionHintText(suggestion, suggestionMatch)}</span>
+            {!suggestionMatch ? (
+              <button className="link" type="button" onClick={applySuggestion}>
+                Apply
+              </button>
+            ) : null}
+          </p>
+        ) : null}
+        </div>
         <div className="field">
           <span>Attachments</span>
           {files.length > 0 ? (

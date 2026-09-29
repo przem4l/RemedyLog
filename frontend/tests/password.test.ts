@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { ApiError } from "../src/api/client";
-import { isPasswordValid, passwordChecks, passwordUpdateError } from "../src/auth/password";
+import {
+  isPasswordValid,
+  passwordChecks,
+  passwordRequirementsMessage,
+  passwordUpdateError,
+} from "../src/auth/password";
 
 describe("passwordChecks", () => {
   it("mirrors the Go rules", () => {
@@ -26,5 +31,14 @@ describe("passwordUpdateError", () => {
       "Incorrect email or password",
     );
     expect(passwordUpdateError(new Error("nope"))).toBe("Something went wrong.");
+  });
+
+  it("shows a 400 from the API, not the local requirements copy", () => {
+    const fromApi = new ApiError(
+      400,
+      "password must contain at least one uppercase letter, one number, and one special character",
+    );
+    expect(passwordUpdateError(fromApi)).toBe(fromApi.message);
+    expect(passwordUpdateError(fromApi)).not.toBe(passwordRequirementsMessage);
   });
 });
