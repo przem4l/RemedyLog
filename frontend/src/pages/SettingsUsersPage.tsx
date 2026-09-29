@@ -7,7 +7,14 @@ import { useAuth } from "../auth/AuthProvider";
 import { Select } from "../components/Select";
 import { useConfirmAction } from "../components/useConfirmAction";
 import { formatRole } from "../rbac";
-import { filterUsers, insertUserByEmail, userRoles, type UserRoleFilter } from "../settings/users";
+import {
+  filterUsers,
+  insertUserByEmail,
+  userAccountPath,
+  userRoles,
+  userTicketsPath,
+  type UserRoleFilter,
+} from "../settings/users";
 import { shortId } from "../tickets/format";
 import type { User } from "../types/api";
 
@@ -174,7 +181,17 @@ export function SettingsUsersPage() {
                       <div className="ticket-row">
                         <span className="ticket-copy">
                           <span className="ticket-title">{user.email}</span>
-                          <span className="ticket-meta">{shortId(user.id)}</span>
+                          <span className="ticket-meta">
+                            {shortId(user.id)}
+                            {" · "}
+                            <Link className="link" to={userAccountPath(user.id)}>
+                              Account
+                            </Link>
+                            {" · "}
+                            <Link className="link" to={userTicketsPath(user.role, user.id)}>
+                              Tickets
+                            </Link>
+                          </span>
                         </span>
                         <label className="user-role">
                           <span>Role:</span>

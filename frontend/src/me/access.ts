@@ -6,7 +6,7 @@ export function canViewTechnician(viewer: { id: string; role: string }, targetId
 }
 
 export function technicianQueuePath(technicianId: string): string {
-  return `/?assigned=${encodeURIComponent(technicianId)}`;
+  return `/?assigned=${encodeURIComponent(technicianId)}&status=Open`;
 }
 
 export function myTicketsPath(role: string): string {

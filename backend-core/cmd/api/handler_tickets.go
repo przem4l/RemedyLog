@@ -223,6 +223,7 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 			Assigned:          query.Assigned,
 			AssigneeID:        query.AssigneeID,
 			ViewerID:          query.ViewerID,
+			OwnerID:           query.OwnerID,
 			Suspended:         query.Suspended,
 			Sort:              query.Sort,
 			Status:            query.Facets.Status,
@@ -239,6 +240,7 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 			Assigned:          query.Assigned,
 			AssigneeID:        query.AssigneeID,
 			ViewerID:          query.ViewerID,
+			OwnerID:           query.OwnerID,
 			Suspended:         query.Suspended,
 			Sort:              query.Sort,
 			Status:            query.Facets.Status,
@@ -255,6 +257,7 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 			Assigned:          query.Assigned,
 			AssigneeID:        query.AssigneeID,
 			ViewerID:          query.ViewerID,
+			OwnerID:           query.OwnerID,
 			Suspended:         query.Suspended,
 			Sort:              query.Sort,
 			Status:            query.Facets.Status,
@@ -669,6 +672,7 @@ type ticketListQuery struct {
 	Assigned          string
 	AssigneeID        uuid.NullUUID
 	ViewerID          uuid.NullUUID
+	OwnerID           uuid.NullUUID
 	Suspended         bool
 	Sort              string
 	Facets            ticketFacets
@@ -701,6 +705,19 @@ func (cfg *apiConfig) parseTicketListQuery(w http.ResponseWriter, r *http.Reques
 		assignedKey = "user"
 		assigneeID = uuid.NullUUID{UUID: parsed, Valid: true}
 	}
+	ownerID := uuid.NullUUID{}
+	if raw := strings.TrimSpace(r.URL.Query().Get("user_id")); raw != "" {
+		if getRoleLevel(user.Role) < getRoleLevel("senior") {
+			cfg.respondWithError(w, r, http.StatusForbidden, "Cannot list another user's tickets", nil)
+			return ticketListQuery{}, false
+		}
+		parsed, err := uuid.Parse(raw)
+		if err != nil {
+			cfg.respondWithError(w, r, http.StatusBadRequest, "user_id must be a user id", err)
+			return ticketListQuery{}, false
+		}
+		ownerID = uuid.NullUUID{UUID: parsed, Valid: true}
+	}
 	sort, err := parseTicketSort(r)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), err)
@@ -719,6 +736,7 @@ func (cfg *apiConfig) parseTicketListQuery(w http.ResponseWriter, r *http.Reques
 		Assigned:          assignedKey,
 		AssigneeID:        assigneeID,
 		ViewerID:          uuid.NullUUID{UUID: user.ID, Valid: true},
+		OwnerID:           ownerID,
 		Suspended:         suspended,
 		Sort:              sort,
 		Facets:            facets,

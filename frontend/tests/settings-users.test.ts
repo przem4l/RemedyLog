@@ -1,11 +1,27 @@
 import { describe, expect, it } from "vitest";
 
-import { filterUsers, insertUserByEmail, userRoles } from "../src/settings/users";
+import {
+  filterUsers,
+  insertUserByEmail,
+  userAccountPath,
+  userRoles,
+  userTicketsPath,
+} from "../src/settings/users";
 import type { User } from "../src/types/api";
 
 function user(id: string, email: string, role = "client"): User {
   return { id, created_at: "", updated_at: "", email, role };
 }
+
+describe("user list links", () => {
+  it("opens account and tickets for staff vs clients", () => {
+    const id = "11111111-1111-1111-1111-111111111111";
+    expect(userAccountPath(id)).toBe(`/account/${id}`);
+    expect(userTicketsPath("junior", id)).toBe(`/?assigned=${id}&status=Open`);
+    expect(userTicketsPath("mid", id)).toBe(`/?assigned=${id}&status=Open`);
+    expect(userTicketsPath("client", id)).toBe(`/?user_id=${id}`);
+  });
+});
 
 describe("user create roles", () => {
   it("offers every API role including client", () => {

@@ -253,6 +253,22 @@ describe("createApiClient", () => {
     ).resolves.toEqual([]);
   });
 
+  it("lists tickets created by a user id", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe(
+        "/api/tickets?limit=25&offset=0&user_id=11111111-1111-1111-1111-111111111111",
+      );
+      expect(authHeader(init)).toBe("Bearer tok");
+      return jsonResponse(200, []);
+    });
+
+    await expect(
+      client.listTickets(25, 0, "", { userId: "11111111-1111-1111-1111-111111111111" }),
+    ).resolves.toEqual([]);
+  });
+
   it("lists tickets with status, priority, and category", async () => {
     const store = memoryStore();
     store.setAccess("tok");

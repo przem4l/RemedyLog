@@ -645,6 +645,10 @@
   gap: 0.75rem;
 }
 
+.analytics-section-title .section-title {
+  margin-bottom: 0;
+}
+
 .analytics-section-title .trend-hover-stat {
   font-weight: 400;
 }
