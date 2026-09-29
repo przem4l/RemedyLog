@@ -30,6 +30,7 @@ WHERE user_id = $1 AND deleted_at IS NULL
   AND (sqlc.arg(status)::text = '' OR status = sqlc.arg(status))
   AND (sqlc.arg(priority)::text = '' OR priority = sqlc.arg(priority))
   AND (sqlc.arg(category)::text = '' OR category = sqlc.arg(category))
+  AND (sqlc.narg(owner_id)::uuid IS NULL OR user_id = sqlc.narg(owner_id))
 ORDER BY
   CASE WHEN sqlc.arg(sort)::text = 'sla' THEN sla_deadline END ASC NULLS LAST,
   CASE WHEN sqlc.arg(sort)::text = 'priority' THEN
@@ -68,6 +69,7 @@ WHERE deleted_at IS NULL
   AND (sqlc.arg(status)::text = '' OR status = sqlc.arg(status))
   AND (sqlc.arg(priority)::text = '' OR priority = sqlc.arg(priority))
   AND (sqlc.arg(category)::text = '' OR category = sqlc.arg(category))
+  AND (sqlc.narg(owner_id)::uuid IS NULL OR user_id = sqlc.narg(owner_id))
 ORDER BY
   CASE WHEN sqlc.arg(sort)::text = 'sla' THEN sla_deadline END ASC NULLS LAST,
   CASE WHEN sqlc.arg(sort)::text = 'priority' THEN
@@ -111,6 +113,7 @@ WHERE deleted_at IS NULL
   AND (sqlc.arg(status)::text = '' OR status = sqlc.arg(status))
   AND (sqlc.arg(priority)::text = '' OR priority = sqlc.arg(priority))
   AND (sqlc.arg(category)::text = '' OR category = sqlc.arg(category))
+  AND (sqlc.narg(owner_id)::uuid IS NULL OR user_id = sqlc.narg(owner_id))
 ORDER BY
   CASE WHEN sqlc.arg(sort)::text = 'sla' THEN sla_deadline END ASC NULLS LAST,
   CASE WHEN sqlc.arg(sort)::text = 'priority' THEN

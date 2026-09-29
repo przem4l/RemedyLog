@@ -353,19 +353,16 @@ export function MePage() {
             aria-labelledby="account-assigned-title"
           >
             <div className="analytics-section-title">
-              <h2 id="account-assigned-title" className="section-title">
-                Assigned
-              </h2>
-              <span>
-                {assignedSplit ? (
-                  <span className="muted">{assignedSplit.active.length} </span>
-                ) : null}
-                {targetId ? (
-                  <Link className="link" to={technicianQueuePath(targetId)}>
-                    Open in queue
-                  </Link>
-                ) : null}
-              </span>
+              <SectionHeading
+                id="account-assigned-title"
+                label="Assigned"
+                count={assignedSplit?.active.length}
+              />
+              {targetId ? (
+                <Link className="link" to={technicianQueuePath(targetId)}>
+                  Open in queue
+                </Link>
+              ) : null}
             </div>
             {assignedError ? <p className="error">{assignedError}</p> : null}
             {assigned === null && !assignedError ? <p className="muted">Loading…</p> : null}
@@ -386,12 +383,11 @@ export function MePage() {
               aria-labelledby="account-resolved-title"
             >
               <div className="analytics-section-title">
-                <h2 id="account-resolved-title" className="section-title">
-                  Resolved
-                </h2>
-                {assignedSplit ? (
-                  <span className="muted">{assignedSplit.resolved.length}</span>
-                ) : null}
+                <SectionHeading
+                  id="account-resolved-title"
+                  label="Resolved"
+                  count={assignedSplit?.resolved.length}
+                />
               </div>
               {assignedSplit && assigned && assigned.length > 0 ? (
                 <ProfileTicketList
@@ -415,6 +411,22 @@ export function MePage() {
         </>
       ) : null}
     </main>
+  );
+}
+
+function SectionHeading({
+  id,
+  label,
+  count,
+}: {
+  id: string;
+  label: string;
+  count?: number;
+}) {
+  return (
+    <h2 id={id} className="section-title">
+      {count === undefined ? label : `${label} · Total: ${count}`}
+    </h2>
   );
 }
 

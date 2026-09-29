@@ -1,5 +1,18 @@
+import { technicianQueuePath } from "../me/access";
+import { can } from "../rbac";
 import { shortId } from "../tickets/format";
 import type { User } from "../types/api";
+
+export function userAccountPath(id: string): string {
+  return `/account/${encodeURIComponent(id)}`;
+}
+
+export function userTicketsPath(role: string, id: string): string {
+  if (can(role, "junior")) {
+    return technicianQueuePath(id);
+  }
+  return `/?user_id=${encodeURIComponent(id)}`;
+}
 
 export const userRoles = ["client", "junior", "mid", "senior", "admin"] as const;
 

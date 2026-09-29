@@ -73,6 +73,9 @@ function ticketListParams(
   if (filter.assigned && filter.assigned !== "any") {
     params.set("assigned", filter.assigned);
   }
+  if (filter.userId) {
+    params.set("user_id", filter.userId);
+  }
   if (filter.suspended) {
     params.set("suspended", "1");
   }

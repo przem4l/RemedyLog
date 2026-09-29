@@ -517,6 +517,39 @@ func TestHandlerTicketsGet(t *testing.T) {
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
 		},
 		{
+			name:          "Junior user_id is 403",
+			user:          database.User{ID: juniorID, Role: "junior"},
+			query:         "user_id=" + otherID.String(),
+			setupMocks:    func(db *database.MockQuerier) {},
+			expectedCode:  http.StatusForbidden,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
+			name:          "Senior user_id invalid is 400",
+			user:          database.User{ID: seniorID, Role: "senior"},
+			query:         "user_id=nope",
+			setupMocks:    func(db *database.MockQuerier) {},
+			expectedCode:  http.StatusBadRequest,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
+			name:  "Senior user_id filters creator",
+			user:  database.User{ID: seniorID, Role: "senior"},
+			query: "user_id=" + otherID.String(),
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
+					Limit:    25,
+					Offset:   0,
+					Assigned: "any",
+					ViewerID: uuid.NullUUID{UUID: seniorID, Valid: true},
+					OwnerID:  uuid.NullUUID{UUID: otherID, Valid: true},
+					Sort:     "newest",
+				}).Return([]database.Ticket{{ID: uuid.New(), Title: "Created"}}, nil).Times(1)
+			},
+			expectedCode:  http.StatusOK,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
 			name:  "Senior sort=sla",
 			user:  database.User{ID: seniorID, Role: "senior"},
 			query: "sort=sla",

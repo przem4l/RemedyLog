@@ -44,7 +44,7 @@ describe("my tickets path", () => {
   });
 
   it("opens a technician's assigned tickets in the queue", () => {
-    expect(technicianQueuePath("mid-1")).toBe("/?assigned=mid-1");
+    expect(technicianQueuePath("mid-1")).toBe("/?assigned=mid-1&status=Open");
   });
 });
 

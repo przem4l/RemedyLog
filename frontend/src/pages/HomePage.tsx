@@ -48,6 +48,10 @@ export function HomePage() {
     const next = { ...query, ...patch };
     if (patch.filter !== undefined) {
       next.assigned = "";
+      next.userId = "";
+      if ((query.assigned || query.userId) && patch.status === undefined) {
+        next.status = "";
+      }
     }
     setSearchParams(writeQueueSearch(next), { replace });
   }
@@ -69,7 +73,7 @@ export function HomePage() {
       setBusy(true);
       setError("");
       try {
-        const senior = can(role, "senior");
+        const senior = can(role, "senior") && !query.assigned && !query.userId;
         const [page, stats] = await Promise.all([
           client.listTickets(pageSize, 0, query.q, queueListOptions(query)),
           senior ? client.analyticsOverview().catch(() => null) : Promise.resolve(null),
@@ -145,7 +149,7 @@ export function HomePage() {
     ? "No tickets match this search."
     : query.filter === "inbox"
       ? "No unassigned tickets to claim."
-      : query.assigned || query.filter !== "all" || hasFacets
+      : query.assigned || query.userId || query.filter !== "all" || hasFacets
         ? "No tickets match this filter."
         : can(role, "junior")
           ? "Queue is empty."
@@ -232,6 +236,8 @@ export function HomePage() {
           value={query.filter}
           onChange={(next) => setQuery({ filter: next })}
           role={role}
+          assigned={Boolean(query.assigned)}
+          created={Boolean(query.userId)}
         />
       </section>
       {error ? <p className="error">{error}</p> : null}

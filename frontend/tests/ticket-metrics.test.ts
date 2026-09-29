@@ -121,6 +121,7 @@ describe("queue URL state", () => {
       q: "vpn",
       filter: "mine",
       assigned: "",
+      userId: "",
       sort: "newest",
       status: "",
       priority: "High",
@@ -166,5 +167,19 @@ describe("queue URL state", () => {
       priority: "",
       category: "",
     });
+    const fromAccount = parseQueueSearch(
+      new URLSearchParams(`assigned=${id}&status=Open`),
+      "senior",
+    );
+    expect(queueListOptions(fromAccount)).toMatchObject({ assigned: id, status: "Open" });
+  });
+
+  it("filters the queue by creator user_id", () => {
+    const id = "11111111-1111-1111-1111-111111111111";
+    const parsed = parseQueueSearch(new URLSearchParams(`user_id=${id}&filter=mine`), "senior");
+    expect(parsed.userId).toBe(id);
+    expect(parsed.filter).toBe("all");
+    expect(writeQueueSearch(parsed).toString()).toBe(`user_id=${id}`);
+    expect(queueListOptions(parsed)).toMatchObject({ userId: id });
   });
 });

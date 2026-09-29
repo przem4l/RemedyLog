@@ -34,6 +34,7 @@ export const queueSorts: { id: QueueSort; label: string }[] = [
 
 export type TicketListFilter = {
   assigned?: "me" | "none" | "any" | string;
+  userId?: string;
   suspended?: boolean;
   sort?: string;
   status?: string;
@@ -65,6 +66,7 @@ export type QueueQuery = {
   q: string;
   filter: QueueFilter;
   assigned: string;
+  userId: string;
   sort: QueueSort;
   status: string;
   priority: string;
@@ -87,10 +89,13 @@ export function parseQueueSearch(params: URLSearchParams, role: string): QueueQu
   }
   const assignedRaw = (params.get("assigned") ?? "").trim();
   const assigned = technicianIdPattern.test(assignedRaw) ? assignedRaw : "";
+  const userIdRaw = (params.get("user_id") ?? "").trim();
+  const userId = technicianIdPattern.test(userIdRaw) ? userIdRaw : "";
   return {
     q: (params.get("q") ?? "").trim(),
-    filter: assigned ? "all" : filter,
+    filter: assigned || userId ? "all" : filter,
     assigned,
+    userId,
     sort: pickAllowed(params.get("sort") ?? "", queueSortIds, "newest") as QueueSort,
     status: pickAllowed(params.get("status") ?? "", ticketStatuses, ""),
     priority: pickAllowed(params.get("priority") ?? "", ticketPriorities, ""),
@@ -107,6 +112,9 @@ export function writeQueueSearch(query: QueueQuery): URLSearchParams {
     params.set("assigned", query.assigned);
   } else if (query.filter !== "all") {
     params.set("filter", query.filter);
+  }
+  if (query.userId) {
+    params.set("user_id", query.userId);
   }
   if (query.sort !== "newest") {
     params.set("sort", query.sort);
@@ -126,6 +134,7 @@ export function writeQueueSearch(query: QueueQuery): URLSearchParams {
 export function queueListOptions(query: QueueQuery): TicketListFilter {
   return {
     ...(query.assigned ? { assigned: query.assigned } : ticketListFilter(query.filter)),
+    ...(query.userId ? { userId: query.userId } : {}),
     sort: query.sort,
     status: query.status,
     priority: query.priority,
