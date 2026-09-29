@@ -9,7 +9,6 @@ export function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-  const [resetToken, setResetToken] = useState("");
   const [busy, setBusy] = useState(false);
 
   if (!ready) {
@@ -23,12 +22,10 @@ export function ForgotPasswordPage() {
     event.preventDefault();
     setError("");
     setMessage("");
-    setResetToken("");
     setBusy(true);
     try {
       const result = await client.forgotPassword(email);
       setMessage(result.message);
-      setResetToken(result.reset_token ?? "");
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) {
         setError("Wait a moment, then try again.");
@@ -62,15 +59,6 @@ export function ForgotPasswordPage() {
           Send reset link
         </button>
       </form>
-      {resetToken ? (
-        <p className="muted" style={{ marginTop: "1.5rem" }}>
-          No mail server in this environment.
-          <br />
-          <Link className="link" to={`/reset-password?token=${encodeURIComponent(resetToken)}`}>
-            Continue to reset password
-          </Link>
-        </p>
-      ) : null}
       <p className="muted" style={{ marginTop: "1.5rem" }}>
         <Link className="link" to="/login">
           Back to sign in
