@@ -41,6 +41,8 @@ type apiConfig struct {
 	JWTSecret                  string
 	Env                        string
 	CorsOrigin                 string
+	PublicURL                  string
+	Mailer                     mailSender
 	authLimiter                *authRateLimiter
 	ActiveTicketsGauge         prometheus.Gauge
 	HTTPRequestsTotal          *prometheus.CounterVec
@@ -170,6 +172,19 @@ func run() error {
 	if env == "production" && corsOrigin == "*" {
 		return fmt.Errorf("CORS_ORIGIN=* is not allowed in production")
 	}
+	publicURL := strings.TrimSpace(os.Getenv("PUBLIC_URL"))
+
+	var mailer mailSender
+	smtpHost := strings.TrimSpace(os.Getenv("SMTP_HOST"))
+	if smtpHost != "" {
+		built, err := newSMTPMailer(smtpHost, os.Getenv("SMTP_PORT"), os.Getenv("SMTP_FROM"))
+		if err != nil {
+			return fmt.Errorf("smtp: %w", err)
+		}
+		mailer = built
+	} else {
+		logger.Warn("SMTP_HOST is not set; password reset mail will not be sent")
+	}
 
 	db, err := sql.Open("postgres", dbURL)
 	if err != nil {
@@ -200,6 +215,8 @@ func run() error {
 		JWTSecret:                  jwtSecret,
 		Env:                        env,
 		CorsOrigin:                 corsOrigin,
+		PublicURL:                  publicURL,
+		Mailer:                     mailer,
 		authLimiter:                newAuthRateLimiter(),
 		ActiveTicketsGauge:         activeGauge,
 		HTTPRequestsTotal:          httpTotal,

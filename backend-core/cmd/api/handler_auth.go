@@ -244,7 +244,7 @@ func (cfg *apiConfig) handlerForgotPassword(w http.ResponseWriter, r *http.Reque
 
 	if !userFound {
 		_ = bcrypt.CompareHashAndPassword([]byte(dummyPasswordHash), []byte("timing"))
-		cfg.respondForgotPassword(w, "")
+		cfg.respondForgotPassword(w)
 		return
 	}
 
@@ -269,11 +269,8 @@ func (cfg *apiConfig) handlerForgotPassword(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	if cfg.Env == "production" {
-		cfg.respondForgotPassword(w, "")
-		return
-	}
-	cfg.respondForgotPassword(w, rawToken)
+	cfg.sendPasswordResetMail(ctx, user.Email, rawToken)
+	cfg.respondForgotPassword(w)
 }
 
 func (cfg *apiConfig) handlerResetPassword(w http.ResponseWriter, r *http.Request) {
@@ -348,13 +345,11 @@ func (cfg *apiConfig) handlerResetPassword(w http.ResponseWriter, r *http.Reques
 	})
 }
 
-func (cfg *apiConfig) respondForgotPassword(w http.ResponseWriter, resetToken string) {
+func (cfg *apiConfig) respondForgotPassword(w http.ResponseWriter) {
 	cfg.respondWithJSON(w, http.StatusOK, struct {
-		Message    string `json:"message"`
-		ResetToken string `json:"reset_token,omitempty"`
+		Message string `json:"message"`
 	}{
-		Message:    forgotPasswordMessage,
-		ResetToken: resetToken,
+		Message: forgotPasswordMessage,
 	})
 }
 

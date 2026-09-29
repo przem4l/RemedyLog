@@ -55,6 +55,7 @@ services:
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
       SMTP_FROM: "noreply@remedylog.local"
+      PUBLIC_URL: "http://localhost:8081"
     depends_on:
       db:
         condition: service_healthy
