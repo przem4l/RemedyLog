@@ -120,6 +120,7 @@ describe("queue URL state", () => {
     expect(parsed).toEqual({
       q: "vpn",
       filter: "mine",
+      assigned: "",
       sort: "newest",
       status: "",
       priority: "High",
@@ -146,6 +147,21 @@ describe("queue URL state", () => {
     expect(queueListOptions(parsed)).toEqual({
       assigned: "none",
       sort: "sla",
+      status: "",
+      priority: "",
+      category: "",
+    });
+  });
+
+  it("filters the queue by technician assigned id", () => {
+    const id = "11111111-1111-1111-1111-111111111111";
+    const parsed = parseQueueSearch(new URLSearchParams(`assigned=${id}&filter=mine`), "senior");
+    expect(parsed.assigned).toBe(id);
+    expect(parsed.filter).toBe("all");
+    expect(writeQueueSearch(parsed).toString()).toBe(`assigned=${id}`);
+    expect(queueListOptions(parsed)).toEqual({
+      assigned: id,
+      sort: "newest",
       status: "",
       priority: "",
       category: "",
