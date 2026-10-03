@@ -90,7 +90,7 @@ After login you get a role-aware UI: ticket queue and detail (comments, attachme
 | UI | URL |
 | --- | --- |
 | Prometheus | http://localhost:9090 |
-| Grafana | http://localhost:3000 |
+| Grafana | http://localhost:3000 — `admin` / `admin` (Compose). Prometheus is provisioned; home dashboard is RemedyLog (API HTTP rate/latency, ML `ml_categorize_*`, Go goroutines, process RSS). |
 | Jaeger | http://localhost:16686 |
 | Mailpit | http://localhost:8025 |
 
