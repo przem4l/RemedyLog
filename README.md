@@ -85,14 +85,16 @@ After login you get a role-aware UI: ticket queue and detail (comments, attachme
 | **Auth** | JWT access (1h) + rotating refresh tokens (60d). Rate-limited login, refresh, revoke, change-password, and forgot-password. |
 | **Forgot password** | Same 200 for every email (no enumeration). Tokens are SHA-256, 1h TTL, one unused token per user. The JSON never includes `reset_token`. Locally Compose sends a plaintext mail through Mailpit; open **[http://localhost:8025](http://localhost:8025)** and follow `/reset-password?token=…`. SMTP errors still return that 200 (logged only). Production (`k8s` ConfigMap `ENV: production`) has no Mailpit; without `SMTP_HOST` the API still starts and still never returns the token. |
 
+SLA remaining time on resume, the assign cap transaction, and refresh-token reuse are spelled out in [`docs/design.md`](docs/design.md) — do not “simplify” those paths without reading it.
+
 ### Observability (local)
 
 | UI | URL |
 | --- | --- |
-| Prometheus | http://localhost:9090 |
-| Grafana | http://localhost:3000 — `admin` / `admin` (Compose). Prometheus is provisioned; home dashboard is RemedyLog (API HTTP rate/latency, ML `ml_categorize_*`, Go goroutines, process RSS). |
-| Jaeger | http://localhost:16686 |
-| Mailpit | http://localhost:8025 |
+| Prometheus | [http://localhost:9090](http://localhost:9090) |
+| Grafana | [http://localhost:3000](http://localhost:3000) — `admin` / `admin` (Compose). Prometheus is provisioned; the home dashboard is **RemedyLog** (API HTTP rate/latency, ML `ml_categorize_*`, Go goroutines, process RSS). |
+| Jaeger | [http://localhost:16686](http://localhost:16686) |
+| Mailpit | [http://localhost:8025](http://localhost:8025) |
 
 Backend metrics: `GET http://localhost:8080/metrics` (not exposed through the cluster HTTPRoute). Profiling: `GET /debug/pprof/` (senior+).
 
