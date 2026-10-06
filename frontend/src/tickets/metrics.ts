@@ -12,7 +12,7 @@ export function formatBreachRate(rate: number): string {
   return `${Math.round(rate)}%`;
 }
 
-export type QueueFilter = "all" | "mine" | "inbox" | "paused";
+export type QueueFilter = "all" | "mine" | "inbox" | "paused" | "breached";
 
 export type QueueSort = "newest" | "sla" | "priority" | "updated";
 
@@ -23,6 +23,7 @@ export const queueFilters: { id: QueueFilter; label: string }[] = [
   { id: "mine", label: "Mine" },
   { id: "inbox", label: "Inbox" },
   { id: "paused", label: "Paused" },
+  { id: "breached", label: "Breached" },
 ];
 
 export const queueSorts: { id: QueueSort; label: string }[] = [
@@ -36,6 +37,7 @@ export type TicketListFilter = {
   assigned?: "me" | "none" | "any" | string;
   userId?: string;
   suspended?: boolean;
+  breached?: boolean;
   sort?: string;
   status?: string;
   priority?: string;
@@ -57,6 +59,8 @@ export function ticketListFilter(filter: QueueFilter): TicketListFilter {
       return { assigned: "none" };
     case "paused":
       return { suspended: true };
+    case "breached":
+      return { breached: true };
     default:
       return {};
   }
@@ -73,7 +77,7 @@ export type QueueQuery = {
   category: string;
 };
 
-const queueFilterIds: QueueFilter[] = ["all", "mine", "inbox", "paused"];
+const queueFilterIds: QueueFilter[] = ["all", "mine", "inbox", "paused", "breached"];
 const queueSortIds: QueueSort[] = ["newest", "sla", "priority", "updated"];
 
 function pickAllowed(value: string, allowed: readonly string[], fallback: string): string {

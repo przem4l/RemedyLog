@@ -79,6 +79,9 @@ function ticketListParams(
   if (filter.suspended) {
     params.set("suspended", "1");
   }
+  if (filter.breached) {
+    params.set("breached", "1");
+  }
   if (filter.sort && filter.sort !== "newest") {
     params.set("sort", filter.sort);
   }
