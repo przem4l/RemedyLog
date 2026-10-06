@@ -108,7 +108,7 @@ After a green CI on `main`, [`.github/workflows/cd.yaml`](.github/workflows/cd.y
 - `DOCKER_USERNAME/remedylog-ml:<VERSION>` + `:latest` + `:<git-sha>`
 - `DOCKER_USERNAME/remedylog-frontend:<VERSION>` + `:latest` + `:<git-sha>`
 
-`<VERSION>` is the SemVer in the root [`VERSION`](VERSION) file (currently `0.5.1`). CD stops at the registry; it does not apply `k8s/` or roll the cluster. Manifests pin that same SemVer (`przem4l/remedylog-backend:0.5.1`, `…-ml:0.5.1`, `…-frontend:0.5.1`) — not `:latest`. Apply [`k8s/`](k8s/) yourself after a push. Required GitHub secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`.
+`<VERSION>` is the SemVer in the root [`VERSION`](VERSION) file (currently `0.6.0`). CD stops at the registry; it does not apply `k8s/` or roll the cluster. Manifests pin that same SemVer (`przem4l/remedylog-backend:0.6.0`, `…-ml:0.6.0`, `…-frontend:0.6.0`) — not `:latest`. Apply [`k8s/`](k8s/) yourself after a push. Required GitHub secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`.
 
 ### Kubernetes
 
@@ -148,7 +148,7 @@ kubectl apply -f k8s/migrate-job.yaml
 kubectl wait --for=condition=complete job/db-migrate -n remedylog --timeout=120s
 ```
 
-Image tags in the Deployments and migrate Job are the SemVer in [`VERSION`](VERSION) (`0.5.1` now). Bump `VERSION` and these four files together:
+Image tags in the Deployments and migrate Job are the SemVer in [`VERSION`](VERSION) (`0.6.0` now). Bump `VERSION` and these four files together:
 
 - `k8s/backend-deployment.yaml`
 - `k8s/ml-deployment.yaml`

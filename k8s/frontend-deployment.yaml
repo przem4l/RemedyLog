@@ -27,7 +27,7 @@ spec:
         fsGroup: 101
       containers:
         - name: frontend
-          image: przem4l/remedylog-frontend:0.5.1
+          image: przem4l/remedylog-frontend:0.6.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
