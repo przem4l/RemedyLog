@@ -208,6 +208,18 @@ describe("createApiClient", () => {
     ).resolves.toEqual([]);
   });
 
+  it("lists tickets with the breached filter", async () => {
+    const store = memoryStore();
+    store.setAccess("tok");
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/tickets?limit=25&offset=0&breached=1");
+      expect(authHeader(init)).toBe("Bearer tok");
+      return jsonResponse(200, []);
+    });
+
+    await expect(client.listTickets(25, 0, "", { breached: true })).resolves.toEqual([]);
+  });
+
   it("lists tickets with a non-default sort", async () => {
     const store = memoryStore();
     store.setAccess("tok");

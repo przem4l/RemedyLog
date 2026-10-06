@@ -149,11 +149,13 @@ export function HomePage() {
     ? "No tickets match this search."
     : query.filter === "inbox"
       ? "No unassigned tickets to claim."
-      : query.assigned || query.userId || query.filter !== "all" || hasFacets
-        ? "No tickets match this filter."
-        : can(role, "junior")
-          ? "Queue is empty."
-          : "No tickets yet — create the first one.";
+      : query.filter === "breached"
+        ? "No breached tickets."
+        : query.assigned || query.userId || query.filter !== "all" || hasFacets
+          ? "No tickets match this filter."
+          : can(role, "junior")
+            ? "Queue is empty."
+            : "No tickets yet — create the first one.";
 
   const metrics = tickets ? queueMetrics(tickets, role, user?.id ?? "", overview) : null;
 

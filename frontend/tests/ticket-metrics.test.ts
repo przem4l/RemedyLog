@@ -95,7 +95,12 @@ describe("queueMetrics", () => {
 
 describe("queue chips", () => {
   it("hides Inbox for clients", () => {
-    expect(queueFiltersFor("client").map((chip) => chip.id)).toEqual(["all", "mine", "paused"]);
+    expect(queueFiltersFor("client").map((chip) => chip.id)).toEqual([
+      "all",
+      "mine",
+      "paused",
+      "breached",
+    ]);
     expect(queueFiltersFor("junior").map((chip) => chip.id)).toContain("inbox");
   });
 
@@ -104,6 +109,7 @@ describe("queue chips", () => {
     expect(ticketListFilter("mine")).toEqual({ assigned: "me" });
     expect(ticketListFilter("inbox")).toEqual({ assigned: "none" });
     expect(ticketListFilter("paused")).toEqual({ suspended: true });
+    expect(ticketListFilter("breached")).toEqual({ breached: true });
   });
 
   it("lists sort options for the queue select", () => {
