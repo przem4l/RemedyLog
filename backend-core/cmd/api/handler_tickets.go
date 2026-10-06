@@ -225,6 +225,7 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 			ViewerID:          query.ViewerID,
 			OwnerID:           query.OwnerID,
 			Suspended:         query.Suspended,
+			Breached:          query.Breached,
 			Sort:              query.Sort,
 			Status:            query.Facets.Status,
 			Priority:          query.Facets.Priority,
@@ -242,6 +243,7 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 			ViewerID:          query.ViewerID,
 			OwnerID:           query.OwnerID,
 			Suspended:         query.Suspended,
+			Breached:          query.Breached,
 			Sort:              query.Sort,
 			Status:            query.Facets.Status,
 			Priority:          query.Facets.Priority,
@@ -259,6 +261,7 @@ func (cfg *apiConfig) handlerTicketsGet(w http.ResponseWriter, r *http.Request, 
 			ViewerID:          query.ViewerID,
 			OwnerID:           query.OwnerID,
 			Suspended:         query.Suspended,
+			Breached:          query.Breached,
 			Sort:              query.Sort,
 			Status:            query.Facets.Status,
 			Priority:          query.Facets.Priority,
@@ -674,6 +677,7 @@ type ticketListQuery struct {
 	ViewerID          uuid.NullUUID
 	OwnerID           uuid.NullUUID
 	Suspended         bool
+	Breached          bool
 	Sort              string
 	Facets            ticketFacets
 }
@@ -686,6 +690,7 @@ func (cfg *apiConfig) parseTicketListQuery(w http.ResponseWriter, r *http.Reques
 		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), err)
 		return ticketListQuery{}, false
 	}
+	breached := r.URL.Query().Get("breached") == "1"
 	if assigned == "none" && getRoleLevel(user.Role) < getRoleLevel("junior") {
 		cfg.respondWithError(w, r, http.StatusBadRequest, "Inbox is not available", nil)
 		return ticketListQuery{}, false
@@ -738,6 +743,7 @@ func (cfg *apiConfig) parseTicketListQuery(w http.ResponseWriter, r *http.Reques
 		ViewerID:          uuid.NullUUID{UUID: user.ID, Valid: true},
 		OwnerID:           ownerID,
 		Suspended:         suspended,
+		Breached:          breached,
 		Sort:              sort,
 		Facets:            facets,
 	}, true

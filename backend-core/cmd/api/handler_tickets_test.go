@@ -578,6 +578,23 @@ func TestHandlerTicketsGet(t *testing.T) {
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
 		},
 		{
+			name:  "Senior Breached uses breached=1",
+			user:  database.User{ID: seniorID, Role: "senior"},
+			query: "breached=1",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
+					Limit:    25,
+					Offset:   0,
+					Assigned: "any",
+					ViewerID: uuid.NullUUID{UUID: seniorID, Valid: true},
+					Sort:     "newest",
+					Breached: true,
+				}).Return([]database.Ticket{{ID: uuid.New(), Title: "Late"}}, nil).Times(1)
+			},
+			expectedCode:  http.StatusOK,
+			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
+		},
+		{
 			name:  "Junior Inbox still uses GetTicketsForTechnician",
 			user:  database.User{ID: juniorID, Role: "junior"},
 			query: "assigned=none",
@@ -829,6 +846,29 @@ func TestParseTicketQueueFilter(t *testing.T) {
 		if err != nil || assigned != tc.assigned || suspended != tc.suspended {
 			t.Errorf("%s: got %q %v %v", tc.raw, assigned, suspended, err)
 		}
+	}
+}
+
+func TestParseTicketBreached(t *testing.T) {
+	cfg := &apiConfig{}
+	senior := database.User{ID: uuid.New(), Role: "senior"}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/tickets?breached=1", nil)
+	query, ok := cfg.parseTicketListQuery(httptest.NewRecorder(), req, senior)
+	if !ok {
+		t.Fatal("expected parse ok")
+	}
+	if !query.Breached {
+		t.Fatal("expected breached")
+	}
+
+	plain := httptest.NewRequest(http.MethodGet, "/api/tickets", nil)
+	plainQuery, ok := cfg.parseTicketListQuery(httptest.NewRecorder(), plain, senior)
+	if !ok {
+		t.Fatal("expected parse ok")
+	}
+	if plainQuery.Breached {
+		t.Fatal("expected breached off by default")
 	}
 }
 
