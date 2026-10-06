@@ -371,13 +371,22 @@ WHERE deleted_at IS NULL
     OR ($5::text = 'user' AND assigned_to = $7)
   )
   AND (NOT $8::bool OR is_suspended)
-  AND ($9::text = '' OR status = $9)
-  AND ($10::text = '' OR priority = $10)
-  AND ($11::text = '' OR category = $11)
-  AND ($12::uuid IS NULL OR user_id = $12)
+  AND (
+    NOT $9::bool
+    OR (
+      sla_deadline IS NOT NULL
+      AND sla_deadline < NOW()
+      AND is_suspended = FALSE
+      AND status <> 'Closed'
+    )
+  )
+  AND ($10::text = '' OR status = $10)
+  AND ($11::text = '' OR priority = $11)
+  AND ($12::text = '' OR category = $12)
+  AND ($13::uuid IS NULL OR user_id = $13)
 ORDER BY
-  CASE WHEN $13::text = 'sla' THEN sla_deadline END ASC NULLS LAST,
-  CASE WHEN $13::text = 'priority' THEN
+  CASE WHEN $14::text = 'sla' THEN sla_deadline END ASC NULLS LAST,
+  CASE WHEN $14::text = 'priority' THEN
     CASE priority
       WHEN 'Critical' THEN 1
       WHEN 'High' THEN 2
@@ -386,7 +395,7 @@ ORDER BY
       ELSE 5
     END
   END ASC,
-  CASE WHEN $13::text = 'updated' THEN updated_at END DESC,
+  CASE WHEN $14::text = 'updated' THEN updated_at END DESC,
   created_at DESC
 LIMIT $1 OFFSET $2
 `
@@ -400,6 +409,7 @@ type GetAllTicketsParams struct {
 	ViewerID          uuid.NullUUID
 	AssigneeID        uuid.NullUUID
 	Suspended         bool
+	Breached          bool
 	Status            string
 	Priority          string
 	Category          string
@@ -417,6 +427,7 @@ func (q *Queries) GetAllTickets(ctx context.Context, arg GetAllTicketsParams) ([
 		arg.ViewerID,
 		arg.AssigneeID,
 		arg.Suspended,
+		arg.Breached,
 		arg.Status,
 		arg.Priority,
 		arg.Category,
@@ -641,13 +652,22 @@ WHERE deleted_at IS NULL
     OR ($6::text = 'user' AND assigned_to = $8)
   )
   AND (NOT $9::bool OR is_suspended)
-  AND ($10::text = '' OR status = $10)
-  AND ($11::text = '' OR priority = $11)
-  AND ($12::text = '' OR category = $12)
-  AND ($13::uuid IS NULL OR user_id = $13)
+  AND (
+    NOT $10::bool
+    OR (
+      sla_deadline IS NOT NULL
+      AND sla_deadline < NOW()
+      AND is_suspended = FALSE
+      AND status <> 'Closed'
+    )
+  )
+  AND ($11::text = '' OR status = $11)
+  AND ($12::text = '' OR priority = $12)
+  AND ($13::text = '' OR category = $13)
+  AND ($14::uuid IS NULL OR user_id = $14)
 ORDER BY
-  CASE WHEN $14::text = 'sla' THEN sla_deadline END ASC NULLS LAST,
-  CASE WHEN $14::text = 'priority' THEN
+  CASE WHEN $15::text = 'sla' THEN sla_deadline END ASC NULLS LAST,
+  CASE WHEN $15::text = 'priority' THEN
     CASE priority
       WHEN 'Critical' THEN 1
       WHEN 'High' THEN 2
@@ -656,7 +676,7 @@ ORDER BY
       ELSE 5
     END
   END ASC,
-  CASE WHEN $14::text = 'updated' THEN updated_at END DESC,
+  CASE WHEN $15::text = 'updated' THEN updated_at END DESC,
   created_at DESC
 LIMIT $2 OFFSET $3
 `
@@ -671,6 +691,7 @@ type GetTicketsForTechnicianParams struct {
 	ViewerID          uuid.NullUUID
 	AssigneeID        uuid.NullUUID
 	Suspended         bool
+	Breached          bool
 	Status            string
 	Priority          string
 	Category          string
@@ -689,6 +710,7 @@ func (q *Queries) GetTicketsForTechnician(ctx context.Context, arg GetTicketsFor
 		arg.ViewerID,
 		arg.AssigneeID,
 		arg.Suspended,
+		arg.Breached,
 		arg.Status,
 		arg.Priority,
 		arg.Category,
@@ -753,13 +775,22 @@ WHERE user_id = $1 AND deleted_at IS NULL
     OR ($6::text = 'user' AND assigned_to = $8)
   )
   AND (NOT $9::bool OR is_suspended)
-  AND ($10::text = '' OR status = $10)
-  AND ($11::text = '' OR priority = $11)
-  AND ($12::text = '' OR category = $12)
-  AND ($13::uuid IS NULL OR user_id = $13)
+  AND (
+    NOT $10::bool
+    OR (
+      sla_deadline IS NOT NULL
+      AND sla_deadline < NOW()
+      AND is_suspended = FALSE
+      AND status <> 'Closed'
+    )
+  )
+  AND ($11::text = '' OR status = $11)
+  AND ($12::text = '' OR priority = $12)
+  AND ($13::text = '' OR category = $13)
+  AND ($14::uuid IS NULL OR user_id = $14)
 ORDER BY
-  CASE WHEN $14::text = 'sla' THEN sla_deadline END ASC NULLS LAST,
-  CASE WHEN $14::text = 'priority' THEN
+  CASE WHEN $15::text = 'sla' THEN sla_deadline END ASC NULLS LAST,
+  CASE WHEN $15::text = 'priority' THEN
     CASE priority
       WHEN 'Critical' THEN 1
       WHEN 'High' THEN 2
@@ -768,7 +799,7 @@ ORDER BY
       ELSE 5
     END
   END ASC,
-  CASE WHEN $14::text = 'updated' THEN updated_at END DESC,
+  CASE WHEN $15::text = 'updated' THEN updated_at END DESC,
   created_at DESC
 LIMIT $2 OFFSET $3
 `
@@ -783,6 +814,7 @@ type GetTicketsForUserParams struct {
 	ViewerID          uuid.NullUUID
 	AssigneeID        uuid.NullUUID
 	Suspended         bool
+	Breached          bool
 	Status            string
 	Priority          string
 	Category          string
@@ -801,6 +833,7 @@ func (q *Queries) GetTicketsForUser(ctx context.Context, arg GetTicketsForUserPa
 		arg.ViewerID,
 		arg.AssigneeID,
 		arg.Suspended,
+		arg.Breached,
 		arg.Status,
 		arg.Priority,
 		arg.Category,

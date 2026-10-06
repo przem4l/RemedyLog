@@ -27,6 +27,15 @@ WHERE user_id = $1 AND deleted_at IS NULL
     OR (sqlc.arg(assigned)::text = 'user' AND assigned_to = sqlc.arg(assignee_id))
   )
   AND (NOT sqlc.arg(suspended)::bool OR is_suspended)
+  AND (
+    NOT sqlc.arg(breached)::bool
+    OR (
+      sla_deadline IS NOT NULL
+      AND sla_deadline < NOW()
+      AND is_suspended = FALSE
+      AND status <> 'Closed'
+    )
+  )
   AND (sqlc.arg(status)::text = '' OR status = sqlc.arg(status))
   AND (sqlc.arg(priority)::text = '' OR priority = sqlc.arg(priority))
   AND (sqlc.arg(category)::text = '' OR category = sqlc.arg(category))
@@ -66,6 +75,15 @@ WHERE deleted_at IS NULL
     OR (sqlc.arg(assigned)::text = 'user' AND assigned_to = sqlc.arg(assignee_id))
   )
   AND (NOT sqlc.arg(suspended)::bool OR is_suspended)
+  AND (
+    NOT sqlc.arg(breached)::bool
+    OR (
+      sla_deadline IS NOT NULL
+      AND sla_deadline < NOW()
+      AND is_suspended = FALSE
+      AND status <> 'Closed'
+    )
+  )
   AND (sqlc.arg(status)::text = '' OR status = sqlc.arg(status))
   AND (sqlc.arg(priority)::text = '' OR priority = sqlc.arg(priority))
   AND (sqlc.arg(category)::text = '' OR category = sqlc.arg(category))
@@ -110,6 +128,15 @@ WHERE deleted_at IS NULL
     OR (sqlc.arg(assigned)::text = 'user' AND assigned_to = sqlc.arg(assignee_id))
   )
   AND (NOT sqlc.arg(suspended)::bool OR is_suspended)
+  AND (
+    NOT sqlc.arg(breached)::bool
+    OR (
+      sla_deadline IS NOT NULL
+      AND sla_deadline < NOW()
+      AND is_suspended = FALSE
+      AND status <> 'Closed'
+    )
+  )
   AND (sqlc.arg(status)::text = '' OR status = sqlc.arg(status))
   AND (sqlc.arg(priority)::text = '' OR priority = sqlc.arg(priority))
   AND (sqlc.arg(category)::text = '' OR category = sqlc.arg(category))
