@@ -20,7 +20,7 @@ spec:
         runAsGroup: 1000
       containers:
         - name: goose
-          image: przem4l/remedylog-backend:0.5.1
+          image: przem4l/remedylog-backend:0.6.0
           imagePullPolicy: IfNotPresent
           command: ["sh", "-c", "goose -dir /app/sql/schema postgres \"$DB_URL\" up"]
           env:

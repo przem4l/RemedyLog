@@ -180,6 +180,22 @@ describe("queue URL state", () => {
     expect(queueListOptions(fromAccount)).toMatchObject({ assigned: id, status: "Open" });
   });
 
+  it("round-trips the Breached chip through the URL", () => {
+    const parsed = parseQueueSearch(new URLSearchParams("filter=breached"), "senior");
+    expect(parsed.filter).toBe("breached");
+    expect(writeQueueSearch(parsed).toString()).toBe("filter=breached");
+    expect(queueListOptions(parsed)).toEqual({
+      breached: true,
+      sort: "newest",
+      status: "",
+      priority: "",
+      category: "",
+    });
+    const afterReload = parseQueueSearch(writeQueueSearch(parsed), "senior");
+    expect(afterReload.filter).toBe("breached");
+    expect(writeQueueSearch(afterReload).toString()).toBe("filter=breached");
+  });
+
   it("filters the queue by creator user_id", () => {
     const id = "11111111-1111-1111-1111-111111111111";
     const parsed = parseQueueSearch(new URLSearchParams(`user_id=${id}&filter=mine`), "senior");
