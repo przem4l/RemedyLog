@@ -17,7 +17,8 @@ func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	if _, ok := cfg.loadActiveTicketWithAccess(w, r, ctx, user, ticketID); !ok {
+	ticket, ok := cfg.loadActiveTicketWithAccess(w, r, ctx, user, ticketID)
+	if !ok {
 		return
 	}
 
@@ -51,6 +52,7 @@ func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Reque
 	}
 
 	cfg.audit(ctx, ticketID, user.ID, "COMMENT_ADDED")
+	cfg.notifyComment(ctx, ticket, user.ID)
 
 	cfg.respondWithJSON(w, http.StatusCreated, databaseCommentToComment(comment))
 }

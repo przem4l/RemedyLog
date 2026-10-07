@@ -198,6 +198,8 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		cfg.ActiveTicketsGauge.Inc()
 	}
 
+	cfg.notifyAssigned(ctx, ticket, user.ID)
+
 	cfg.respondWithJSON(w, http.StatusCreated, databaseTicketToTicket(ticket))
 }
 
@@ -329,6 +331,7 @@ func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Reques
 	}
 
 	cfg.audit(ctx, ticket.ID, user.ID, "TICKET_ASSIGNED")
+	cfg.notifyAssigned(ctx, ticket, user.ID)
 
 	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
 }
@@ -457,6 +460,7 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 	}
 
 	cfg.audit(ctx, ticket.ID, user.ID, "TICKET_FORCE_ASSIGNED")
+	cfg.notifyAssigned(ctx, ticket, user.ID)
 
 	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
 }

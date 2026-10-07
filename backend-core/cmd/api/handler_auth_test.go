@@ -403,6 +403,13 @@ func (s *stubMailer) SendPasswordReset(_ context.Context, to, resetURL string) e
 	return s.err
 }
 
+func (s *stubMailer) SendTicketNotice(_ context.Context, to, subject, body string) error {
+	s.calls++
+	s.to = to
+	s.url = subject + "\n" + body
+	return s.err
+}
+
 func TestHandlerResetPassword(t *testing.T) {
 	testUser := database.User{
 		ID:    uuid.New(),

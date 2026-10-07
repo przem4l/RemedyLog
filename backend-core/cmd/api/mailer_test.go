@@ -40,6 +40,16 @@ func TestPasswordResetMessage(t *testing.T) {
 	}
 }
 
+func TestTicketNoticeMessage(t *testing.T) {
+	msg := string(ticketNoticeMessage("noreply@remedylog.local", "tech@example.com", "Ticket assigned to you", "A ticket was assigned to you.\nhttp://localhost:8081/tickets/abc"))
+	if !strings.Contains(msg, "Subject: Ticket assigned to you") {
+		t.Fatalf("missing subject: %s", msg)
+	}
+	if !strings.Contains(msg, "/tickets/abc") {
+		t.Fatalf("missing ticket link: %s", msg)
+	}
+}
+
 func TestNewSMTPMailer(t *testing.T) {
 	mailer, err := newSMTPMailer("mailpit", "1025", "noreply@remedylog.local")
 	if err != nil {
