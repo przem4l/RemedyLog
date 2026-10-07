@@ -18,6 +18,9 @@ SELECT * FROM users WHERE email = $1;
 SELECT * FROM users
 ORDER BY email;
 
+-- name: CountUsers :one
+SELECT COUNT(*) FROM users;
+
 -- name: UpdateUserPassword :one
 UPDATE users 
 SET hashed_password = $1, 

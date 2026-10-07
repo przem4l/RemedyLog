@@ -242,6 +242,12 @@ func run() error {
 		}
 	}
 
+	bootCtx, bootCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer bootCancel()
+	if err := bootstrapAdmin(bootCtx, dbQueries, os.Getenv("BOOTSTRAP_ADMIN_EMAIL"), os.Getenv("BOOTSTRAP_ADMIN_PASSWORD"), logger); err != nil {
+		return err
+	}
+
 	server := &http.Server{
 		Addr:              ":" + port,
 		Handler:           cfg.SetupRouter(),
