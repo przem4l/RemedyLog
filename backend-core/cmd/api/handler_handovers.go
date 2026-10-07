@@ -174,6 +174,7 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 		}
 
 		cfg.audit(ctx, handover.TicketID, user.ID, "TICKET_HANDOVER_ACCEPTED")
+		cfg.notifyAssignedID(ctx, handover.TicketID, user.ID, user.ID)
 	case "Rejected":
 		updatedHandover, err = cfg.DB.UpdateHandoverStatus(ctx, database.UpdateHandoverStatusParams{
 			ID:     handoverID,
@@ -279,6 +280,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 		}
 
 		cfg.audit(ctx, handover.TicketID, user.ID, "HANDOVER_ADMIN_ACCEPTED")
+		cfg.notifyAssignedID(ctx, handover.TicketID, handover.ToUser, user.ID)
 		cfg.respondWithJSON(w, http.StatusOK, databaseHandoverToHandover(updatedHandover))
 
 	case "reassign":
@@ -307,6 +309,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 		}
 
 		cfg.audit(ctx, handover.TicketID, user.ID, "HANDOVER_ADMIN_REASSIGNED")
+		cfg.notifyAssignedID(ctx, handover.TicketID, *params.TargetUserID, user.ID)
 		cfg.respondWithJSON(w, http.StatusOK, databaseHandoverToHandover(updatedHandover))
 
 	default:
