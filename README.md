@@ -87,16 +87,18 @@ After login you get a role-aware UI: ticket queue and detail (comments, attachme
 
 SLA remaining time on resume, the assign cap transaction, and refresh-token reuse are spelled out in [`docs/design.md`](docs/design.md) — do not “simplify” those paths without reading it.
 
-### Observability (local)
+### Observability
 
-| UI | URL |
-| --- | --- |
-| Prometheus | [http://localhost:9090](http://localhost:9090) |
-| Grafana | [http://localhost:3000](http://localhost:3000) — `admin` / `admin` (Compose). Prometheus is provisioned; the home dashboard is **RemedyLog** (API HTTP rate/latency, ML `ml_categorize_*`, Go goroutines, process RSS). |
-| Jaeger | [http://localhost:16686](http://localhost:16686) |
-| Mailpit | [http://localhost:8025](http://localhost:8025) |
+Prometheus, Grafana, and Mailpit are **Compose only**. They are not in [`k8s/`](k8s/). On the cluster you get Jaeger and in-cluster `/metrics` (not on the HTTPRoute).
 
-Backend metrics: `GET http://localhost:8080/metrics` (not exposed through the cluster HTTPRoute). Profiling: `GET /debug/pprof/` (senior+).
+| Piece | Compose | Kubernetes |
+| --- | --- | --- |
+| Prometheus | [http://localhost:9090](http://localhost:9090) | — |
+| Grafana | [http://localhost:3000](http://localhost:3000) — `admin` / `admin`. Datasource Prometheus is provisioned; home dashboard **RemedyLog** (API HTTP rate/latency, ML `ml_categorize_*`, Go goroutines, process RSS). | — |
+| Mailpit | [http://localhost:8025](http://localhost:8025) (SMTP inside the compose network) | — (no `SMTP_HOST`; forgot-password still 200, no token in JSON) |
+| Jaeger | [http://localhost:16686](http://localhost:16686) | `k8s/jaeger.yaml` |
+| `/metrics` | [http://localhost:8080/metrics](http://localhost:8080/metrics) | cluster-internal (not on the HTTPRoute) |
+| `/debug/pprof/` | senior+ on the API | cluster-internal, senior+ |
 
 ### CI / CD
 
@@ -165,7 +167,7 @@ Backend attachments use PVC `backend-uploads-pvc` (`ReadWriteOnce`, 1Gi). Backen
 kubectl apply -f k8s/gateway.yaml -f k8s/httproute.yaml
 ```
 
-The HTTPRoute sends `/api` to the backend Service and `/` to the frontend. `/metrics` and `/debug/pprof` stay cluster-internal.
+The HTTPRoute sends `/api` to the backend Service and `/` to the frontend. Grafana, Prometheus, and Mailpit are Compose-only — see [Observability](#observability). `/metrics` and `/debug/pprof` stay cluster-internal.
 
 ## Contributing
 
