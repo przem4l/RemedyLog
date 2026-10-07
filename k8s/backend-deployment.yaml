@@ -45,6 +45,18 @@ spec:
                 secretKeyRef:
                   name: remedylog-secrets
                   key: JWT_SECRET
+            - name: BOOTSTRAP_ADMIN_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: remedylog-secrets
+                  key: BOOTSTRAP_ADMIN_EMAIL
+                  optional: true
+            - name: BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: remedylog-secrets
+                  key: BOOTSTRAP_ADMIN_PASSWORD
+                  optional: true
           volumeMounts:
             - name: uploads
               mountPath: /app/uploads

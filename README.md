@@ -119,11 +119,12 @@ Manifests live in [`k8s/`](k8s/). You need a cluster with Gateway API (Envoy Gat
 ```bash
 cp k8s/secrets.example.yaml k8s/secrets.yaml
 # edit JWT_SECRET, Postgres password, and DATABASE_URL
+# optional: BOOTSTRAP_ADMIN_EMAIL + BOOTSTRAP_ADMIN_PASSWORD (empty users table only)
 kubectl apply -f k8s/namespace.yaml
 kubectl apply -f k8s/secrets.yaml
 ```
 
-Do **not** commit `k8s/secrets.yaml` (gitignored).
+Do **not** commit `k8s/secrets.yaml` (gitignored). There is no demo seed on the cluster (`SEED_DEMO: "0"`). If the database has no users after migrate, set both bootstrap keys in the secret (password rules are the same as in the API), restart the backend Deployment, log in, and **Update password**. Leave the keys blank to skip. An existing `secrets.yaml` without those keys still starts the pod (`optional: true`).
 
 **2. Config, data plane, migrations, workloads**
 
@@ -134,6 +135,7 @@ kubectl apply -f k8s/db-statefulset.yaml -f k8s/db-service.yaml
 kubectl apply -f k8s/backend-uploads-pvc.yaml
 kubectl apply -f k8s/migrate-job.yaml
 kubectl wait --for=condition=complete job/db-migrate -n remedylog --timeout=120s
+# If users is empty: fill bootstrap keys in secrets.yaml, kubectl apply -f k8s/secrets.yaml
 kubectl apply -f k8s/backend-deployment.yaml -f k8s/backend-service.yaml -f k8s/backend-hpa.yaml
 kubectl apply -f k8s/ml-deployment.yaml -f k8s/ml-service.yaml -f k8s/ml-hpa.yaml
 kubectl apply -f k8s/frontend-deployment.yaml -f k8s/frontend-service.yaml
