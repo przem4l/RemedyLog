@@ -20,6 +20,7 @@ type Querier interface {
 	ConsumePasswordResetToken(ctx context.Context, tokenHash string) (PasswordResetToken, error)
 	CountTicketsCreatedInRange(ctx context.Context, arg CountTicketsCreatedInRangeParams) ([]CountTicketsCreatedInRangeRow, error)
 	CountTicketsResolvedInRange(ctx context.Context, arg CountTicketsResolvedInRangeParams) ([]CountTicketsResolvedInRangeRow, error)
+	CountUsers(ctx context.Context) (int64, error)
 	CreateAttachment(ctx context.Context, arg CreateAttachmentParams) (TicketAttachment, error)
 	CreateAuditLog(ctx context.Context, arg CreateAuditLogParams) (AuditLog, error)
 	CreateComment(ctx context.Context, arg CreateCommentParams) (TicketComment, error)

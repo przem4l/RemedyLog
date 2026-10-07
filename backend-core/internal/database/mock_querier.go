@@ -148,6 +148,21 @@ func (mr *MockQuerierMockRecorder) CountTicketsResolvedInRange(ctx, arg any) *go
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountTicketsResolvedInRange", reflect.TypeOf((*MockQuerier)(nil).CountTicketsResolvedInRange), ctx, arg)
 }
 
+// CountUsers mocks base method.
+func (m *MockQuerier) CountUsers(ctx context.Context) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountUsers", ctx)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountUsers indicates an expected call of CountUsers.
+func (mr *MockQuerierMockRecorder) CountUsers(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountUsers", reflect.TypeOf((*MockQuerier)(nil).CountUsers), ctx)
+}
+
 // CreateAttachment mocks base method.
 func (m *MockQuerier) CreateAttachment(ctx context.Context, arg CreateAttachmentParams) (TicketAttachment, error) {
 	m.ctrl.T.Helper()
