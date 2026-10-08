@@ -8,14 +8,20 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/przem4l/remedylog/internal/blob"
 	"github.com/przem4l/remedylog/internal/database"
 )
+
+func (cfg *apiConfig) blobStore() blob.Store {
+	if cfg.Blobs != nil {
+		return cfg.Blobs
+	}
+	return blob.NewDirStore(blob.DefaultDir)
+}
 
 func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Request, user database.User) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
@@ -74,12 +80,6 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	err = os.MkdirAll("./uploads", 0750)
-	if err != nil {
-		cfg.respondWithError(w, r, http.StatusInternalServerError, "Error creating upload directory", err)
-		return
-	}
-
 	var ext string
 	switch fileType {
 	case "image/jpeg":
@@ -92,34 +92,24 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 		cfg.respondWithError(w, r, http.StatusUnsupportedMediaType, "Unsupported file type", nil)
 		return
 	}
-	newFileName := uuid.New().String() + ext
+	key := uuid.New().String() + ext
 
-	filePath := filepath.Clean(filepath.Join(".", "uploads", newFileName))
-	dst, err := os.Create(filePath)
-	if err != nil {
-		cfg.respondWithError(w, r, http.StatusInternalServerError, "Error creating local file", err)
-		return
-	}
-
-	persisted := false
-	defer func() {
-		_ = dst.Close()
-		if !persisted {
-			_ = os.Remove(filePath)
-		}
-	}()
-
-	if _, err := io.Copy(dst, file); err != nil {
+	if err := cfg.blobStore().Put(ctx, key, file); err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Error saving file", err)
 		return
 	}
+	persisted := false
+	defer func() {
+		if !persisted {
+			_ = cfg.blobStore().Delete(ctx, key)
+		}
+	}()
 
-	fileURL := "/uploads/" + newFileName
 	attachment, err := cfg.DB.CreateAttachment(ctx, database.CreateAttachmentParams{
 		TicketID:  ticketID,
 		UserID:    user.ID,
 		FileName:  header.Filename,
-		FileUrl:   fileURL,
+		FileUrl:   blob.FileURL(key),
 		MimeType:  fileType,
 		SizeBytes: header.Size,
 	})
@@ -193,34 +183,33 @@ func (cfg *apiConfig) handlerAttachmentFile(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	diskPath, err := safeUploadPath(attachment.FileUrl)
+	key, err := blob.ObjectKey(attachment.FileUrl)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusBadRequest, "Invalid attachment path", err)
 		return
 	}
 
-	if _, err := os.Stat(diskPath); err != nil {
-		cfg.respondWithError(w, r, http.StatusNotFound, "Attachment file missing", err)
+	rc, err := cfg.blobStore().Open(ctx, key)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			cfg.respondWithError(w, r, http.StatusNotFound, "Attachment file missing", err)
+			return
+		}
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't open attachment", err)
 		return
 	}
+	defer rc.Close()
 
 	if attachment.MimeType != "" {
 		w.Header().Set("Content-Type", attachment.MimeType)
 	}
 	w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", attachment.FileName))
-	http.ServeFile(w, r, diskPath)
+	if attachment.SizeBytes > 0 {
+		w.Header().Set("Content-Length", strconv.FormatInt(attachment.SizeBytes, 10))
+	}
+	_, _ = io.Copy(w, rc)
 }
 
 func safeUploadPath(fileURL string) (string, error) {
-	name := strings.TrimPrefix(fileURL, "/uploads/")
-	name = filepath.Base(name)
-	if name == "." || name == string(filepath.Separator) || name == "" {
-		return "", errors.New("empty filename")
-	}
-	full := filepath.Clean(filepath.Join(".", "uploads", name))
-	root := filepath.Clean("./uploads")
-	if full != root && !strings.HasPrefix(full, root+string(os.PathSeparator)) {
-		return "", errors.New("path escapes uploads directory")
-	}
-	return full, nil
+	return blob.NewDirStore(blob.DefaultDir).Abs(fileURL)
 }

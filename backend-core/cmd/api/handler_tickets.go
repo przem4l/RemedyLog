@@ -6,13 +6,13 @@ import (
 	"errors"
 	"math"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/przem4l/remedylog/internal/blob"
 	"github.com/przem4l/remedylog/internal/database"
 )
 
@@ -965,17 +965,18 @@ func (cfg *apiConfig) hardDeleteTicket(ctx context.Context, ticketID uuid.UUID) 
 	if rows == 0 {
 		return sql.ErrNoRows
 	}
-	cfg.removeTicketFiles(attachments)
+	cfg.removeTicketFiles(ctx, attachments)
 	return nil
 }
 
-func (cfg *apiConfig) removeTicketFiles(attachments []database.TicketAttachment) {
+func (cfg *apiConfig) removeTicketFiles(ctx context.Context, attachments []database.TicketAttachment) {
+	store := cfg.blobStore()
 	for _, attachment := range attachments {
-		diskPath, pathErr := safeUploadPath(attachment.FileUrl)
+		key, pathErr := blob.ObjectKey(attachment.FileUrl)
 		if pathErr != nil {
 			continue
 		}
-		_ = os.Remove(diskPath)
+		_ = store.Delete(ctx, key)
 	}
 }
 
