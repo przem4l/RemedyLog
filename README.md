@@ -38,7 +38,7 @@ cp .env.example .env
 docker compose up --build -d
 ```
 
-Then open **[http://localhost:8081](http://localhost:8081)** — that is the React console. Compose also starts the Go API (`8080`), PostgreSQL (`5433`), Mailpit (`8025`), Prometheus (`9090`), Grafana (`3000`), and Jaeger (`16686`). Goose migrations run as a one-shot service before the API comes up. The ML process stays on the compose network (no host port); the API talks to it internally. SMTP stays internal (`mailpit:1025`); only the Mailpit UI is published.
+Then open **[http://localhost:8081](http://localhost:8081)** — that is the React console. Compose also starts the Go API (`8080`), PostgreSQL (`5433`), Mailpit (`8025`), Prometheus (`9090`), Grafana (`3000`), and Jaeger (`16686`). Goose migrations run as a one-shot service before the API comes up. The ML process stays on the compose network (no host port); the API talks to it internally. SMTP stays internal (`mailpit:1025`); only the Mailpit UI is published. After a claim, force-assign, auto-route, accepted handover, or a comment, the same inbox at **[http://localhost:8025](http://localhost:8025)** shows those notices — not only password-reset mail.
 
 Health checks:
 
@@ -83,6 +83,7 @@ After login you get a role-aware UI: ticket queue and detail (comments, attachme
 | **Lifecycle** | `Open` → `Solved` → `Client Approved` → `Closed`. Analytics treats assigned `Open` as in progress. The creator or senior+ can move a ticket to trash (30 days, then purge) or restore it. |
 | **Audit** | Immutable `audit_logs` per ticket action. |
 | **Auth** | JWT access (1h) + rotating refresh tokens (60d). Rate-limited login, refresh, revoke, change-password, and forgot-password. |
+| **Ticket mail** | After a successful write (not inside the cap+assign lock): create that auto-assigns (VIP/rule), claim, force-assign, and accepted handover mail the **new assignee**; a comment mails the other party (client ↔ assignee). The actor never gets mail for their own action. SMTP failure is logged; the ticket still saves. No `SMTP_HOST`: the API still starts and sends nothing. Compose: open **[http://localhost:8025](http://localhost:8025)**. There is no mail on suspend, trash, or close. |
 | **Forgot password** | Same 200 for every email (no enumeration). Tokens are SHA-256, 1h TTL, one unused token per user. The JSON never includes `reset_token`. Locally Compose sends a plaintext mail through Mailpit; open **[http://localhost:8025](http://localhost:8025)** and follow `/reset-password?token=…`. SMTP errors still return that 200 (logged only). Production (`k8s` ConfigMap `ENV: production`) has no Mailpit; without `SMTP_HOST` the API still starts and still never returns the token. |
 
 SLA remaining time on resume, the assign cap transaction, and refresh-token reuse are spelled out in [`docs/design.md`](docs/design.md) — do not “simplify” those paths without reading it.
@@ -95,7 +96,7 @@ Prometheus, Grafana, and Mailpit are **Compose only**. They are not in [`k8s/`](
 | --- | --- | --- |
 | Prometheus | [http://localhost:9090](http://localhost:9090) | — |
 | Grafana | [http://localhost:3000](http://localhost:3000) — `admin` / `admin`. Datasource Prometheus is provisioned; home dashboard **RemedyLog** (API HTTP rate/latency, ML `ml_categorize_*`, Go goroutines, process RSS). | — |
-| Mailpit | [http://localhost:8025](http://localhost:8025) (SMTP inside the compose network) | — (no `SMTP_HOST`; forgot-password still 200, no token in JSON) |
+| Mailpit | [http://localhost:8025](http://localhost:8025) — reset mail **and** ticket notices (assign, comment, handover accept). SMTP is inside the compose network. | — (no `SMTP_HOST`; forgot-password still 200, no token in JSON; ticket mail is skipped) |
 | Jaeger | [http://localhost:16686](http://localhost:16686) | `k8s/jaeger.yaml` |
 | `/metrics` | [http://localhost:8080/metrics](http://localhost:8080/metrics) | cluster-internal (not on the HTTPRoute) |
 | `/debug/pprof/` | senior+ on the API | cluster-internal, senior+ |
@@ -110,7 +111,7 @@ After a green CI on `main`, [`.github/workflows/cd.yaml`](.github/workflows/cd.y
 - `DOCKER_USERNAME/remedylog-ml:<VERSION>` + `:latest` + `:<git-sha>`
 - `DOCKER_USERNAME/remedylog-frontend:<VERSION>` + `:latest` + `:<git-sha>`
 
-`<VERSION>` is the SemVer in the root [`VERSION`](VERSION) file (currently `0.6.0`). CD stops at the registry; it does not apply `k8s/` or roll the cluster. Manifests pin that same SemVer (`przem4l/remedylog-backend:0.6.0`, `…-ml:0.6.0`, `…-frontend:0.6.0`) — not `:latest`. Apply [`k8s/`](k8s/) yourself after a push. Required GitHub secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`.
+`<VERSION>` is the SemVer in the root [`VERSION`](VERSION) file (currently `0.7.0`). CD stops at the registry; it does not apply `k8s/` or roll the cluster. Manifests pin that same SemVer (`przem4l/remedylog-backend:0.7.0`, `…-ml:0.7.0`, `…-frontend:0.7.0`) — not `:latest`. Apply [`k8s/`](k8s/) yourself after a push. Required GitHub secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`.
 
 ### Kubernetes
 
@@ -152,7 +153,7 @@ kubectl apply -f k8s/migrate-job.yaml
 kubectl wait --for=condition=complete job/db-migrate -n remedylog --timeout=120s
 ```
 
-Image tags in the Deployments and migrate Job are the SemVer in [`VERSION`](VERSION) (`0.6.0` now). Bump `VERSION` and these four files together:
+Image tags in the Deployments and migrate Job are the SemVer in [`VERSION`](VERSION) (`0.7.0` now). Bump `VERSION` and these four files together:
 
 - `k8s/backend-deployment.yaml`
 - `k8s/ml-deployment.yaml`
