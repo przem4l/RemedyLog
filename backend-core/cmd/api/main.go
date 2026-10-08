@@ -21,6 +21,7 @@ import (
 	"github.com/mattn/go-isatty"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"github.com/przem4l/remedylog/internal/blob"
 	"github.com/przem4l/remedylog/internal/build"
 	"github.com/przem4l/remedylog/internal/database"
 	"github.com/przem4l/remedylog/internal/mlclient"
@@ -43,6 +44,7 @@ type apiConfig struct {
 	CorsOrigin                 string
 	PublicURL                  string
 	Mailer                     mailSender
+	Blobs                      blob.Store
 	authLimiter                *authRateLimiter
 	ActiveTicketsGauge         prometheus.Gauge
 	HTTPRequestsTotal          *prometheus.CounterVec
@@ -217,6 +219,7 @@ func run() error {
 		CorsOrigin:                 corsOrigin,
 		PublicURL:                  publicURL,
 		Mailer:                     mailer,
+		Blobs:                      blob.NewDirStore(blob.DefaultDir),
 		authLimiter:                newAuthRateLimiter(),
 		ActiveTicketsGauge:         activeGauge,
 		HTTPRequestsTotal:          httpTotal,
