@@ -1584,6 +1584,78 @@ func TestHandlerTicketsAssign(t *testing.T) {
 	}
 }
 
+func TestHandlerTicketsAssignTicketMail(t *testing.T) {
+	ticketID := uuid.New()
+	tech := database.User{ID: uuid.New(), Role: "junior", Email: "junior@ghost.local"}
+	mailer := &stubMailer{err: errors.New("smtp down")}
+
+	ctrl := gomock.NewController(t)
+	db := database.NewMockQuerier(ctrl)
+	db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{ID: ticketID}, nil).Times(1)
+	db.EXPECT().LockUserForUpdate(gomock.Any(), tech.ID).Return(tech, nil).Times(1)
+	db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 3}, nil).Times(1)
+	db.EXPECT().GetActiveTicketsCount(gomock.Any(), gomock.Any()).Return(int64(0), nil).Times(1)
+	db.EXPECT().AssignTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{
+		ID:         ticketID,
+		AssignedTo: uuid.NullUUID{UUID: tech.ID, Valid: true},
+	}, nil).Times(1)
+	db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
+
+	cfg := &apiConfig{DB: db, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), Mailer: mailer}
+	req := httptest.NewRequest("PUT", "/api/tickets/"+ticketID.String()+"/assign", nil)
+	req.SetPathValue("id", ticketID.String())
+	rec := httptest.NewRecorder()
+	cfg.handlerTicketsAssign(rec, req, tech)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200. Body: %s", rec.Code, rec.Body.String())
+	}
+	if mailer.calls != 0 {
+		t.Errorf("claim mailed self: calls = %d", mailer.calls)
+	}
+}
+
+func TestHandlerTicketsForceAssignTicketMail(t *testing.T) {
+	ticketID := uuid.New()
+	senior := database.User{ID: uuid.New(), Role: "senior"}
+	target := database.User{ID: uuid.New(), Role: "junior", Email: "junior@ghost.local"}
+	mailer := &stubMailer{err: errors.New("smtp down")}
+
+	ctrl := gomock.NewController(t)
+	db := database.NewMockQuerier(ctrl)
+	db.EXPECT().GetUserById(gomock.Any(), target.ID).Return(target, nil).AnyTimes()
+	db.EXPECT().LockUserForUpdate(gomock.Any(), target.ID).Return(target, nil).Times(1)
+	db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 5}, nil).Times(1)
+	db.EXPECT().GetActiveTicketsCount(gomock.Any(), gomock.Any()).Return(int64(0), nil).Times(1)
+	db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+		ID:          ticketID,
+		SlaDeadline: sql.NullTime{Time: time.Now().Add(time.Hour), Valid: true},
+	}, nil).Times(1)
+	db.EXPECT().ForceAssignTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{
+		ID:         ticketID,
+		Title:      "VPN is down",
+		AssignedTo: uuid.NullUUID{UUID: target.ID, Valid: true},
+	}, nil).Times(1)
+	db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
+
+	cfg := &apiConfig{DB: db, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), Mailer: mailer, CorsOrigin: "http://localhost:8081"}
+	body, _ := json.Marshal(map[string]interface{}{"assigned_to": target.ID})
+	req := httptest.NewRequest("PUT", "/api/tickets/"+ticketID.String()+"/force_assign", bytes.NewReader(body))
+	req.SetPathValue("id", ticketID.String())
+	rec := httptest.NewRecorder()
+	cfg.handlerTicketsForceAssign(rec, req, senior)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200. Body: %s", rec.Code, rec.Body.String())
+	}
+	if mailer.calls != 1 {
+		t.Errorf("mailer calls = %d, want 1", mailer.calls)
+	}
+	if mailer.to != target.Email {
+		t.Errorf("mail to = %q", mailer.to)
+	}
+}
+
 func TestHandlerTicketsClose(t *testing.T) {
 	ticketID := uuid.New()
 	testUser := database.User{ID: uuid.New(), Role: "senior"}
