@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -9,10 +10,14 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/przem4l/remedylog/internal/blob"
 	"github.com/przem4l/remedylog/internal/database"
 	"github.com/przem4l/remedylog/internal/mlclient"
 	"go.uber.org/mock/gomock"
@@ -1895,6 +1900,40 @@ func TestHandlerTicketsPermanentDelete(t *testing.T) {
 		cfg.handlerTicketsPermanentDelete(rec, req, owner)
 		if rec.Code != http.StatusNoContent {
 			t.Fatalf("expected 204, got %d: %s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("purge deletes attachment blob", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+		dir := t.TempDir()
+		store := blob.NewDirStore(dir)
+		key := uuid.New().String() + ".png"
+		if err := store.Put(context.Background(), key, strings.NewReader("png-bytes")); err != nil {
+			t.Fatalf("Put: %v", err)
+		}
+
+		testDB := database.NewMockQuerier(ctrl)
+		testDB.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(trashed, nil)
+		testDB.EXPECT().GetAttachmentsForTicket(gomock.Any(), ticketID).Return([]database.TicketAttachment{
+			{ID: uuid.New(), TicketID: ticketID, FileUrl: blob.FileURL(key)},
+		}, nil)
+		testDB.EXPECT().DeleteTicket(gomock.Any(), ticketID).Return(int64(1), nil)
+
+		cfg := &apiConfig{
+			DB:     testDB,
+			Blobs:  store,
+			Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)),
+		}
+		req := httptest.NewRequest(http.MethodDelete, "/api/tickets/"+ticketID.String()+"/permanent", nil)
+		req.SetPathValue("id", ticketID.String())
+		rec := httptest.NewRecorder()
+		cfg.handlerTicketsPermanentDelete(rec, req, owner)
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("expected 204, got %d: %s", rec.Code, rec.Body.String())
+		}
+		if _, err := os.Stat(filepath.Join(dir, key)); !os.IsNotExist(err) {
+			t.Fatalf("attachment file still on disk: %v", err)
 		}
 	})
 }
