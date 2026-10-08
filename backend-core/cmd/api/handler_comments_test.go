@@ -104,3 +104,104 @@ func TestHandlerCommentsCreate(t *testing.T) {
 		})
 	}
 }
+
+func TestHandlerCommentsCreateTicketMail(t *testing.T) {
+	ticketID := uuid.New()
+	owner := database.User{ID: uuid.New(), Role: "client", Email: "client@ghost.local"}
+	tech := database.User{ID: uuid.New(), Role: "junior", Email: "junior@ghost.local"}
+	ticket := database.Ticket{
+		ID:         ticketID,
+		UserID:     owner.ID,
+		Title:      "Printer jam",
+		AssignedTo: uuid.NullUUID{UUID: tech.ID, Valid: true},
+	}
+
+	expectCommentCreated := func(db *database.MockQuerier, viewer database.User) {
+		db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(ticket, nil).Times(1)
+		db.EXPECT().CreateComment(gomock.Any(), gomock.Any()).Return(database.TicketComment{
+			ID:       uuid.New(),
+			TicketID: ticketID,
+			UserID:   viewer.ID,
+			Content:  "still broken",
+		}, nil).Times(1)
+		db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
+	}
+
+	t.Run("smtp failure still creates comment", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		db := database.NewMockQuerier(ctrl)
+		expectCommentCreated(db, owner)
+		db.EXPECT().GetUserById(gomock.Any(), tech.ID).Return(tech, nil).Times(1)
+		mailer := &stubMailer{err: errors.New("smtp down")}
+		cfg := &apiConfig{DB: db, Mailer: mailer}
+
+		body, _ := json.Marshal(map[string]string{"content": "still broken"})
+		req := httptest.NewRequest("POST", "/api/tickets/"+ticketID.String()+"/comments", bytes.NewReader(body))
+		req.SetPathValue("id", ticketID.String())
+		rec := httptest.NewRecorder()
+		cfg.handlerCommentsCreate(rec, req, owner)
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want 201. Body: %s", rec.Code, rec.Body.String())
+		}
+		if mailer.calls != 1 {
+			t.Errorf("mailer calls = %d, want 1", mailer.calls)
+		}
+		if mailer.to != tech.Email {
+			t.Errorf("mail to = %q", mailer.to)
+		}
+	})
+
+	t.Run("nil mailer still creates comment", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		db := database.NewMockQuerier(ctrl)
+		expectCommentCreated(db, owner)
+		cfg := &apiConfig{DB: db}
+
+		defer func() {
+			if r := recover(); r != nil {
+				t.Fatalf("panic: %v", r)
+			}
+		}()
+
+		body, _ := json.Marshal(map[string]string{"content": "still broken"})
+		req := httptest.NewRequest("POST", "/api/tickets/"+ticketID.String()+"/comments", bytes.NewReader(body))
+		req.SetPathValue("id", ticketID.String())
+		rec := httptest.NewRecorder()
+		cfg.handlerCommentsCreate(rec, req, owner)
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want 201. Body: %s", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("author does not mail self", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		db := database.NewMockQuerier(ctrl)
+		selfAssigned := ticket
+		selfAssigned.AssignedTo = uuid.NullUUID{UUID: owner.ID, Valid: true}
+		db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(selfAssigned, nil).Times(1)
+		db.EXPECT().CreateComment(gomock.Any(), gomock.Any()).Return(database.TicketComment{
+			ID:       uuid.New(),
+			TicketID: ticketID,
+			UserID:   owner.ID,
+			Content:  "still broken",
+		}, nil).Times(1)
+		db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
+		mailer := &stubMailer{}
+		cfg := &apiConfig{DB: db, Mailer: mailer}
+
+		body, _ := json.Marshal(map[string]string{"content": "still broken"})
+		req := httptest.NewRequest("POST", "/api/tickets/"+ticketID.String()+"/comments", bytes.NewReader(body))
+		req.SetPathValue("id", ticketID.String())
+		rec := httptest.NewRecorder()
+		cfg.handlerCommentsCreate(rec, req, owner)
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want 201. Body: %s", rec.Code, rec.Body.String())
+		}
+		if mailer.calls != 0 {
+			t.Errorf("mailer calls = %d, want 0", mailer.calls)
+		}
+	})
+}
