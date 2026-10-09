@@ -202,10 +202,7 @@ describe("queue URL state", () => {
   });
 
   it("keeps the current chip on poll list options after a URL round-trip", () => {
-    const query = parseQueueSearch(
-      new URLSearchParams("filter=inbox&priority=High"),
-      "junior",
-    );
+    const query = parseQueueSearch(new URLSearchParams("filter=inbox&priority=High"), "junior");
     expect(writeQueueSearch(query).toString()).toBe("filter=inbox&priority=High");
     expect(queueListOptions(query)).toEqual({
       assigned: "none",
@@ -254,4 +251,3 @@ describe("queue poll", () => {
     expect(queueTicketsAfterPoll(current, next, true)).toBe(next);
   });
 });
-
