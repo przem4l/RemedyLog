@@ -1,0 +1,14 @@
+{
+  "identities": [
+    {
+      "name": "remedylog",
+      "credentials": [
+        {
+          "accessKey": "seaweed",
+          "secretKey": "seaweedsecret"
+        }
+      ],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

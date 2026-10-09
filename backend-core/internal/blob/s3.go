@@ -20,7 +20,7 @@ type objectAPI interface {
 	delete(ctx context.Context, key string) error
 }
 
-// S3Store keeps objects in an S3-compatible bucket (MinIO, AWS, etc.).
+// S3Store keeps objects in an S3-compatible bucket (SeaweedFS, AWS, etc.).
 type S3Store struct {
 	api objectAPI
 }
