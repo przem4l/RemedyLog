@@ -1,3 +1,5 @@
+# Optional SeaweedFS attachment store (not started by default `up`):
+#   docker compose --profile seaweed -f docker-compose.yml -f docker-compose.seaweed.yml up --build -d
 services:
   db:
     image: postgres:15.18
@@ -61,6 +63,9 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+      seaweed:
+        condition: service_healthy
+        required: false
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8080/api/healthz || exit 1"]
       interval: 10s
@@ -153,6 +158,30 @@ services:
     mem_limit: 128m
     cpus: 0.25
 
+  seaweed:
+    image: chrislusf/seaweedfs:4.48
+    container_name: remedylog-seaweed
+    profiles: ["seaweed"]
+    restart: unless-stopped
+    command:
+      - "mini"
+      - "-dir=/data"
+      - "-s3.config=/etc/seaweedfs/s3.json"
+      - "-bucket=remedylog-attachments"
+    ports:
+      - "8333:8333"
+    volumes:
+      - seaweed_data:/data
+      - ./compose/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    mem_limit: 256m
+    cpus: 0.25
+
   frontend:
     build:
       context: ./frontend
@@ -179,3 +208,4 @@ services:
 volumes:
   remedylog_db_data:
   grafana_data:
+  seaweed_data:

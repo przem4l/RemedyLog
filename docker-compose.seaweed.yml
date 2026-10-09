@@ -1,0 +1,10 @@
+# Overlay: point the API at the SeaweedFS S3 profile. Not loaded by default `docker compose up`.
+#   docker compose --profile seaweed -f docker-compose.yml -f docker-compose.seaweed.yml up --build -d
+services:
+  backend:
+    environment:
+      S3_BUCKET: remedylog-attachments
+      S3_ENDPOINT: http://seaweed:8333
+      S3_REGION: us-east-1
+      S3_ACCESS_KEY: seaweed
+      S3_SECRET_KEY: seaweedsecret
