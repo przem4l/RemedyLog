@@ -15,10 +15,12 @@ import {
   queueListOptions,
   queueMetrics,
   queuePageSize,
-  queuePollMax,
+  queuePollLimit,
   queuePollMs,
   queueSearchDebounceMs,
   queueSorts,
+  queueTicketsAfterPoll,
+  shouldSkipQueuePoll,
   writeQueueSearch,
   type QueueQuery,
   type QueueSort,
@@ -80,7 +82,7 @@ export function HomePage() {
     let seq = 0;
 
     async function load(silent: boolean) {
-      if (silent && (document.hidden || busyRef.current)) {
+      if (silent && shouldSkipQueuePoll(document.hidden, busyRef.current)) {
         return;
       }
       const id = ++seq;
@@ -92,9 +94,7 @@ export function HomePage() {
       try {
         const senior = can(role, "senior") && !query.assigned && !query.userId;
         const loaded = ticketsRef.current?.length ?? 0;
-        const limit = silent
-          ? Math.min(queuePollMax, Math.max(queuePageSize, loaded))
-          : queuePageSize;
+        const limit = silent ? queuePollLimit(loaded) : queuePageSize;
         const [page, stats] = await Promise.all([
           client.listTickets(limit, 0, query.q, queueListOptions(query)),
           senior ? client.analyticsOverview().catch(() => null) : Promise.resolve(null),
@@ -102,15 +102,20 @@ export function HomePage() {
         if (cancelled || id !== seq) {
           return;
         }
-        setTickets(page);
+        setTickets(queueTicketsAfterPoll(ticketsRef.current, page, silent));
         setOverview(stats);
         setHasMore(page.length === limit);
       } catch (err) {
-        if (cancelled || id !== seq || silent) {
+        if (cancelled || id !== seq) {
+          return;
+        }
+        const kept = queueTicketsAfterPoll(ticketsRef.current, null, silent);
+        if (silent) {
+          setTickets(kept);
           return;
         }
         setError(err instanceof ApiError ? err.message : "Something went wrong.");
-        setTickets([]);
+        setTickets(kept);
       } finally {
         if (!silent && !cancelled && id === seq) {
           busyRef.current = false;

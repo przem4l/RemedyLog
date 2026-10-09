@@ -149,6 +149,25 @@ export function queueListOptions(query: QueueQuery): TicketListFilter {
   };
 }
 
+export function shouldSkipQueuePoll(hidden: boolean, busy: boolean): boolean {
+  return hidden || busy;
+}
+
+export function queuePollLimit(loadedCount: number): number {
+  return Math.min(queuePollMax, Math.max(queuePageSize, loadedCount));
+}
+
+export function queueTicketsAfterPoll<T>(
+  current: T[] | null,
+  next: T[] | null,
+  silent: boolean,
+): T[] | null {
+  if (next === null) {
+    return silent ? current : [];
+  }
+  return next;
+}
+
 export function queueMetrics(
   tickets: Ticket[],
   role: string,
