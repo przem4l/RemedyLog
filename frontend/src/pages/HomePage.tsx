@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { ApiError } from "../api/client";
@@ -14,6 +14,9 @@ import {
   parseQueueSearch,
   queueListOptions,
   queueMetrics,
+  queuePageSize,
+  queuePollMax,
+  queuePollMs,
   queueSearchDebounceMs,
   queueSorts,
   writeQueueSearch,
@@ -23,7 +26,6 @@ import {
 import type { AnalyticsOverview, Ticket } from "../types/api";
 
 const facetAll = { value: "", label: "All" };
-const pageSize = 25;
 
 export function HomePage() {
   const { user, client } = useAuth();
@@ -43,6 +45,12 @@ export function HomePage() {
   const [typed, setTyped] = useState<{ value: string; q: string } | null>(null);
   const draft = typed && typed.q === query.q ? typed.value : query.q;
   const { request, dialog } = useConfirmAction(Boolean(claimingId));
+  const ticketsRef = useRef(tickets);
+  const busyRef = useRef(false);
+
+  useEffect(() => {
+    ticketsRef.current = tickets;
+  }, [tickets]);
 
   function setQuery(patch: Partial<QueueQuery>, replace = false) {
     const next = { ...query, ...patch };
@@ -68,36 +76,85 @@ export function HomePage() {
 
   useEffect(() => {
     let cancelled = false;
+    let intervalId = 0;
+    let seq = 0;
 
-    async function load() {
-      setBusy(true);
-      setError("");
+    async function load(silent: boolean) {
+      if (silent && (document.hidden || busyRef.current)) {
+        return;
+      }
+      const id = ++seq;
+      if (!silent) {
+        busyRef.current = true;
+        setBusy(true);
+        setError("");
+      }
       try {
         const senior = can(role, "senior") && !query.assigned && !query.userId;
+        const loaded = ticketsRef.current?.length ?? 0;
+        const limit = silent
+          ? Math.min(queuePollMax, Math.max(queuePageSize, loaded))
+          : queuePageSize;
         const [page, stats] = await Promise.all([
-          client.listTickets(pageSize, 0, query.q, queueListOptions(query)),
+          client.listTickets(limit, 0, query.q, queueListOptions(query)),
           senior ? client.analyticsOverview().catch(() => null) : Promise.resolve(null),
         ]);
-        if (!cancelled) {
-          setTickets(page);
-          setOverview(stats);
-          setHasMore(page.length === pageSize);
+        if (cancelled || id !== seq) {
+          return;
         }
+        setTickets(page);
+        setOverview(stats);
+        setHasMore(page.length === limit);
       } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof ApiError ? err.message : "Something went wrong.");
-          setTickets([]);
+        if (cancelled || id !== seq || silent) {
+          return;
         }
+        setError(err instanceof ApiError ? err.message : "Something went wrong.");
+        setTickets([]);
       } finally {
-        if (!cancelled) {
+        if (!silent && !cancelled && id === seq) {
+          busyRef.current = false;
           setBusy(false);
         }
       }
     }
 
-    void load();
+    function stopPoll() {
+      if (intervalId) {
+        window.clearInterval(intervalId);
+        intervalId = 0;
+      }
+    }
+
+    function startPoll() {
+      stopPoll();
+      if (document.hidden) {
+        return;
+      }
+      intervalId = window.setInterval(() => {
+        void load(true);
+      }, queuePollMs);
+    }
+
+    function onVisibility() {
+      if (document.hidden) {
+        stopPoll();
+        return;
+      }
+      void load(true);
+      startPoll();
+    }
+
+    void load(false).finally(() => {
+      if (!cancelled) {
+        startPoll();
+      }
+    });
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       cancelled = true;
+      stopPoll();
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [client, query, role]);
 
@@ -105,20 +162,22 @@ export function HomePage() {
     if (!tickets || busy) {
       return;
     }
+    busyRef.current = true;
     setBusy(true);
     setError("");
     try {
       const page = await client.listTickets(
-        pageSize,
+        queuePageSize,
         tickets.length,
         query.q,
         queueListOptions(query),
       );
       setTickets([...tickets, ...page]);
-      setHasMore(page.length === pageSize);
+      setHasMore(page.length === queuePageSize);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong.");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }

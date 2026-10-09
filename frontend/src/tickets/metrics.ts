@@ -17,6 +17,9 @@ export type QueueFilter = "all" | "mine" | "inbox" | "paused" | "breached";
 export type QueueSort = "newest" | "sla" | "priority" | "updated";
 
 export const queueSearchDebounceMs = 250;
+export const queuePollMs = 20_000;
+export const queuePageSize = 25;
+export const queuePollMax = 100;
 
 export const queueFilters: { id: QueueFilter; label: string }[] = [
   { id: "all", label: "All" },
