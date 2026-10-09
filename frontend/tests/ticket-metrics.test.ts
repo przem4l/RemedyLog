@@ -6,7 +6,12 @@ import {
   queueFiltersFor,
   queueListOptions,
   queueMetrics,
+  queuePageSize,
+  queuePollLimit,
+  queuePollMax,
   queueSorts,
+  queueTicketsAfterPoll,
+  shouldSkipQueuePoll,
   ticketListFilter,
   writeQueueSearch,
 } from "../src/tickets/metrics";
@@ -196,6 +201,24 @@ describe("queue URL state", () => {
     expect(writeQueueSearch(afterReload).toString()).toBe("filter=breached");
   });
 
+  it("keeps the current chip on poll list options after a URL round-trip", () => {
+    const query = parseQueueSearch(
+      new URLSearchParams("filter=inbox&priority=High"),
+      "junior",
+    );
+    expect(writeQueueSearch(query).toString()).toBe("filter=inbox&priority=High");
+    expect(queueListOptions(query)).toEqual({
+      assigned: "none",
+      sort: "newest",
+      status: "",
+      priority: "High",
+      category: "",
+    });
+    const afterReload = parseQueueSearch(writeQueueSearch(query), "junior");
+    expect(afterReload.filter).toBe("inbox");
+    expect(queueListOptions(afterReload)).toEqual(queueListOptions(query));
+  });
+
   it("filters the queue by creator user_id", () => {
     const id = "11111111-1111-1111-1111-111111111111";
     const parsed = parseQueueSearch(new URLSearchParams(`user_id=${id}&filter=mine`), "senior");
@@ -205,3 +228,30 @@ describe("queue URL state", () => {
     expect(queueListOptions(parsed)).toMatchObject({ userId: id });
   });
 });
+
+describe("queue poll", () => {
+  it("skips a silent poll while the tab is hidden or a mutation is busy", () => {
+    expect(shouldSkipQueuePoll(true, false)).toBe(true);
+    expect(shouldSkipQueuePoll(false, true)).toBe(true);
+    expect(shouldSkipQueuePoll(false, false)).toBe(false);
+  });
+
+  it("asks for at least a page and does not drop already loaded rows", () => {
+    expect(queuePollLimit(0)).toBe(queuePageSize);
+    expect(queuePollLimit(40)).toBe(40);
+    expect(queuePollLimit(queuePollMax + 50)).toBe(queuePollMax);
+  });
+
+  it("keeps the current queue when a silent poll fails", () => {
+    const current = [ticket({ id: "keep-me" })];
+    expect(queueTicketsAfterPoll(current, null, true)).toBe(current);
+    expect(queueTicketsAfterPoll(current, null, false)).toEqual([]);
+  });
+
+  it("replaces the queue when a poll succeeds", () => {
+    const current = [ticket({ id: "old" })];
+    const next = [ticket({ id: "new" })];
+    expect(queueTicketsAfterPoll(current, next, true)).toBe(next);
+  });
+});
+
