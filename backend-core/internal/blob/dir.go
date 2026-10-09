@@ -42,14 +42,19 @@ func (s *DirStore) Put(ctx context.Context, key string, r io.Reader) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(s.root, 0o750); err != nil {
-		return err
-	}
-	full, err := s.Abs(key)
+	name, err := ObjectKey(key)
 	if err != nil {
 		return err
 	}
-	f, err := os.Create(full)
+	if err := os.MkdirAll(s.root, 0o750); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(s.root)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	f, err := root.Create(name)
 	if err != nil {
 		return err
 	}
@@ -57,7 +62,7 @@ func (s *DirStore) Put(ctx context.Context, key string, r io.Reader) error {
 	defer func() {
 		_ = f.Close()
 		if !ok {
-			_ = os.Remove(full)
+			_ = root.Remove(name)
 		}
 	}()
 	if _, err := io.Copy(f, r); err != nil {
@@ -71,22 +76,35 @@ func (s *DirStore) Open(ctx context.Context, key string) (io.ReadCloser, error) 
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	full, err := s.Abs(key)
+	name, err := ObjectKey(key)
 	if err != nil {
 		return nil, err
 	}
-	return os.Open(full)
+	root, err := os.OpenRoot(s.root)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return root.Open(name)
 }
 
 func (s *DirStore) Delete(ctx context.Context, key string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	full, err := s.Abs(key)
+	name, err := ObjectKey(key)
 	if err != nil {
 		return err
 	}
-	err = os.Remove(full)
+	root, err := os.OpenRoot(s.root)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	defer root.Close()
+	err = root.Remove(name)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
