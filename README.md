@@ -84,6 +84,7 @@ After login you get a role-aware UI: ticket queue and detail (comments, attachme
 | **Audit** | Immutable `audit_logs` per ticket action. |
 | **Auth** | JWT access (1h) + rotating refresh tokens (60d). Rate-limited login, refresh, revoke, change-password, and forgot-password. |
 | **Ticket mail** | After a successful write (not inside the cap+assign lock): create that auto-assigns (VIP/rule), claim, force-assign, and accepted handover mail the **new assignee**; a comment mails the other party (client ↔ assignee). The actor never gets mail for their own action. SMTP failure is logged; the ticket still saves. No `SMTP_HOST`: the API still starts and sends nothing. Compose: open **[http://localhost:8025](http://localhost:8025)**. There is no mail on suspend, trash, or close. |
+| **Attachments** | JPEG/PNG/WEBP, size from `MAX_UPLOAD_SIZE_BYTES`. Default store is the local folder `./uploads`. Set `S3_BUCKET` (plus endpoint/keys) and bytes go to an S3-compatible bucket instead — same UI. Compose default `up` stays on the folder. Optional SeaweedFS: `docker compose --profile seaweed -f docker-compose.yml -f docker-compose.seaweed.yml up --build -d` (S3 at `http://localhost:8333`). |
 | **Forgot password** | Same 200 for every email (no enumeration). Tokens are SHA-256, 1h TTL, one unused token per user. The JSON never includes `reset_token`. Locally Compose sends a plaintext mail through Mailpit; open **[http://localhost:8025](http://localhost:8025)** and follow `/reset-password?token=…`. SMTP errors still return that 200 (logged only). Production (`k8s` ConfigMap `ENV: production`) has no Mailpit; without `SMTP_HOST` the API still starts and still never returns the token. |
 
 SLA remaining time on resume, the assign cap transaction, and refresh-token reuse are spelled out in [`docs/design.md`](docs/design.md) — do not “simplify” those paths without reading it.
@@ -111,7 +112,7 @@ After a green CI on `main`, [`.github/workflows/cd.yaml`](.github/workflows/cd.y
 - `DOCKER_USERNAME/remedylog-ml:<VERSION>` + `:latest` + `:<git-sha>`
 - `DOCKER_USERNAME/remedylog-frontend:<VERSION>` + `:latest` + `:<git-sha>`
 
-`<VERSION>` is the SemVer in the root [`VERSION`](VERSION) file (currently `0.7.0`). CD stops at the registry; it does not apply `k8s/` or roll the cluster. Manifests pin that same SemVer (`przem4l/remedylog-backend:0.7.0`, `…-ml:0.7.0`, `…-frontend:0.7.0`) — not `:latest`. Apply [`k8s/`](k8s/) yourself after a push. Required GitHub secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`.
+`<VERSION>` is the SemVer in the root [`VERSION`](VERSION) file (currently `0.8.0`). CD stops at the registry; it does not apply `k8s/` or roll the cluster. Manifests pin that same SemVer (`przem4l/remedylog-backend:0.8.0`, `…-ml:0.8.0`, `…-frontend:0.8.0`) — not `:latest`. Apply [`k8s/`](k8s/) yourself after a push. Required GitHub secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`.
 
 ### Kubernetes
 
@@ -153,14 +154,16 @@ kubectl apply -f k8s/migrate-job.yaml
 kubectl wait --for=condition=complete job/db-migrate -n remedylog --timeout=120s
 ```
 
-Image tags in the Deployments and migrate Job are the SemVer in [`VERSION`](VERSION) (`0.7.0` now). Bump `VERSION` and these four files together:
+Image tags in the Deployments and migrate Job are the SemVer in [`VERSION`](VERSION) (`0.8.0` now). Bump `VERSION` and these four files together:
 
 - `k8s/backend-deployment.yaml`
 - `k8s/ml-deployment.yaml`
 - `k8s/frontend-deployment.yaml`
 - `k8s/migrate-job.yaml`
 
-Backend attachments use PVC `backend-uploads-pvc` (`ReadWriteOnce`, 1Gi). Backend Deployment and HPA stay at **1 replica** so the volume mounts on single-node labs (kind/minikube). Multi-node needs `ReadWriteMany` or object storage before raising replicas.
+Backend attachments default to PVC `backend-uploads-pvc` (`ReadWriteOnce`, 1Gi) mounted at `/app/uploads`. Backend Deployment and HPA stay at **1 replica**. Do **not** raise replicas on that RWO volume: a second pod would not see (or could not mount) the files.
+
+Object storage is how backend replicas go above 1. Set `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY`, and `S3_SECRET_KEY` on the backend (same vars as Compose). Leave the PVC in the manifests; unused disk is fine. Until those env vars are set, keep `maxReplicas: 1`. Raising the HPA is a later step, not this default lab.
 
 **3. Gateway**
 
