@@ -209,6 +209,15 @@ func run() error {
 	mlClient := mlclient.NewClient(mlURL)
 	activeGauge, httpTotal, httpDuration := initMetrics()
 
+	blobCfg := blob.ConfigFromEnv()
+	blobs, err := blob.NewStore(blobCfg)
+	if err != nil {
+		return fmt.Errorf("attachment store: %w", err)
+	}
+	if blob.BackendName(blobs) == "s3" {
+		logger.Info("attachment store is S3-compatible", "bucket", blobCfg.Bucket)
+	}
+
 	cfg := apiConfig{
 		DB:                         dbQueries,
 		MLClient:                   mlClient,
@@ -219,7 +228,7 @@ func run() error {
 		CorsOrigin:                 corsOrigin,
 		PublicURL:                  publicURL,
 		Mailer:                     mailer,
-		Blobs:                      blob.NewDirStore(blob.DefaultDir),
+		Blobs:                      blobs,
 		authLimiter:                newAuthRateLimiter(),
 		ActiveTicketsGauge:         activeGauge,
 		HTTPRequestsTotal:          httpTotal,
