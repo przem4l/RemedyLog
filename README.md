@@ -136,6 +136,7 @@ Do **not** commit `k8s/secrets.yaml` (gitignored). There is no demo seed on the 
 kubectl apply -f k8s/configmap.yaml
 kubectl apply -f k8s/jaeger.yaml
 kubectl apply -f k8s/db-statefulset.yaml -f k8s/db-service.yaml
+kubectl apply -f k8s/db-backup.yaml
 kubectl apply -f k8s/backend-uploads-pvc.yaml
 kubectl apply -f k8s/migrate-job.yaml
 kubectl wait --for=condition=complete job/db-migrate -n remedylog --timeout=120s
@@ -172,6 +173,41 @@ kubectl apply -f k8s/gateway.yaml -f k8s/httproute.yaml
 ```
 
 The HTTPRoute sends `/api` to the backend Service and `/` to the frontend. Grafana, Prometheus, and Mailpit are Compose-only — see [Observability](#observability). `/metrics` and `/debug/pprof` stay cluster-internal.
+
+**4. Postgres backup**
+
+Users, tickets, SLA, and VIP live on the `db` StatefulSet (`db-0`, PVC `db-data-db-0`). `k8s/secrets.yaml` is JWT, Postgres login, and optional bootstrap — it is **not** a data backup. Copying that file does not restore a deleted namespace. Attachments are a separate PVC (or S3); this dump is SQL only.
+
+Take a copy (plain SQL from inside the pod; local socket, so no password on the command):
+
+```bash
+kubectl exec -n remedylog db-0 -- sh -c \
+  'pg_dump -U "$POSTGRES_USER" -d remedylog --no-owner --clean --if-exists' \
+  > remedylog.sql
+```
+
+Keep `remedylog.sql` off the cluster. To load it back onto the same StatefulSet, stop the API first (HPA `minReplicas: 1` would otherwise bring the pod back):
+
+```bash
+kubectl delete hpa backend-hpa -n remedylog
+kubectl scale deployment/backend-deployment -n remedylog --replicas=0
+kubectl wait --for=delete pod -l app=backend -n remedylog --timeout=60s
+kubectl exec -i -n remedylog db-0 -- sh -c \
+  'psql -U "$POSTGRES_USER" -d remedylog' < remedylog.sql
+kubectl apply -f k8s/backend-deployment.yaml -f k8s/backend-hpa.yaml
+```
+
+On an empty new `db-0`, wait until the pod is Ready, restore the same way, then apply backend. Skip `db-migrate` if the dump already has the schema. This lab uses `pg_dump` / `psql`, not a PVC snapshot.
+
+CronJob `db-backup` (02:00 UTC) writes the same dump onto PVC `db-backup-pvc` and keeps the last seven files. That volume is still in the cluster — copy a dump off it if the node dies. Run one now, then pull the file while the job pod is around:
+
+```bash
+kubectl create job -n remedylog --from=cronjob/db-backup db-backup-now
+kubectl wait --for=condition=complete job/db-backup-now -n remedylog --timeout=120s
+POD=$(kubectl get pods -n remedylog -l job-name=db-backup-now -o jsonpath='{.items[0].metadata.name}')
+FILE=$(kubectl exec -n remedylog "$POD" -- sh -c 'ls -1t /backup/remedylog-*.sql | head -1')
+kubectl cp "remedylog/${POD}:${FILE}" ./remedylog.sql
+```
 
 ## Contributing
 
