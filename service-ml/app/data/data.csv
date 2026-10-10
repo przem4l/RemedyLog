@@ -1199,3 +1199,30 @@ Wifi signal weak. Authentication error on office network.,Network,Wifi
 Server unreachable. The Z: drive is inaccessible.,Network,Server
 Spell checker broken. MS Word closes when saving.,Software,Word
 VLOOKUP returning N/A. Formulas are not calculating.,Software,Excel
+The mouse stopped working. Pointer does not move at all.,Hardware,Peripheral
+My pointer is frozen. I cannot click anything on the desktop.,Hardware,Peripheral
+Pointer does not move at all. The mouse stopped working after lunch.,Hardware,Peripheral
+Cursor sits still. I cannot click anything and the pointer is frozen.,Hardware,Peripheral
+Trackpad does not move the pointer. I cannot click anything on the desktop.,Hardware,Peripheral
+The docking station has no video. HDMI out from the dock stays blank.,Hardware,Monitor
+HDMI out from the dock stays blank. The docking station has no video.,Hardware,Monitor
+Laptop works undocked but the monitors stay dark. Docking station HDMI is blank.,Hardware,Monitor
+No video from the dock. HDMI out from the docking station stays blank.,Hardware,Monitor
+Forgot wifi password. Need the guest wireless credentials for a visitor.,Network,Wifi
+Need the guest wireless credentials for a visitor. Forgot wifi password.,Network,Wifi
+Wireless password was rotated. Staff laptops still have the old PSK.,Network,Wifi
+Staff laptops still have the old PSK. Wireless password was rotated.,Network,Wifi
+Visitor cannot join guest wifi. Forgot the wireless password.,Network,Wifi
+Forgot the office wifi password. Guest wireless credentials were rotated.,Network,Wifi
+DHCP is not handing out addresses. Phones and laptops get APIPA on this floor.,Network,Router
+Phones and laptops get APIPA on this floor. DHCP is not handing out addresses.,Network,Router
+Clients sit on 169.254. DHCP is not handing out addresses on this floor.,Network,Router
+No DHCP leases. Phones and laptops get APIPA instead of an IP address.,Network,Router
+Word cannot print. Print dialog in Word hangs forever.,Software,Word
+Print dialog in Word hangs forever. Word cannot print this document.,Software,Word
+I cannot print from Word. The print dialog in Microsoft Word never returns.,Software,Word
+Word print dialog hangs forever. The document will not print from Word.,Software,Word
+Cannot join the domain. Laptop was reimaged and domain join fails.,Software,Active Directory
+Laptop was reimaged and domain join fails. Cannot join the domain.,Software,Active Directory
+Domain join fails after reimage. The laptop cannot join the domain.,Software,Active Directory
+Cannot join the domain after reimage. Computer account creation failed.,Software,Active Directory

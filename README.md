@@ -207,6 +207,8 @@ black --check app/ tests/
 flake8 app/ tests/ --count --max-line-length=88 --show-source --statistics
 ```
 
+Retrain by editing `app/data/data.csv` and running `python -m app.train`, which writes `app/data/model.pkl`.
+
 ### React frontend
 
 ```bash
