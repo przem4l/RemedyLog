@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
+import { BulkBar } from "../components/BulkBar";
 import { FilterChips } from "../components/FilterChips";
 import { MetricStrip } from "../components/MetricStrip";
 import { Select } from "../components/Select";
@@ -25,6 +26,12 @@ import {
   type QueueQuery,
   type QueueSort,
 } from "../tickets/metrics";
+import {
+  bulkActionFlash,
+  dropBulkSuccess,
+  pruneSelected,
+  runConfirmedBulkCalls,
+} from "../tickets/bulk";
 import type { AnalyticsOverview, Ticket } from "../types/api";
 
 const facetAll = { value: "", label: "All" };
@@ -43,10 +50,13 @@ export function HomePage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [claimingId, setClaimingId] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [picking, setPicking] = useState(false);
+  const [actionFlash, setActionFlash] = useState("");
   const [hasMore, setHasMore] = useState(false);
   const [typed, setTyped] = useState<{ value: string; q: string } | null>(null);
   const draft = typed && typed.q === query.q ? typed.value : query.q;
-  const { request, dialog } = useConfirmAction(Boolean(claimingId));
+  const { request, dialog } = useConfirmAction(Boolean(claimingId) || busy);
   const ticketsRef = useRef(tickets);
   const busyRef = useRef(false);
 
@@ -208,6 +218,56 @@ export function HomePage() {
     }
   }
 
+  function stopPicking() {
+    setPicking(false);
+    setSelected([]);
+  }
+
+  function toggleSelected(id: string, checked: boolean) {
+    setSelected((prev) => {
+      if (checked) {
+        return prev.includes(id) ? prev : [...prev, id];
+      }
+      return prev.filter((item) => item !== id);
+    });
+  }
+
+  async function bulkTrash() {
+    const ids = tickets
+      ? pruneSelected(
+          selected,
+          tickets.map((ticket) => ticket.id),
+        )
+      : [];
+    if (!ids.length || claimingId) {
+      return;
+    }
+    busyRef.current = true;
+    setBusy(true);
+    setError("");
+    setActionFlash("");
+    try {
+      const result = await runConfirmedBulkCalls(true, ids, (id) => client.deleteTicket(id));
+      if (!result) {
+        return;
+      }
+      const remaining = dropBulkSuccess(tickets ?? [], result.ok);
+      const done = new Set(result.ok);
+      setTickets(remaining);
+      setSelected((prev) => prev.filter((id) => !done.has(id)));
+      if (remaining.length === 0) {
+        setPicking(false);
+        setSelected([]);
+      }
+      setActionFlash(bulkActionFlash("delete", result));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Something went wrong.");
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
   const hasFacets = Boolean(query.status || query.priority || query.category);
   const emptyMessage = query.q
     ? "No tickets match this search."
@@ -222,11 +282,18 @@ export function HomePage() {
             : "No tickets yet — create the first one.";
 
   const metrics = tickets ? queueMetrics(tickets, role, user?.id ?? "", overview) : null;
+  const visibleSelected = tickets
+    ? pruneSelected(
+        selected,
+        tickets.map((ticket) => ticket.id),
+      )
+    : [];
 
   return (
     <main className="page page-app">
       <h1 className="brand">Queue</h1>
       {flash ? <p className="muted">{flash}</p> : null}
+      {actionFlash ? <p className="muted">{actionFlash}</p> : null}
       {metrics ? (
         <div className="queue-metrics">
           <MetricStrip cells={metrics} />
@@ -319,18 +386,64 @@ export function HomePage() {
         </p>
       ) : null}
       {tickets && tickets.length > 0 ? (
-        <ul className="ticket-list">
-          {tickets.map((ticket) => (
-            <li key={ticket.id}>
-              <TicketRow
-                ticket={ticket}
-                user={user ?? { id: "", role: "client" }}
-                busy={claimingId === ticket.id}
-                onClaim={() => request("assign", () => void claim(ticket.id))}
-              />
-            </li>
-          ))}
-        </ul>
+        <>
+          {picking ? (
+            <BulkBar
+              visibleCount={tickets.length}
+              selectedCount={visibleSelected.length}
+              onToggleVisible={(checked) =>
+                setSelected(checked ? tickets.map((ticket) => ticket.id) : [])
+              }
+            >
+              <button
+                className="pill pill-inline"
+                type="button"
+                disabled={busy || Boolean(claimingId) || visibleSelected.length === 0}
+                onClick={() => request("delete", () => void bulkTrash(), visibleSelected.length)}
+              >
+                Trash
+              </button>
+              <button className="pill pill-inline" type="button" onClick={stopPicking}>
+                Cancel
+              </button>
+            </BulkBar>
+          ) : (
+            <div className="bulk-bar">
+              <button
+                className="pill pill-inline"
+                type="button"
+                disabled={busy || Boolean(claimingId)}
+                onClick={() => setPicking(true)}
+              >
+                Bulk trash
+              </button>
+            </div>
+          )}
+          <ul className="ticket-list">
+            {tickets.map((ticket) => (
+              <li key={ticket.id} className={picking ? "ticket-pick" : undefined}>
+                {picking ? (
+                  <label className="ticket-check">
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(ticket.id)}
+                      onChange={(event) => toggleSelected(ticket.id, event.target.checked)}
+                      aria-label={`Select ${ticket.title}`}
+                    />
+                  </label>
+                ) : null}
+                <TicketRow
+                  ticket={ticket}
+                  user={user ?? { id: "", role: "client" }}
+                  busy={claimingId === ticket.id}
+                  onClaim={
+                    picking ? undefined : () => request("assign", () => void claim(ticket.id))
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+        </>
       ) : null}
       {hasMore ? (
         <button

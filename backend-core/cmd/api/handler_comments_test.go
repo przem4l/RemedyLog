@@ -105,6 +105,28 @@ func TestHandlerCommentsCreate(t *testing.T) {
 	}
 }
 
+func TestHandlerCommentsCreateBeforeAssign(t *testing.T) {
+	ticketID := uuid.New()
+	mid := database.User{ID: uuid.New(), Role: "mid"}
+	ctrl := gomock.NewController(t)
+	db := database.NewMockQuerier(ctrl)
+	db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+		ID:     ticketID,
+		UserID: uuid.New(),
+		Title:  "Inbox",
+	}, nil)
+	cfg := &apiConfig{DB: db}
+
+	body, _ := json.Marshal(map[string]string{"content": "looking at this"})
+	req := httptest.NewRequest("POST", "/api/tickets/"+ticketID.String()+"/comments", bytes.NewReader(body))
+	req.SetPathValue("id", ticketID.String())
+	rec := httptest.NewRecorder()
+	cfg.handlerCommentsCreate(rec, req, mid)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d body %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestHandlerCommentsCreateTicketMail(t *testing.T) {
 	ticketID := uuid.New()
 	owner := database.User{ID: uuid.New(), Role: "client", Email: "client@ghost.local"}

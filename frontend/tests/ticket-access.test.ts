@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canClaimTicket, canOpenTicket } from "../src/tickets/access";
+import { canClaimTicket, canOpenTicket, canWorkTicket } from "../src/tickets/access";
 import type { Ticket } from "../src/types/api";
 
 function ticket(overrides: Partial<Ticket> = {}): Ticket {
@@ -21,14 +21,32 @@ function ticket(overrides: Partial<Ticket> = {}): Ticket {
 }
 
 describe("ticket access", () => {
-  it("matches GET by id: owner, assignee, or senior+", () => {
+  it("lets staff open live queue tickets; clients only own or assigned", () => {
     const open = ticket();
-    expect(canOpenTicket(open, { id: "junior-1", role: "junior" })).toBe(false);
+    expect(canOpenTicket(open, { id: "junior-1", role: "junior" })).toBe(true);
     expect(canOpenTicket(open, { id: "client-1", role: "client" })).toBe(true);
+    expect(canOpenTicket(open, { id: "client-2", role: "client" })).toBe(false);
     expect(
       canOpenTicket(ticket({ assigned_to: "junior-1" }), { id: "junior-1", role: "junior" }),
     ).toBe(true);
     expect(canOpenTicket(open, { id: "senior-1", role: "senior" })).toBe(true);
+    expect(
+      canOpenTicket(ticket({ deleted_at: "2026-01-01T00:00:00Z" }), {
+        id: "junior-1",
+        role: "junior",
+      }),
+    ).toBe(false);
+  });
+
+  it("blocks comments and files until the technician is assigned", () => {
+    const open = ticket();
+    expect(canWorkTicket(open, { id: "mid-1", role: "mid" })).toBe(false);
+    expect(canWorkTicket(open, { id: "junior-1", role: "junior" })).toBe(false);
+    expect(canWorkTicket(open, { id: "client-1", role: "client" })).toBe(true);
+    expect(canWorkTicket(open, { id: "senior-1", role: "senior" })).toBe(true);
+    expect(canWorkTicket(ticket({ assigned_to: "mid-1" }), { id: "mid-1", role: "mid" })).toBe(
+      true,
+    );
   });
 
   it("lets staff claim an unassigned open ticket from the queue", () => {

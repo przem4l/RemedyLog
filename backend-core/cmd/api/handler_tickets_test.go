@@ -1034,6 +1034,19 @@ func TestHandlerTicketsGetByID(t *testing.T) {
 			},
 		},
 		{
+			name:          "Junior can read an unassigned inbox ticket",
+			user:          database.User{ID: uuid.New(), Role: "junior"},
+			ticketIDParam: ticketID.String(),
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID:     ticketID,
+					UserID: ownerID,
+					Title:  "Inbox",
+				}, nil).Times(1)
+			},
+			expectedCode: http.StatusOK,
+		},
+		{
 			name:          "Senior can read any ticket",
 			user:          database.User{ID: uuid.New(), Role: "senior"},
 			ticketIDParam: ticketID.String(),
@@ -1762,6 +1775,20 @@ func TestHandlerTicketsDelete(t *testing.T) {
 			ticketID: ticketID.String(),
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(openTicket, nil).Times(1)
+			},
+			expectedCode: http.StatusForbidden,
+		},
+		{
+			name:     "Junior assigned not owner cannot trash",
+			user:     assignee,
+			ticketID: ticketID.String(),
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID:         ticketID,
+					UserID:     ownerID,
+					Status:     "Open",
+					AssignedTo: uuid.NullUUID{UUID: assignee.ID, Valid: true},
+				}, nil).Times(1)
 			},
 			expectedCode: http.StatusForbidden,
 		},

@@ -90,7 +90,21 @@ export type ConfirmActionId =
   | "create_user"
   | "update_role";
 
-export function confirmActionCopy(id: ConfirmActionId): string {
+export function confirmActionCopy(id: ConfirmActionId, count?: number): string {
+  if (count != null) {
+    const noun = count === 1 ? "ticket" : "tickets";
+    const they = count === 1 ? "It" : "They";
+    switch (id) {
+      case "delete":
+        return `Move ${count} ${noun} to trash? ${they} will be kept for 30 days.`;
+      case "restore":
+        return `Restore ${count} ${noun} from trash?`;
+      case "delete_forever":
+        return `Permanently delete ${count} ${noun}? This cannot be undone.`;
+      default:
+        break;
+    }
+  }
   switch (id) {
     case "assign":
       return "Assign this ticket to you?";

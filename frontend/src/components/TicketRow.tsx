@@ -50,19 +50,22 @@ export function TicketRow({
   const openable = canOpenTicket(ticket, user);
   const claimable = canClaimTicket(ticket, user);
 
-  if (openable) {
-    return (
-      <Link to={`/tickets/${ticket.id}`} className="ticket-row">
-        <CategoryThumb category={ticket.category} />
-        <TicketCopy ticket={ticket} now={now} />
-      </Link>
-    );
-  }
+  const body = (
+    <>
+      <CategoryThumb category={ticket.category} />
+      <TicketCopy ticket={ticket} now={now} />
+    </>
+  );
 
   return (
     <div className="ticket-row">
-      <CategoryThumb category={ticket.category} />
-      <TicketCopy ticket={ticket} now={now} />
+      {openable ? (
+        <Link to={`/tickets/${ticket.id}`} className="ticket-main">
+          {body}
+        </Link>
+      ) : (
+        <span className="ticket-main">{body}</span>
+      )}
       {claimable && onClaim ? (
         <button className="pill pill-inline" type="button" disabled={busy} onClick={onClaim}>
           Assign to me

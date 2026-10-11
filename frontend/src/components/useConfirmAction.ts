@@ -4,15 +4,19 @@ import { confirmActionCopy, type ConfirmActionId } from "../tickets/actions";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 export function useConfirmAction(busy = false) {
-  const [pending, setPending] = useState<{ id: ConfirmActionId; run: () => void } | null>(null);
+  const [pending, setPending] = useState<{
+    id: ConfirmActionId;
+    run: () => void;
+    count?: number;
+  } | null>(null);
 
   return {
-    request(id: ConfirmActionId, run: () => void) {
-      setPending({ id, run });
+    request(id: ConfirmActionId, run: () => void, count?: number) {
+      setPending({ id, run, count });
     },
     dialog: pending
       ? createElement(ConfirmDialog, {
-          title: confirmActionCopy(pending.id),
+          title: confirmActionCopy(pending.id, pending.count),
           busy,
           onConfirm: () => {
             const run = pending.run;
