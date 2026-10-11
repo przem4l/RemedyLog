@@ -122,7 +122,7 @@ Manifests live in [`k8s/`](k8s/). You need a cluster with Gateway API (Envoy Gat
 
 ```bash
 cp k8s/secrets.example.yaml k8s/secrets.yaml
-# edit JWT_SECRET, Postgres password, and DATABASE_URL
+# edit JWT_SECRET, Postgres password, DATABASE_URL, and S3_* (must match k8s/seaweed.yaml)
 # optional: BOOTSTRAP_ADMIN_EMAIL + BOOTSTRAP_ADMIN_PASSWORD (empty users table only)
 kubectl apply -f k8s/namespace.yaml
 kubectl apply -f k8s/secrets.yaml
@@ -137,6 +137,7 @@ kubectl apply -f k8s/configmap.yaml
 kubectl apply -f k8s/jaeger.yaml
 kubectl apply -f k8s/db-statefulset.yaml -f k8s/db-service.yaml
 kubectl apply -f k8s/db-backup.yaml
+kubectl apply -f k8s/seaweed.yaml
 kubectl apply -f k8s/backend-uploads-pvc.yaml
 kubectl apply -f k8s/migrate-job.yaml
 kubectl wait --for=condition=complete job/db-migrate -n remedylog --timeout=120s
@@ -162,9 +163,7 @@ Image tags in the Deployments and migrate Job are the SemVer in [`VERSION`](VERS
 - `k8s/frontend-deployment.yaml`
 - `k8s/migrate-job.yaml`
 
-Backend attachments default to PVC `backend-uploads-pvc` (`ReadWriteOnce`, 1Gi) mounted at `/app/uploads`. Backend Deployment and HPA stay at **1 replica**. Do **not** raise replicas on that RWO volume: a second pod would not see (or could not mount) the files.
-
-Object storage is how backend replicas go above 1. Set `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY`, and `S3_SECRET_KEY` on the backend (same vars as Compose). Leave the PVC in the manifests; unused disk is fine. Until those env vars are set, keep `maxReplicas: 1`. Raising the HPA is a later step, not this default lab.
+Attachments go to in-cluster SeaweedFS (`k8s/seaweed.yaml`, S3 on port 8333) when `S3_BUCKET` is set in `secrets.yaml` (same `S3_*` vars as Compose). Keys in the secret must match the Seaweed ConfigMap identities. Leave PVC `backend-uploads-pvc` in the manifests; unused disk is fine. Omit `S3_BUCKET` and the API keeps files on that RWO volume — then keep **1 replica**. Raising the HPA is a later step, not this default lab. External S3 is the same secret with a different `S3_ENDPOINT` (and NetworkPolicy egress to that endpoint, not `app: seaweed`).
 
 **3. Gateway**
 
