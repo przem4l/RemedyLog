@@ -57,6 +57,36 @@ spec:
                   name: remedylog-secrets
                   key: BOOTSTRAP_ADMIN_PASSWORD
                   optional: true
+            - name: S3_BUCKET
+              valueFrom:
+                secretKeyRef:
+                  name: remedylog-secrets
+                  key: S3_BUCKET
+                  optional: true
+            - name: S3_ENDPOINT
+              valueFrom:
+                secretKeyRef:
+                  name: remedylog-secrets
+                  key: S3_ENDPOINT
+                  optional: true
+            - name: S3_REGION
+              valueFrom:
+                secretKeyRef:
+                  name: remedylog-secrets
+                  key: S3_REGION
+                  optional: true
+            - name: S3_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: remedylog-secrets
+                  key: S3_ACCESS_KEY
+                  optional: true
+            - name: S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: remedylog-secrets
+                  key: S3_SECRET_KEY
+                  optional: true
           volumeMounts:
             - name: uploads
               mountPath: /app/uploads

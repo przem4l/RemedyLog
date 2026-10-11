@@ -1,0 +1,111 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: seaweed-s3-config
+  namespace: remedylog
+data:
+  s3.json: |
+    {
+      "identities": [
+        {
+          "name": "remedylog",
+          "credentials": [
+            {
+              "accessKey": "seaweed",
+              "secretKey": "seaweedsecret"
+            }
+          ],
+          "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+        }
+      ]
+    }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: seaweed-data-pvc
+  namespace: remedylog
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: seaweed
+  namespace: remedylog
+  labels:
+    app: seaweed
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: seaweed
+  template:
+    metadata:
+      labels:
+        app: seaweed
+    spec:
+      containers:
+        - name: seaweed
+          image: chrislusf/seaweedfs:4.48
+          args:
+            - "mini"
+            - "-dir=/data"
+            - "-s3.config=/etc/seaweedfs/s3.json"
+            - "-bucket=remedylog-attachments"
+          ports:
+            - containerPort: 8333
+              name: s3
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: s3-config
+              mountPath: /etc/seaweedfs
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "50m"
+            limits:
+              memory: "256Mi"
+              cpu: "250m"
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8333
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8333
+            initialDelaySeconds: 15
+            periodSeconds: 20
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: seaweed-data-pvc
+        - name: s3-config
+          configMap:
+            name: seaweed-s3-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: seaweed-service
+  namespace: remedylog
+spec:
+  selector:
+    app: seaweed
+  ports:
+    - name: s3
+      port: 8333
+      targetPort: 8333
