@@ -27,7 +27,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: ml
-          image: przem4l/remedylog-ml:0.8.0
+          image: przem4l/remedylog-ml:0.9.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000

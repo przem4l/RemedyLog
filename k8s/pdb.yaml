@@ -1,6 +1,17 @@
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
+  name: backend-pdb
+  namespace: remedylog
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: backend
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
   name: ml-pdb
   namespace: remedylog
 spec:
