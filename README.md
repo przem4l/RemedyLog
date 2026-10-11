@@ -112,7 +112,7 @@ After a green CI on `main`, [`.github/workflows/cd.yaml`](.github/workflows/cd.y
 - `DOCKER_USERNAME/remedylog-ml:<VERSION>` + `:latest` + `:<git-sha>`
 - `DOCKER_USERNAME/remedylog-frontend:<VERSION>` + `:latest` + `:<git-sha>`
 
-`<VERSION>` is the SemVer in the root [`VERSION`](VERSION) file (currently `0.8.0`). CD stops at the registry; it does not apply `k8s/` or roll the cluster. Manifests pin that same SemVer (`przem4l/remedylog-backend:0.8.0`, `…-ml:0.8.0`, `…-frontend:0.8.0`) — not `:latest`. Apply [`k8s/`](k8s/) yourself after a push. Required GitHub secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`.
+`<VERSION>` is the SemVer in the root [`VERSION`](VERSION) file (currently `0.9.0`). CD stops at the registry; it does not apply `k8s/` or roll the cluster. Manifests pin that same SemVer (`przem4l/remedylog-backend:0.9.0`, `…-ml:0.9.0`, `…-frontend:0.9.0`) — not `:latest`. Apply [`k8s/`](k8s/) yourself after a push. Required GitHub secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`.
 
 ### Kubernetes
 
@@ -156,14 +156,14 @@ kubectl apply -f k8s/migrate-job.yaml
 kubectl wait --for=condition=complete job/db-migrate -n remedylog --timeout=120s
 ```
 
-Image tags in the Deployments and migrate Job are the SemVer in [`VERSION`](VERSION) (`0.8.0` now). Bump `VERSION` and these four files together:
+Image tags in the Deployments and migrate Job are the SemVer in [`VERSION`](VERSION) (`0.9.0` now). Bump `VERSION` and these four files together:
 
 - `k8s/backend-deployment.yaml`
 - `k8s/ml-deployment.yaml`
 - `k8s/frontend-deployment.yaml`
 - `k8s/migrate-job.yaml`
 
-Attachments go to in-cluster SeaweedFS (`k8s/seaweed.yaml`, S3 on port 8333) when `S3_BUCKET` is set in `secrets.yaml` (same `S3_*` vars as Compose). Keys in the secret must match the Seaweed ConfigMap identities. Leave PVC `backend-uploads-pvc` in the manifests; unused disk is fine. Omit `S3_BUCKET` and the API keeps files on that RWO volume — then keep **1 replica**. Raising the HPA is a later step, not this default lab. External S3 is the same secret with a different `S3_ENDPOINT` (and NetworkPolicy egress to that endpoint, not `app: seaweed`).
+Attachments go to in-cluster SeaweedFS (`k8s/seaweed.yaml`, S3 on port 8333) when `S3_BUCKET` is set in `secrets.yaml` (same `S3_*` vars as Compose). Keys in the secret must match the Seaweed ConfigMap identities. Leave PVC `backend-uploads-pvc` in the manifests; unused disk is fine. Do not raise backend replicas while uploads still live on that RWO volume — a second pod will not see (or may not mount) the files. With S3 set, backend HPA is `minReplicas: 2` / `maxReplicas: 3` and PDB `minAvailable: 1` (RollingUpdate already uses `maxUnavailable: 0`). External S3 is the same secret with a different `S3_ENDPOINT` (and NetworkPolicy egress to that endpoint, not `app: seaweed`).
 
 **3. Gateway**
 
@@ -185,7 +185,7 @@ kubectl exec -n remedylog db-0 -- sh -c \
   > remedylog.sql
 ```
 
-Keep `remedylog.sql` off the cluster. To load it back onto the same StatefulSet, stop the API first (HPA `minReplicas: 1` would otherwise bring the pod back):
+Keep `remedylog.sql` off the cluster. To load it back onto the same StatefulSet, stop the API first (the HPA would otherwise bring the pods back):
 
 ```bash
 kubectl delete hpa backend-hpa -n remedylog
