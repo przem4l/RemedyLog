@@ -234,6 +234,27 @@ func TestHandlerAttachmentsCreateValidation(t *testing.T) {
 	}
 }
 
+func TestHandlerAttachmentsCreateBeforeAssign(t *testing.T) {
+	ticketID := uuid.New()
+	mid := database.User{ID: uuid.New(), Role: "mid"}
+	ctrl := gomock.NewController(t)
+	db := database.NewMockQuerier(ctrl)
+	db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+		ID:     ticketID,
+		UserID: uuid.New(),
+		Title:  "Inbox",
+	}, nil)
+	cfg := &apiConfig{DB: db}
+
+	req := httptest.NewRequest("POST", "/api/tickets/"+ticketID.String()+"/attachments", nil)
+	req.SetPathValue("id", ticketID.String())
+	rec := httptest.NewRecorder()
+	cfg.handlerAttachmentsCreate(rec, req, mid)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d body %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestHandlerAttachmentsCreateFailClosedLimit(t *testing.T) {
 	ticketID := uuid.New()
 	userID := uuid.New()

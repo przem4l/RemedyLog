@@ -12,6 +12,7 @@ import { TicketAttachments } from "../components/TicketAttachments";
 import { TicketAudit } from "../components/TicketAudit";
 import { TicketThread } from "../components/TicketThread";
 import { ticketActions, type TicketActionId } from "../tickets/actions";
+import { canWorkTicket } from "../tickets/access";
 import { attachRejectMessage, isAllowedImage } from "../tickets/attachments";
 import { forceAssignTargets, handoverTargets } from "../tickets/handover";
 import { formatTimestamp, shortId, ticketDetailMetrics } from "../tickets/format";
@@ -379,19 +380,22 @@ export function TicketPage() {
               />
             )
           ) : null}
+          {user && !ticket.deleted_at && !canWorkTicket(ticket, user) ? (
+            <p className="muted">Assign this ticket to add comments or files.</p>
+          ) : null}
           <TicketThread
             comments={comments}
             userId={user?.id ?? ""}
             busy={commentBusy}
             error={commentError}
-            locked={Boolean(ticket.deleted_at)}
+            locked={Boolean(ticket.deleted_at) || Boolean(user && !canWorkTicket(ticket, user))}
             onSend={onSend}
           />
           <TicketAttachments
             items={attachments}
             busy={attachBusy}
             error={attachError}
-            locked={Boolean(ticket.deleted_at)}
+            locked={Boolean(ticket.deleted_at) || Boolean(user && !canWorkTicket(ticket, user))}
             onUpload={onUpload}
             loadFile={loadFile}
           />

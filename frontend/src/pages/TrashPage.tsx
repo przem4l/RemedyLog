@@ -3,12 +3,20 @@ import { useLocation, useSearchParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
+import { BulkBar } from "../components/BulkBar";
 import { Select } from "../components/Select";
 import { TicketActions } from "../components/TicketActions";
 import { TicketRow } from "../components/TicketRow";
+import { useConfirmAction } from "../components/useConfirmAction";
 import { ticketCategoryNames, ticketPriorities, ticketStatuses } from "../tickets/catalog";
 import { queueSearchDebounceMs } from "../tickets/metrics";
 import { ticketActions, type TicketActionId } from "../tickets/actions";
+import {
+  bulkActionFlash,
+  dropBulkSuccess,
+  pruneSelected,
+  runConfirmedBulkCalls,
+} from "../tickets/bulk";
 import {
   dropTicket,
   parseTrashSearch,
@@ -38,10 +46,13 @@ export function TrashPage() {
   const [flash, setFlash] = useState(inboundFlash ?? "");
   const [busy, setBusy] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [picking, setPicking] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [typed, setTyped] = useState<{ value: string; q: string } | null>(null);
   const draft = typed && typed.q === query.q ? typed.value : query.q;
   const viewer = user ?? { id: "", role: "client" };
+  const { request, dialog } = useConfirmAction(busy || Boolean(busyId));
 
   function setQuery(patch: Partial<TrashQuery>, replace = false) {
     setSearchParams(writeTrashSearch({ ...query, ...patch }), { replace });
@@ -110,11 +121,61 @@ export function TrashPage() {
         return;
       }
       setTickets((prev) => dropTicket(prev ?? [], ticket.id));
+      setSelected((prev) => prev.filter((id) => id !== ticket.id));
       setFlash(result.flash);
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : "Something went wrong.");
     } finally {
       setBusyId(null);
+    }
+  }
+
+  function stopPicking() {
+    setPicking(false);
+    setSelected([]);
+  }
+
+  function toggleSelected(id: string, checked: boolean) {
+    setSelected((prev) => {
+      if (checked) {
+        return prev.includes(id) ? prev : [...prev, id];
+      }
+      return prev.filter((item) => item !== id);
+    });
+  }
+
+  async function bulk(action: "restore" | "delete_forever") {
+    const ids = tickets
+      ? pruneSelected(
+          selected,
+          tickets.map((ticket) => ticket.id),
+        )
+      : [];
+    if (!ids.length || busyId) {
+      return;
+    }
+    setBusy(true);
+    setActionError("");
+    setFlash("");
+    try {
+      const call = action === "restore" ? client.restoreTicket : client.deleteTicketForever;
+      const result = await runConfirmedBulkCalls(true, ids, (id) => call(id));
+      if (!result) {
+        return;
+      }
+      const remaining = dropBulkSuccess(tickets ?? [], result.ok);
+      const done = new Set(result.ok);
+      setTickets(remaining);
+      setSelected((prev) => prev.filter((id) => !done.has(id)));
+      if (remaining.length === 0) {
+        setPicking(false);
+        setSelected([]);
+      }
+      setFlash(bulkActionFlash(action, result));
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "Something went wrong.");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -139,6 +200,13 @@ export function TrashPage() {
       setBusy(false);
     }
   }
+
+  const visibleSelected = tickets
+    ? pruneSelected(
+        selected,
+        tickets.map((ticket) => ticket.id),
+      )
+    : [];
 
   return (
     <main className="page page-app">
@@ -219,23 +287,91 @@ export function TrashPage() {
         <p className="muted">{trashEmptyMessage(query)}</p>
       ) : null}
       {tickets && tickets.length > 0 ? (
-        <ul className="ticket-list">
-          {tickets.map((ticket) => {
-            const actions = ticketActions(ticket, viewer);
-            return (
-              <li key={ticket.id} className="trash-item">
-                <TicketRow ticket={ticket} user={viewer} />
-                <TicketActions
-                  primary={actions.primary}
-                  overflow={actions.overflow}
-                  busy={busyId === ticket.id}
-                  compact
-                  onAction={(action) => void onAction(ticket, action)}
-                />
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          {picking ? (
+            <BulkBar
+              visibleCount={tickets.length}
+              selectedCount={visibleSelected.length}
+              onToggleVisible={(checked) =>
+                setSelected(checked ? tickets.map((ticket) => ticket.id) : [])
+              }
+            >
+              <button
+                className="pill pill-inline"
+                type="button"
+                disabled={busy || Boolean(busyId) || visibleSelected.length === 0}
+                onClick={() =>
+                  request("restore", () => void bulk("restore"), visibleSelected.length)
+                }
+              >
+                Restore
+              </button>
+              <button
+                className="pill pill-inline"
+                type="button"
+                disabled={busy || Boolean(busyId) || visibleSelected.length === 0}
+                onClick={() =>
+                  request(
+                    "delete_forever",
+                    () => void bulk("delete_forever"),
+                    visibleSelected.length,
+                  )
+                }
+              >
+                Delete forever
+              </button>
+              <button className="pill pill-inline" type="button" onClick={stopPicking}>
+                Cancel
+              </button>
+            </BulkBar>
+          ) : (
+            <div className="bulk-bar">
+              <button
+                className="pill pill-inline"
+                type="button"
+                disabled={busy || Boolean(busyId)}
+                onClick={() => setPicking(true)}
+              >
+                Select tickets
+              </button>
+            </div>
+          )}
+          <ul className="ticket-list">
+            {tickets.map((ticket) => {
+              const actions = ticketActions(ticket, viewer);
+              return (
+                <li key={ticket.id} className={picking ? "ticket-pick" : "trash-item"}>
+                  {picking ? (
+                    <label className="ticket-check">
+                      <input
+                        type="checkbox"
+                        checked={selected.includes(ticket.id)}
+                        onChange={(event) => toggleSelected(ticket.id, event.target.checked)}
+                        aria-label={`Select ${ticket.title}`}
+                      />
+                    </label>
+                  ) : null}
+                  {picking ? (
+                    <div className="trash-item">
+                      <TicketRow ticket={ticket} user={viewer} />
+                    </div>
+                  ) : (
+                    <>
+                      <TicketRow ticket={ticket} user={viewer} />
+                      <TicketActions
+                        primary={actions.primary}
+                        overflow={actions.overflow}
+                        busy={busy || busyId === ticket.id}
+                        compact
+                        onAction={(action) => void onAction(ticket, action)}
+                      />
+                    </>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </>
       ) : null}
       {hasMore ? (
         <button
@@ -247,6 +383,7 @@ export function TrashPage() {
           Load more
         </button>
       ) : null}
+      {dialog}
     </main>
   );
 }

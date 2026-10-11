@@ -170,8 +170,16 @@ func TestCanDeleteTicket(t *testing.T) {
 	if !canDeleteTicket(database.User{ID: uuid.New(), Role: "admin"}, ticket) {
 		t.Errorf("admin should be able to delete")
 	}
+	juniorID := uuid.New()
+	assigned := database.Ticket{
+		UserID:     ownerID,
+		AssignedTo: uuid.NullUUID{UUID: juniorID, Valid: true},
+	}
 	if canDeleteTicket(database.User{ID: uuid.New(), Role: "junior"}, ticket) {
 		t.Errorf("non-owner junior should not delete")
+	}
+	if canDeleteTicket(database.User{ID: juniorID, Role: "junior"}, assigned) {
+		t.Errorf("junior assigned not owner should not delete")
 	}
 	if canDeleteTicket(database.User{ID: uuid.New(), Role: "mid"}, ticket) {
 		t.Errorf("non-owner mid should not delete")

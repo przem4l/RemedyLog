@@ -107,6 +107,13 @@ describe("ticketActions", () => {
     expect(confirmActionCopy("delete_forever")).toBe(
       "Permanently delete this ticket? This cannot be undone.",
     );
+    expect(confirmActionCopy("delete", 8)).toBe(
+      "Move 8 tickets to trash? They will be kept for 30 days.",
+    );
+    expect(confirmActionCopy("restore", 2)).toBe("Restore 2 tickets from trash?");
+    expect(confirmActionCopy("delete_forever", 1)).toBe(
+      "Permanently delete 1 ticket? This cannot be undone.",
+    );
   });
 
   it("lets senior close a Client Approved ticket", () => {

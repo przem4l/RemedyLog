@@ -85,6 +85,13 @@ func (cfg *apiConfig) middlewareRequireRole(requiredRole string, handler authedH
 }
 
 func hasTicketAccess(user database.User, ticket database.Ticket) bool {
+	if getRoleLevel(user.Role) >= getRoleLevel("junior") && !ticket.DeletedAt.Valid {
+		return true
+	}
+	return canWorkTicket(user, ticket)
+}
+
+func canWorkTicket(user database.User, ticket database.Ticket) bool {
 	if getRoleLevel(user.Role) >= getRoleLevel("senior") {
 		return true
 	}
@@ -128,6 +135,10 @@ func (cfg *apiConfig) loadActiveTicketWithAccess(w http.ResponseWriter, r *http.
 	}
 	if ticket.DeletedAt.Valid {
 		cfg.respondWithError(w, r, http.StatusConflict, "Restore the ticket from trash first", nil)
+		return database.Ticket{}, false
+	}
+	if !canWorkTicket(user, ticket) {
+		cfg.respondWithError(w, r, http.StatusForbidden, "Assign this ticket before commenting or attaching files", nil)
 		return database.Ticket{}, false
 	}
 	return ticket, true
