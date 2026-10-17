@@ -537,9 +537,16 @@
   min-width: 0;
 }
 
+.queue-title {
+  margin: 0 0 1.25rem;
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
 .queue-metrics {
-  margin: 0 0 1.75rem;
-  padding-bottom: 1.5rem;
+  margin: 0 0 1.25rem;
+  padding-bottom: 1rem;
   border-bottom: 1px solid var(--border);
 }
 
@@ -548,13 +555,13 @@
 }
 
 .queue-controls {
-  margin: 0 0 1.25rem;
+  margin: 0 0 1rem;
 }
 
 .queue-filters {
   display: grid;
-  gap: 1.25rem;
-  margin-bottom: 1rem;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
 }
 
 @media (min-width: 768px) {
@@ -565,18 +572,19 @@
 
 .queue-facets {
   display: grid;
-  gap: 1.25rem;
-  margin: 0 0 1rem;
+  gap: 0.75rem;
+  margin: 0.75rem 0 0;
 }
 
 @media (min-width: 768px) {
   .queue-facets {
-    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-columns: 1fr 1fr 1fr 13.5rem;
   }
 }
 
 .queue-filters .field,
-.queue-facets .field {
+.queue-facets .field,
+.queue-search.field {
   margin-bottom: 0;
 }
 
@@ -589,8 +597,25 @@
   text-transform: uppercase;
 }
 
+.queue-search {
+  position: relative;
+  margin: 0 0 0.75rem;
+}
+
+.queue-search > label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
 .queue-search-wrap {
   position: relative;
+}
+
+.queue-search-wrap input {
+  width: 100%;
 }
 
 .queue-search-wrap:has(.queue-search-clear) input {
@@ -615,6 +640,15 @@
 
 .queue-controls .chip-row {
   margin: 0;
+}
+
+.queue-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 3rem 1rem;
+  text-align: center;
 }
 
 .ticket-row {
