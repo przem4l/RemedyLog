@@ -5,7 +5,6 @@ import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { CategoryThumb } from "../components/CategoryThumb";
 import { ForceAssignForm } from "../components/ForceAssignForm";
-import { MetricStrip } from "../components/MetricStrip";
 import { HandoverForm } from "../components/HandoverForm";
 import { TicketActions } from "../components/TicketActions";
 import { TicketAttachments } from "../components/TicketAttachments";
@@ -316,7 +315,6 @@ export function TicketPage() {
       {!ticket && !error ? <p className="muted">Loading…</p> : null}
       {ticket ? (
         <>
-          <MetricStrip cells={ticketDetailMetrics(ticket, now)} />
           <div className="ticket-detail-head">
             <CategoryThumb category={ticket.category} />
             <div className="ticket-copy">
@@ -324,26 +322,54 @@ export function TicketPage() {
                 {ticket.priority === "Critical" ? <span className="dot-critical" /> : null}
                 {ticket.title}
               </h1>
-              <p className="ticket-meta">{category}</p>
             </div>
           </div>
-          <p className="ticket-body">{ticket.description}</p>
-          <p className="ticket-meta">
-            Owner {shortId(ticket.user_id)}
-            {" · "}
-            Assignee {ticket.assigned_to ? shortId(ticket.assigned_to) : "—"}
-          </p>
-          <p className="ticket-meta">
-            Created {formatTimestamp(ticket.created_at)}
-            {" · "}
-            Updated {formatTimestamp(ticket.updated_at)}
-          </p>
-          {ticket.deleted_at ? (
-            <p className="muted">
-              In trash. Permanent delete after{" "}
-              {formatTimestamp(ticket.purge_at ?? ticket.deleted_at)}.
-            </p>
-          ) : null}
+          <div className="chip-row ticket-flags" aria-label="Ticket flags">
+            {ticketDetailMetrics(ticket, now).map((cell) => (
+              <span
+                key={cell.label}
+                className={`chip chip-static${cell.tone && cell.tone !== "default" ? ` chip-${cell.tone}` : ""}`}
+              >
+                {cell.value}
+              </span>
+            ))}
+            <span className="chip chip-static">{category}</span>
+            <span className="chip chip-static">
+              {ticket.assigned_to
+                ? ticket.assigned_to === user?.id
+                  ? "Assigned to you"
+                  : "Assigned"
+                : "Unassigned"}
+            </span>
+          </div>
+          <section className="ticket-panel" aria-label="Description">
+            <p className="ticket-panel-label">Description</p>
+            <p className="ticket-body">{ticket.description}</p>
+          </section>
+          <dl className="prop-list">
+            <div className="prop-row">
+              <dt>Owner</dt>
+              <dd>{shortId(ticket.user_id)}</dd>
+            </div>
+            <div className="prop-row">
+              <dt>Assignee</dt>
+              <dd>{ticket.assigned_to ? shortId(ticket.assigned_to) : "—"}</dd>
+            </div>
+            <div className="prop-row">
+              <dt>Created</dt>
+              <dd>{formatTimestamp(ticket.created_at)}</dd>
+            </div>
+            <div className="prop-row">
+              <dt>Updated</dt>
+              <dd>{formatTimestamp(ticket.updated_at)}</dd>
+            </div>
+            {ticket.deleted_at ? (
+              <div className="prop-row">
+                <dt>Purge</dt>
+                <dd>{formatTimestamp(ticket.purge_at ?? ticket.deleted_at)}</dd>
+              </div>
+            ) : null}
+          </dl>
           {actionError ? <p className="error">{actionError}</p> : null}
           {actionFlash ? <p className="muted">{actionFlash}</p> : null}
           {actions ? (
@@ -351,6 +377,7 @@ export function TicketPage() {
               primary={actions.primary}
               overflow={actions.overflow}
               busy={busy}
+              compact
               onAction={(action) => void onAction(action)}
             />
           ) : null}
@@ -358,26 +385,30 @@ export function TicketPage() {
             staffUsers === null ? (
               <p className="muted">Loading…</p>
             ) : (
-              <HandoverForm
-                users={handoverTargets(staffUsers, user?.id ?? "")}
-                busy={busy}
-                error={handoverError}
-                onSubmit={onHandover}
-                onCancel={() => setHandoverOpen(false)}
-              />
+              <div className="ticket-panel">
+                <HandoverForm
+                  users={handoverTargets(staffUsers, user?.id ?? "")}
+                  busy={busy}
+                  error={handoverError}
+                  onSubmit={onHandover}
+                  onCancel={() => setHandoverOpen(false)}
+                />
+              </div>
             )
           ) : null}
           {forceAssignOpen ? (
             staffUsers === null ? (
               <p className="muted">Loading…</p>
             ) : (
-              <ForceAssignForm
-                users={forceAssignTargets(staffUsers, ticket.assigned_to)}
-                busy={busy}
-                error={forceAssignError}
-                onSubmit={onForceAssign}
-                onCancel={() => setForceAssignOpen(false)}
-              />
+              <div className="ticket-panel">
+                <ForceAssignForm
+                  users={forceAssignTargets(staffUsers, ticket.assigned_to)}
+                  busy={busy}
+                  error={forceAssignError}
+                  onSubmit={onForceAssign}
+                  onCancel={() => setForceAssignOpen(false)}
+                />
+              </div>
             )
           ) : null}
           {user && !ticket.deleted_at && !canWorkTicket(ticket, user) ? (

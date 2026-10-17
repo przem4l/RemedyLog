@@ -719,6 +719,10 @@
   margin-top: 1.25rem;
 }
 
+.ticket-panel .handover-form {
+  margin-top: 0;
+}
+
 .handover-section {
   margin-top: 2.5rem;
 }
@@ -1105,18 +1109,90 @@
   display: flex;
   align-items: flex-start;
   gap: 1rem;
-  margin: 0 0 1.5rem;
+  margin: 0 0 0.75rem;
 }
 
 .ticket-detail-head .ticket-title {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.ticket-flags {
+  margin: 0 0 1.25rem;
+}
+
+.chip.chip-static {
+  cursor: default;
+}
+
+.chip.chip-accent {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.chip.chip-danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.chip.chip-ok {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+
+.chip.chip-muted {
+  color: var(--muted);
+}
+
+.ticket-panel {
+  margin: 0 0 1.25rem;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.ticket-panel-label,
+.ticket-section {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .ticket-body {
-  margin: 0 0 1.5rem;
+  margin: 0;
   line-height: 1.5;
   white-space: pre-wrap;
+}
+
+.prop-list {
+  margin: 0 0 1.25rem;
+  border-top: 1px solid var(--border);
+}
+
+.prop-row {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: baseline;
+  margin: 0;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.875rem;
+}
+
+.prop-row dt {
+  color: var(--muted);
+}
+
+.prop-row dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .chip-row {
@@ -1190,6 +1266,11 @@
   margin-top: 0;
 }
 
+.page-app > .ticket-actions {
+  margin-top: 0;
+  margin-bottom: 1.25rem;
+}
+
 .ticket-actions-compact .action-secondary {
   justify-content: flex-start;
 }
@@ -1245,11 +1326,11 @@
 }
 
 .thread {
-  margin-top: 2.5rem;
+  margin-top: 0.5rem;
 }
 
 .comment {
-  margin: 0 0 1.25rem;
+  margin: 0 0 0.75rem;
 }
 
 .comment-body {
@@ -1259,11 +1340,39 @@
 }
 
 .composer {
-  margin-top: 1.5rem;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.composer-field {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.composer-field > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
+.composer-field textarea {
+  min-height: 2.5rem;
+  resize: vertical;
+}
+
+.composer .pill {
+  flex: 0 0 auto;
+  width: auto;
 }
 
 .attachments {
-  margin-top: 2.5rem;
+  margin-top: 1.75rem;
 }
 
 .attach-grid {
@@ -1277,8 +1386,9 @@
   display: block;
   aspect-ratio: 1;
   overflow: hidden;
-  border-radius: 1.25rem;
+  border-radius: var(--radius);
   background: var(--surface);
+  border: 1px solid var(--border);
 }
 
 .attach-thumb img {
@@ -1291,11 +1401,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 8rem;
-  padding: 2rem 1.1rem;
+  min-height: 5.5rem;
+  padding: 1.25rem 1rem;
   color: var(--muted);
   background: var(--surface);
-  border-radius: 1.25rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
   text-align: center;
   cursor: pointer;
 }
@@ -1310,7 +1421,7 @@
 }
 
 .audit {
-  margin-top: 2.5rem;
+  margin-top: 1.75rem;
 }
 
 .fold {
@@ -1360,7 +1471,10 @@
 .audit summary {
   cursor: pointer;
   color: var(--muted);
-  font-size: 1rem;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .fold summary {
@@ -1371,7 +1485,10 @@
 }
 
 .audit-row {
-  margin: 0.85rem 0 0;
+  margin: 0;
+  color: var(--text);
+}
+
+.audit-row span:first-child {
   color: var(--muted);
-  font-size: 0.9rem;
 }
