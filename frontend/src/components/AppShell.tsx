@@ -16,7 +16,9 @@ export function AppShell() {
   return (
     <div className="shell">
       <Dock role={user.role} />
-      <Outlet />
+      <div className="shell-main">
+        <Outlet />
+      </div>
     </div>
   );
 }
