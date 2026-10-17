@@ -44,45 +44,48 @@ export function LoginPage() {
   }
 
   return (
-    <main className="page">
-      <h1 className="brand">RemedyLog</h1>
-      <form onSubmit={(event) => void onSubmit(event)}>
-        {error ? <p className="error">{error}</p> : null}
-        <label className="field">
-          <span>Email</span>
-          <input
-            type="email"
-            autoComplete="username"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            required
-          />
-        </label>
-        <label className="field">
-          <span>Password</span>
-          <input
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-          />
-        </label>
-        <button className="pill" type="submit" disabled={busy}>
-          Sign in
-        </button>
-      </form>
-      <p className="muted" style={{ marginTop: "1.5rem" }}>
-        First login?{" "}
-        <Link className="link" to="/change-password">
-          Update password
-        </Link>
-      </p>
-      <p className="muted">
-        <Link className="link" to="/forgot-password">
-          Forgot password?
-        </Link>
-      </p>
+    <main className="page page-auth">
+      <div className="auth-stack">
+        <p className="auth-mark">RemedyLog</p>
+        <h1 className="auth-title">Sign in</h1>
+        <form onSubmit={(event) => void onSubmit(event)}>
+          {error ? <p className="error">{error}</p> : null}
+          <label className="field">
+            <span>Email</span>
+            <input
+              type="email"
+              autoComplete="username"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+            />
+          </label>
+          <label className="field">
+            <span>Password</span>
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+            />
+          </label>
+          <button className="pill" type="submit" disabled={busy}>
+            Sign in
+          </button>
+        </form>
+        <p className="muted auth-foot">
+          First login?{" "}
+          <Link className="link" to="/change-password">
+            Update password
+          </Link>
+        </p>
+        <p className="muted auth-foot">
+          <Link className="link" to="/forgot-password">
+            Forgot password?
+          </Link>
+        </p>
+      </div>
     </main>
   );
 }
