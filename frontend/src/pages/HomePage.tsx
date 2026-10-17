@@ -291,7 +291,7 @@ export function HomePage() {
 
   return (
     <main className="page page-app">
-      <h1 className="brand">Queue</h1>
+      <h1 className="queue-title">Queue</h1>
       {flash ? <p className="muted">{flash}</p> : null}
       {actionFlash ? <p className="muted">{actionFlash}</p> : null}
       {metrics ? (
@@ -300,6 +300,37 @@ export function HomePage() {
         </div>
       ) : null}
       <section className="queue-controls" aria-label="Queue controls">
+        <div className="queue-search field">
+          <label htmlFor="queue-search">Search</label>
+          <div className="queue-search-wrap">
+            <input
+              id="queue-search"
+              type="search"
+              value={draft}
+              placeholder="Search tickets"
+              onChange={(event) => setTyped({ value: event.target.value, q: query.q })}
+              autoComplete="off"
+              spellCheck={false}
+            />
+            {draft ? (
+              <button
+                className="queue-search-clear"
+                type="button"
+                onClick={clearSearch}
+                aria-label="Clear search"
+              >
+                ×
+              </button>
+            ) : null}
+          </div>
+        </div>
+        <FilterChips
+          value={query.filter}
+          onChange={(next) => setQuery({ filter: next })}
+          role={role}
+          assigned={Boolean(query.assigned)}
+          created={Boolean(query.userId)}
+        />
         <div className="queue-facets">
           <label className="field">
             <span>Status</span>
@@ -331,31 +362,6 @@ export function HomePage() {
               ]}
             />
           </label>
-        </div>
-        <div className="queue-filters">
-          <div className="field">
-            <label htmlFor="queue-search">Search</label>
-            <div className="queue-search-wrap">
-              <input
-                id="queue-search"
-                type="search"
-                value={draft}
-                onChange={(event) => setTyped({ value: event.target.value, q: query.q })}
-                autoComplete="off"
-                spellCheck={false}
-              />
-              {draft ? (
-                <button
-                  className="queue-search-clear"
-                  type="button"
-                  onClick={clearSearch}
-                  aria-label="Clear search"
-                >
-                  ×
-                </button>
-              ) : null}
-            </div>
-          </div>
           <label className="field">
             <span>Sort</span>
             <Select
@@ -365,18 +371,11 @@ export function HomePage() {
             />
           </label>
         </div>
-        <FilterChips
-          value={query.filter}
-          onChange={(next) => setQuery({ filter: next })}
-          role={role}
-          assigned={Boolean(query.assigned)}
-          created={Boolean(query.userId)}
-        />
       </section>
       {error ? <p className="error">{error}</p> : null}
       {tickets === null ? <p className="muted">Loading…</p> : null}
       {tickets && tickets.length === 0 && !error ? (
-        <p className="muted">
+        <p className="queue-empty muted">
           {emptyMessage}{" "}
           {query.filter === "all" && !query.q && !hasFacets && !can(role, "junior") ? (
             <Link className="link" to="/tickets/new">
