@@ -1,11 +1,12 @@
-import { NavLink } from "react-router";
+import { useEffect, useState } from "react";
+import { NavLink, useLocation } from "react-router";
 
-import { dockItems } from "../rbac";
+import { dockItems, type DockItem } from "../rbac";
 
 function Icon({ name }: { name: string }) {
   const common = {
-    width: 22,
-    height: 22,
+    width: 16,
+    height: 16,
     viewBox: "0 0 24 24",
     fill: "none",
     stroke: "currentColor",
@@ -69,22 +70,95 @@ function Icon({ name }: { name: string }) {
   }
 }
 
+function MenuIcon() {
+  return (
+    <svg
+      width={16}
+      height={16}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      aria-hidden
+    >
+      <path d="M4 7h16M4 12h16M4 17h16" />
+    </svg>
+  );
+}
+
+function DockLink({ item }: { item: DockItem }) {
+  return (
+    <NavLink
+      to={item.to}
+      end={item.to === "/" || item.to === "/account"}
+      className={({ isActive }) => (isActive ? "dock-link active" : "dock-link")}
+    >
+      <Icon name={item.id} />
+      <span>{item.label}</span>
+    </NavLink>
+  );
+}
+
 export function Dock({ role }: { role: string }) {
   const items = dockItems(role);
+  const primary = items.filter((item) => item.id !== "trash" && item.id !== "account");
+  const footer = items.filter((item) => item.id === "trash" || item.id === "account");
+  const location = useLocation();
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const open = menuFor === location.pathname;
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    if (window.matchMedia("(min-width: 768px)").matches) {
+      return;
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMenuFor(null);
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previous;
+    };
+  }, [open]);
 
   return (
-    <nav className="dock" aria-label="Main">
-      {items.map((item) => (
-        <NavLink
-          key={item.id}
-          to={item.to}
-          end={item.to === "/" || item.to === "/account"}
-          className={({ isActive }) => (isActive ? "dock-link active" : "dock-link")}
-        >
-          <Icon name={item.id} />
-          <span>{item.label}</span>
-        </NavLink>
-      ))}
-    </nav>
+    <>
+      <button
+        className="dock-open"
+        type="button"
+        aria-expanded={open}
+        aria-controls="app-dock"
+        onClick={() => setMenuFor(location.pathname)}
+      >
+        <MenuIcon />
+        Menu
+      </button>
+      {open ? (
+        <button
+          className="dock-backdrop"
+          type="button"
+          aria-label="Close menu"
+          onClick={() => setMenuFor(null)}
+        />
+      ) : null}
+      <nav id="app-dock" className={open ? "dock open" : "dock"} aria-label="Main">
+        <p className="dock-brand">RemedyLog</p>
+        {primary.map((item) => (
+          <DockLink key={item.id} item={item} />
+        ))}
+        <div className="dock-spacer" />
+        {footer.map((item) => (
+          <DockLink key={item.id} item={item} />
+        ))}
+      </nav>
+    </>
   );
 }
