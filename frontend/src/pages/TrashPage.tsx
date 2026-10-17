@@ -83,7 +83,7 @@ export function TrashPage() {
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof ApiError ? err.message : "Something went wrong.");
-          setTickets([]);
+          setTickets((prev) => prev ?? []);
         }
       } finally {
         if (!cancelled) {
@@ -210,10 +210,34 @@ export function TrashPage() {
 
   return (
     <main className="page page-app">
-      <h1 className="brand">Trash</h1>
+      <h1 className="queue-title">Trash</h1>
       <p className="muted">Tickets stay here for 30 days, then they are deleted for good.</p>
       {flash ? <p className="muted">{flash}</p> : null}
       <section className="queue-controls" aria-label="Trash controls">
+        <div className="queue-search field">
+          <label htmlFor="trash-search">Search</label>
+          <div className="queue-search-wrap">
+            <input
+              id="trash-search"
+              type="search"
+              value={draft}
+              placeholder="Search tickets"
+              onChange={(event) => setTyped({ value: event.target.value, q: query.q })}
+              autoComplete="off"
+              spellCheck={false}
+            />
+            {draft ? (
+              <button
+                className="queue-search-clear"
+                type="button"
+                onClick={clearSearch}
+                aria-label="Clear search"
+              >
+                ×
+              </button>
+            ) : null}
+          </div>
+        </div>
         <div className="queue-facets">
           <label className="field">
             <span>Status</span>
@@ -245,31 +269,6 @@ export function TrashPage() {
               ]}
             />
           </label>
-        </div>
-        <div className="queue-filters">
-          <div className="field">
-            <label htmlFor="trash-search">Search</label>
-            <div className="queue-search-wrap">
-              <input
-                id="trash-search"
-                type="search"
-                value={draft}
-                onChange={(event) => setTyped({ value: event.target.value, q: query.q })}
-                autoComplete="off"
-                spellCheck={false}
-              />
-              {draft ? (
-                <button
-                  className="queue-search-clear"
-                  type="button"
-                  onClick={clearSearch}
-                  aria-label="Clear search"
-                >
-                  ×
-                </button>
-              ) : null}
-            </div>
-          </div>
           <label className="field">
             <span>Sort</span>
             <Select
@@ -284,7 +283,7 @@ export function TrashPage() {
       {actionError ? <p className="error">{actionError}</p> : null}
       {tickets === null ? <p className="muted">Loading…</p> : null}
       {tickets && tickets.length === 0 && !error ? (
-        <p className="muted">{trashEmptyMessage(query)}</p>
+        <p className="queue-empty muted">{trashEmptyMessage(query)}</p>
       ) : null}
       {tickets && tickets.length > 0 ? (
         <>
