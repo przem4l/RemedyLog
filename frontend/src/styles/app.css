@@ -4,6 +4,45 @@
   padding: 4rem var(--space) var(--space);
 }
 
+.page-auth {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 2rem var(--space);
+}
+
+.auth-stack {
+  width: 100%;
+  max-width: 22rem;
+}
+
+.auth-mark {
+  margin: 0 0 0.35rem;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.auth-title {
+  margin: 0 0 1.5rem;
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.auth-foot {
+  margin: 1.25rem 0 0;
+}
+
+.auth-foot + .auth-foot {
+  margin-top: 0.5rem;
+}
+
 .page-app {
   max-width: 1120px;
   padding-top: 3.5rem;

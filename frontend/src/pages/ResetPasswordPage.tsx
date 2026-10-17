@@ -48,32 +48,35 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <main className="page">
-      <h1 className="brand">RemedyLog</h1>
-      <form onSubmit={(event) => void onSubmit(event)}>
-        {error ? <p className="error">{error}</p> : null}
-        {!token ? <p className="error">This reset link is missing a token.</p> : null}
-        <label className="field">
-          <span>New password</span>
-          <input
-            type="password"
-            autoComplete="new-password"
-            value={newPassword}
-            onChange={(event) => setNewPassword(event.target.value)}
-            required
-            disabled={!token}
-          />
-        </label>
-        <PasswordRequirements password={newPassword} />
-        <button className="pill" type="submit" disabled={busy || !token}>
-          Reset password
-        </button>
-      </form>
-      <p className="muted" style={{ marginTop: "1.5rem" }}>
-        <Link className="link" to="/forgot-password">
-          Request a new link
-        </Link>
-      </p>
+    <main className="page page-auth">
+      <div className="auth-stack">
+        <p className="auth-mark">RemedyLog</p>
+        <h1 className="auth-title">Set new password</h1>
+        <form onSubmit={(event) => void onSubmit(event)}>
+          {error ? <p className="error">{error}</p> : null}
+          {!token ? <p className="error">This reset link is missing a token.</p> : null}
+          <label className="field">
+            <span>New password</span>
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              required
+              disabled={!token}
+            />
+          </label>
+          <PasswordRequirements password={newPassword} />
+          <button className="pill" type="submit" disabled={busy || !token}>
+            Save password
+          </button>
+        </form>
+        <p className="muted auth-foot">
+          <Link className="link" to="/forgot-password">
+            Request a new link
+          </Link>
+        </p>
+      </div>
     </main>
   );
 }

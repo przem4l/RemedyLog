@@ -40,30 +40,33 @@ export function ForgotPasswordPage() {
   }
 
   return (
-    <main className="page">
-      <h1 className="brand">RemedyLog</h1>
-      <form onSubmit={(event) => void onSubmit(event)}>
-        {error ? <p className="error">{error}</p> : null}
-        {message ? <p className="muted">{message}</p> : null}
-        <label className="field">
-          <span>Email</span>
-          <input
-            type="email"
-            autoComplete="username"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            required
-          />
-        </label>
-        <button className="pill" type="submit" disabled={busy}>
-          Send reset link
-        </button>
-      </form>
-      <p className="muted" style={{ marginTop: "1.5rem" }}>
-        <Link className="link" to="/login">
-          Back to sign in
-        </Link>
-      </p>
+    <main className="page page-auth">
+      <div className="auth-stack">
+        <p className="auth-mark">RemedyLog</p>
+        <h1 className="auth-title">Forgot password</h1>
+        <form onSubmit={(event) => void onSubmit(event)}>
+          {error ? <p className="error">{error}</p> : null}
+          {message ? <p className="muted">{message}</p> : null}
+          <label className="field">
+            <span>Email</span>
+            <input
+              type="email"
+              autoComplete="username"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+            />
+          </label>
+          <button className="pill" type="submit" disabled={busy}>
+            Send reset link
+          </button>
+        </form>
+        <p className="muted auth-foot">
+          <Link className="link" to="/login">
+            Back to sign in
+          </Link>
+        </p>
+      </div>
     </main>
   );
 }
