@@ -17,6 +17,10 @@ local-scripts/
 *.test
 *.out
 
+AGENTS.md
+.cursor/
+skills/
+
 /backend-core/backend-core
 /backend-core/cmd/api/api
 /backend-core/api
