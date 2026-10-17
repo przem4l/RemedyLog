@@ -70,6 +70,7 @@ export function TicketAttachments({
 
   return (
     <section className="attachments" aria-label="Attachments">
+      <h2 className="ticket-section">Attachments</h2>
       {items.length === 0 ? <p className="muted">No attachments yet.</p> : null}
       {items.length > 0 ? (
         <div className="attach-grid">

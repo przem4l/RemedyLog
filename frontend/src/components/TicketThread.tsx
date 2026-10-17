@@ -36,9 +36,10 @@ export function TicketThread({
 
   return (
     <section className="thread" aria-label="Comments">
+      <h2 className="ticket-section">Comments</h2>
       {comments.length === 0 ? <p className="muted">No comments yet.</p> : null}
       {comments.map((comment) => (
-        <article key={comment.id} className="comment">
+        <article key={comment.id} className="comment ticket-panel">
           <p className="ticket-meta">
             {comment.user_id === userId ? "You" : shortId(comment.user_id)}
             {" · "}
@@ -50,13 +51,15 @@ export function TicketThread({
       {error ? <p className="error">{error}</p> : null}
       {locked ? null : (
         <form className="composer" onSubmit={(event) => void onSubmit(event)}>
-          <label className="field">
+          <label className="field composer-field">
             <span>Comment</span>
             <textarea
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
+              placeholder="Add a comment…"
               maxLength={5000}
               required
+              rows={1}
             />
           </label>
           <button className="pill" type="submit" disabled={busy || draft.trim().length === 0}>
