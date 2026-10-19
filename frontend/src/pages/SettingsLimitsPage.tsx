@@ -88,28 +88,30 @@ export function SettingsLimitsPage() {
 
   return (
     <main className="page page-app">
-      <h1 className="brand">Limits</h1>
+      <h1 className="queue-title">Limits</h1>
       <p className="muted">Max concurrent tickets per role. Only an admin can change them.</p>
       {error ? <p className="error">{error}</p> : null}
       {flash ? <p className="muted">{flash}</p> : null}
       {values === null && !error ? <p className="muted">Loading…</p> : null}
       {values ? (
-        <form onSubmit={onSubmit}>
-          {limitRoles.map((role) => (
-            <label className="field" key={role}>
-              <span>{formatRole(role)}</span>
-              <NumberField
-                min={1}
-                step={1}
-                value={values[role] ?? ""}
-                onChange={(next) => setValues((prev) => ({ ...(prev ?? {}), [role]: next }))}
-                required
-                readOnly={!admin}
-              />
-            </label>
-          ))}
+        <form className="settings-form" onSubmit={onSubmit}>
+          <div className="ticket-panel">
+            {limitRoles.map((role) => (
+              <label className="field" key={role}>
+                <span>{formatRole(role)}</span>
+                <NumberField
+                  min={1}
+                  step={1}
+                  value={values[role] ?? ""}
+                  onChange={(next) => setValues((prev) => ({ ...(prev ?? {}), [role]: next }))}
+                  required
+                  readOnly={!admin}
+                />
+              </label>
+            ))}
+          </div>
           {admin ? (
-            <button className="pill" type="submit" disabled={busy}>
+            <button className="pill ticket-create-submit" type="submit" disabled={busy}>
               Save
             </button>
           ) : null}

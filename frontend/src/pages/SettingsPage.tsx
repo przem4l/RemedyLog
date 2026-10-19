@@ -64,8 +64,8 @@ export function SettingsPage() {
 
   return (
     <main className="page page-app">
-      <h1 className="brand">Settings</h1>
-      <ul className="ticket-list">
+      <h1 className="queue-title">Settings</h1>
+      <ul className="ticket-list settings-hub">
         {items.map((item) => (
           <li key={item.id}>
             <Link to={item.to} className="ticket-row">

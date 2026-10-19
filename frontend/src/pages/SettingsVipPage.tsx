@@ -108,7 +108,7 @@ export function SettingsVipPage() {
 
   return (
     <main className="page page-app">
-      <h1 className="brand">VIP</h1>
+      <h1 className="queue-title">VIP</h1>
       <p className="muted">VIP assignment beats a category routing rule.</p>
       {error ? <p className="error">{error}</p> : null}
       {flash ? <p className="muted">{flash}</p> : null}
@@ -116,10 +116,10 @@ export function SettingsVipPage() {
         {routes === null && !listError ? <p className="muted">Loading…</p> : null}
         {listError ? <p className="error">{listError}</p> : null}
         {routes && routes.length === 0 && !listError ? (
-          <p className="muted">No VIP routes yet.</p>
+          <p className="queue-empty muted">No VIP routes yet.</p>
         ) : null}
         {routes && routes.length > 0 ? (
-          <details className="fold" open>
+          <details className="fold settings-fold" open>
             <summary>VIP list · Total: {routes.length}</summary>
             <div className="fold-body">
               <div className="chip-row" aria-label="Role">
@@ -166,7 +166,7 @@ export function SettingsVipPage() {
                 </label>
               </div>
               {visible.length === 0 ? (
-                <p className="muted">No VIP routes match these filters.</p>
+                <p className="queue-empty muted">No VIP routes match these filters.</p>
               ) : (
                 <ul className="ticket-list">
                   {visible.map((route) => (
@@ -198,8 +198,8 @@ export function SettingsVipPage() {
         ) : null}
       </section>
       <section className="user-create">
-        <h2 className="section-title">Create route</h2>
-        <form className="handover-form" onSubmit={onSubmit}>
+        <h2 className="ticket-section">Create route</h2>
+        <form className="handover-form ticket-panel" onSubmit={onSubmit}>
           <label className="field">
             <span>Client</span>
             <Select
@@ -216,7 +216,11 @@ export function SettingsVipPage() {
               options={technicians.map((user) => ({ value: user.id, label: user.email }))}
             />
           </label>
-          <button className="pill" type="submit" disabled={busy || !clientId || !technicianId}>
+          <button
+            className="pill ticket-create-submit"
+            type="submit"
+            disabled={busy || !clientId || !technicianId}
+          >
             Create
           </button>
         </form>
