@@ -12,7 +12,7 @@ import type { BottleneckRow } from "../types/api";
 export function CategoryBars({ rows }: { rows: BottleneckRow[] }) {
   const groups = groupBottlenecks(rows);
   if (groups.length === 0) {
-    return <p className="muted">No tickets</p>;
+    return <p className="queue-empty muted">No tickets</p>;
   }
 
   const max = bottleneckMax(rows);

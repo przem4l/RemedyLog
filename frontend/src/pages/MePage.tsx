@@ -256,14 +256,18 @@ export function MePage() {
 
   return (
     <main className="page page-app">
-      <h1 className="brand">{self ? "Account" : (profile?.email ?? "Technician")}</h1>
+      <h1 className="queue-title">{self ? "Account" : (profile?.email ?? "Technician")}</h1>
       {error ? <p className="error">{error}</p> : null}
       {self ? (
         <>
-          {metrics ? <MetricStrip cells={metrics} /> : null}
+          {metrics ? (
+            <div className="analytics-metrics">
+              <MetricStrip cells={metrics} />
+            </div>
+          ) : null}
           {!metrics && !error ? <p className="muted">Loading…</p> : null}
-          <p>{user.email}</p>
-          <p className="meta">{formatRole(user.role)}</p>
+          <p className="ticket-title">{user.email}</p>
+          <p className="ticket-meta">{formatRole(user.role)}</p>
           {charts}
           <p className="account-tickets">
             <Link className="link" to={myTicketsPath(user.role)}>
@@ -271,13 +275,13 @@ export function MePage() {
             </Link>
           </p>
           <section className="account-recent" aria-labelledby="account-recent-title">
-            <h2 id="account-recent-title" className="section-title">
+            <h2 id="account-recent-title" className="ticket-section">
               Recent
             </h2>
             {recentError ? <p className="error">{recentError}</p> : null}
             {recent === null && !recentError ? <p className="muted">Loading…</p> : null}
             {recent && recent.length === 0 && !recentError ? (
-              <p className="muted">
+              <p className="queue-empty muted">
                 No tickets yet{" "}
                 {can(user.role, "junior") ? (
                   <Link className="link" to={myTicketsPath(user.role)}>
@@ -300,53 +304,65 @@ export function MePage() {
               </ul>
             ) : null}
           </section>
-          <details className="fold account-password">
+          <details className="fold settings-fold account-password">
             <summary>Password</summary>
             <div className="fold-body">
               {flash ? <p className="muted">{flash}</p> : null}
               {passwordError ? <p className="error">{passwordError}</p> : null}
-              <form onSubmit={(event) => void onPasswordSubmit(event)}>
-                <label className="field" htmlFor="account-old-password">
-                  <span>Old password</span>
-                  <input
-                    id="account-old-password"
-                    type="password"
-                    autoComplete="current-password"
-                    value={oldPassword}
-                    onChange={(event) => setOldPassword(event.target.value)}
-                    required
-                  />
-                </label>
-                <label className="field" htmlFor="account-new-password">
-                  <span>New password</span>
-                  <input
-                    id="account-new-password"
-                    type="password"
-                    autoComplete="new-password"
-                    value={newPassword}
-                    onChange={(event) => setNewPassword(event.target.value)}
-                    required
-                  />
-                </label>
-                <PasswordRequirements password={newPassword} />
-                <button className="pill" type="submit" disabled={busy}>
+              <form className="settings-form" onSubmit={(event) => void onPasswordSubmit(event)}>
+                <div className="ticket-panel">
+                  <label className="field" htmlFor="account-old-password">
+                    <span>Old password</span>
+                    <input
+                      id="account-old-password"
+                      type="password"
+                      autoComplete="current-password"
+                      value={oldPassword}
+                      onChange={(event) => setOldPassword(event.target.value)}
+                      required
+                    />
+                  </label>
+                  <label className="field" htmlFor="account-new-password">
+                    <span>New password</span>
+                    <input
+                      id="account-new-password"
+                      type="password"
+                      autoComplete="new-password"
+                      value={newPassword}
+                      onChange={(event) => setNewPassword(event.target.value)}
+                      required
+                    />
+                  </label>
+                  <PasswordRequirements password={newPassword} />
+                </div>
+                <button className="pill ticket-create-submit" type="submit" disabled={busy}>
                   Update
                 </button>
               </form>
             </div>
           </details>
-          <button className="pill account-sign-out" type="button" onClick={() => void signOut()}>
+          <button
+            className="pill pill-inline account-sign-out"
+            type="button"
+            onClick={() => void signOut()}
+          >
             Sign out
           </button>
         </>
       ) : !error ? (
         <>
           <section className="analytics-section" aria-labelledby="account-overview-title">
-            <h2 id="account-overview-title" className="section-title">
+            <h2 id="account-overview-title" className="ticket-section">
               Overview
             </h2>
-            {metrics ? <MetricStrip cells={metrics} /> : <p className="muted">Loading…</p>}
-            {profile ? <p className="meta">{formatRole(profile.role)}</p> : null}
+            {metrics ? (
+              <div className="analytics-metrics">
+                <MetricStrip cells={metrics} />
+              </div>
+            ) : (
+              <p className="muted">Loading…</p>
+            )}
+            {profile ? <p className="ticket-meta">{formatRole(profile.role)}</p> : null}
             <p className="muted">
               Assigned tickets, including paused. Resolved is Solved, Client Approved, or Closed.
             </p>
@@ -371,7 +387,7 @@ export function MePage() {
             {assignedError ? <p className="error">{assignedError}</p> : null}
             {assigned === null && !assignedError ? <p className="muted">Loading…</p> : null}
             {assigned && assigned.length === 0 && !assignedError ? (
-              <p className="muted">No assigned tickets.</p>
+              <p className="queue-empty muted">No assigned tickets.</p>
             ) : null}
             {assignedSplit && assigned && assigned.length > 0 ? (
               <ProfileTicketList
@@ -420,7 +436,7 @@ export function MePage() {
 
 function SectionHeading({ id, label, count }: { id: string; label: string; count?: number }) {
   return (
-    <h2 id={id} className="section-title">
+    <h2 id={id} className="ticket-section">
       {count === undefined ? label : `${label} · Total: ${count}`}
     </h2>
   );
@@ -436,7 +452,7 @@ function ProfileTicketList({
   user: { id: string; role: string };
 }) {
   if (tickets.length === 0) {
-    return <p className="muted">{empty}</p>;
+    return <p className="queue-empty muted">{empty}</p>;
   }
   return (
     <ul className="ticket-list">

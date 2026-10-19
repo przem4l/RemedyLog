@@ -32,33 +32,33 @@ export function AnalyticsCharts({
   return (
     <>
       <section className="analytics-section analytics-trend" aria-labelledby={volumeId}>
-        <div className="analytics-trend-head">
-          <h2 id={volumeId} className="section-title">
-            Ticket volume
-          </h2>
+        <h2 id={volumeId} className="ticket-section">
+          Ticket volume
+        </h2>
+        <div className="ticket-panel">
           <div id={rangeId}>
             <RangeControls range={range} onChange={onRangeChange} />
           </div>
+          {created.length > 0 ? (
+            <>
+              <TrendChart created={created} resolved={resolved} range={range} />
+              <p className="muted analytics-trend-caption">{volumeCaption}</p>
+            </>
+          ) : null}
         </div>
-        {created.length > 0 ? (
-          <>
-            <TrendChart created={created} resolved={resolved} range={range} />
-            <p className="muted analytics-trend-caption">{volumeCaption}</p>
-          </>
-        ) : null}
       </section>
       <section className="analytics-section" aria-labelledby={categoriesId}>
-        <div className="analytics-trend-head">
-          <h2 id={categoriesId} className="section-title analytics-section-title">
-            <span>Categories</span>
-            <span className="trend-hover-stat">
-              <span className="trend-hover-label">{analyticsRangeLabel(range)}</span>
-              <span className="trend-hover-value trend-hover-value-created">{categoryTotal}</span>
-            </span>
-          </h2>
+        <h2 id={categoriesId} className="ticket-section analytics-section-title">
+          <span>Categories</span>
+          <span className="trend-hover-stat">
+            <span className="trend-hover-label">{analyticsRangeLabel(range)}</span>
+            <span className="trend-hover-value trend-hover-value-created">{categoryTotal}</span>
+          </span>
+        </h2>
+        <div className="ticket-panel">
+          <CategoryBars rows={rows} />
+          <p className="muted analytics-trend-caption">{categoryCaption}</p>
         </div>
-        <CategoryBars rows={rows} />
-        <p className="muted analytics-trend-caption">{categoryCaption}</p>
       </section>
     </>
   );

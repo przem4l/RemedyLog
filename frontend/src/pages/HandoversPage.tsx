@@ -235,11 +235,11 @@ export function HandoversPage() {
 
   return (
     <main className="page page-app">
-      <h1 className="brand">Handovers</h1>
+      <h1 className="queue-title">Handovers</h1>
       {flash ? <p className="muted">{flash}</p> : null}
       {!createOpen ? (
         <button
-          className="pill"
+          className="pill ticket-create-submit handover-new"
           type="button"
           disabled={createBusy}
           onClick={() => void openCreate()}
@@ -247,13 +247,14 @@ export function HandoversPage() {
           New handover
         </button>
       ) : (
-        <section>
+        <section className="handover-create">
+          <h2 className="ticket-section">New handover</h2>
           {createTickets === null ? <p className="muted">Loading…</p> : null}
           {createTickets && assigned.length === 0 && !createError ? (
-            <p className="muted">No open tickets assigned to you.</p>
+            <p className="queue-empty muted">No open tickets assigned to you.</p>
           ) : null}
           {createTickets && assigned.length > 0 ? (
-            <>
+            <div className="ticket-panel">
               <label className="field">
                 <span>Ticket</span>
                 <Select
@@ -282,7 +283,7 @@ export function HandoversPage() {
                   }}
                 />
               )}
-            </>
+            </div>
           ) : null}
           {createError && assigned.length === 0 ? <p className="error">{createError}</p> : null}
           {createTickets && assigned.length === 0 ? (
@@ -301,11 +302,11 @@ export function HandoversPage() {
         </section>
       )}
       <section>
-        <p className="muted">For me</p>
+        <h2 className="ticket-section">For me</h2>
         {error ? <p className="error">{error}</p> : null}
         {mine === null ? <p className="muted">Loading…</p> : null}
         {mine && mine.length === 0 && !error ? (
-          <p className="muted">Nobody has handed a ticket to you yet.</p>
+          <p className="queue-empty muted">Nobody has handed a ticket to you yet.</p>
         ) : null}
         {mine && mine.length > 0 ? (
           <ul className="ticket-list">
@@ -334,11 +335,11 @@ export function HandoversPage() {
       </section>
       {senior ? (
         <section className="handover-section">
-          <p className="muted">All pending</p>
+          <h2 className="ticket-section">All pending</h2>
           {allError ? <p className="error">{allError}</p> : null}
           {all === null ? <p className="muted">Loading…</p> : null}
           {all && all.length === 0 && !allError ? (
-            <p className="muted">No pending handovers.</p>
+            <p className="queue-empty muted">No pending handovers.</p>
           ) : null}
           {all && all.length > 0 ? (
             <ul className="ticket-list">
@@ -369,17 +370,19 @@ export function HandoversPage() {
                     staffUsers === null ? (
                       <p className="muted">Loading…</p>
                     ) : (
-                      <ForceAssignForm
-                        users={forceAssignTargets(staffUsers, handover.from_user)}
-                        busy={busyId === handover.id}
-                        error={reassignError}
-                        submitLabel="Reassign"
-                        onSubmit={(targetUserId) => onReassign(handover.id, targetUserId)}
-                        onCancel={() => {
-                          setReassignId(null);
-                          setReassignError("");
-                        }}
-                      />
+                      <div className="ticket-panel">
+                        <ForceAssignForm
+                          users={forceAssignTargets(staffUsers, handover.from_user)}
+                          busy={busyId === handover.id}
+                          error={reassignError}
+                          submitLabel="Reassign"
+                          onSubmit={(targetUserId) => onReassign(handover.id, targetUserId)}
+                          onCancel={() => {
+                            setReassignId(null);
+                            setReassignError("");
+                          }}
+                        />
+                      </div>
                     )
                   ) : null}
                 </li>

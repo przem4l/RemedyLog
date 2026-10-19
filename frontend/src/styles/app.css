@@ -189,16 +189,13 @@
 }
 
 .fold.account-password {
-  margin: 1.75rem 0;
-  padding: 1.5rem 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
+  margin: 1.75rem 0 1rem;
+  padding: 0;
+  border: 0;
 }
 
 .fold.account-password .fold-body {
   margin-top: 1rem;
-  padding-top: 0;
-  border-top: 0;
 }
 
 .account-sign-out {
@@ -699,8 +696,13 @@
   font-size: 0.9rem;
 }
 
+.handover-new {
+  margin-bottom: 1.5rem;
+}
+
 .handover-row {
-  padding: 0.85rem 0;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--border);
 }
 
 .handover-row .ticket-title {
@@ -836,8 +838,21 @@
 }
 
 .analytics-section {
-  padding: 1.5rem 0;
+  padding: 1.25rem 0;
   border-bottom: 1px solid var(--border);
+}
+
+.analytics-section .ticket-panel {
+  margin-bottom: 0;
+}
+
+.analytics-section .ticket-panel .analytics-range {
+  margin-top: 0;
+}
+
+.analytics-section .ticket-panel .trend-chart,
+.analytics-section .ticket-panel .trend-totals {
+  margin-top: 1rem;
 }
 
 .analytics-section:last-of-type {
@@ -860,6 +875,10 @@
   justify-content: space-between;
   align-items: baseline;
   gap: 0.75rem;
+}
+
+.analytics-section-title.ticket-section {
+  margin-bottom: 0.5rem;
 }
 
 .analytics-section-title .section-title {
@@ -1571,6 +1590,10 @@
 }
 
 .handover-form.ticket-panel {
+  margin-top: 0;
+}
+
+.handover-create .ticket-panel .handover-form {
   margin-top: 0;
 }
 
