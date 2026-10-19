@@ -53,13 +53,13 @@ export function AnalyticsPage() {
 
   return (
     <main className="page page-app">
-      <h1 className="brand">Analytics</h1>
+      <h1 className="queue-title">Analytics</h1>
       {error ? <p className="error">{error}</p> : null}
       {!overview && !error ? <p className="muted">Loading…</p> : null}
       {overview ? (
         <>
           <section className="analytics-section" aria-labelledby="analytics-overview-title">
-            <h2 id="analytics-overview-title" className="section-title">
+            <h2 id="analytics-overview-title" className="ticket-section">
               Overview
             </h2>
             <div className="analytics-metrics">
@@ -74,11 +74,11 @@ export function AnalyticsPage() {
             bottlenecks={bottlenecks}
           />
           <section className="analytics-section" aria-labelledby="analytics-workload-title">
-            <h2 id="analytics-workload-title" className="section-title">
+            <h2 id="analytics-workload-title" className="ticket-section">
               Workload
             </h2>
             {workload.length === 0 ? (
-              <p className="muted">No technicians with active tickets.</p>
+              <p className="queue-empty muted">No technicians with active tickets.</p>
             ) : (
               <ul className="ticket-list">
                 {workload.map((row) => (
