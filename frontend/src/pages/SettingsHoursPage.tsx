@@ -77,26 +77,30 @@ export function SettingsHoursPage() {
 
   return (
     <main className="page page-app">
-      <h1 className="brand">Hours</h1>
+      <h1 className="queue-title">Hours</h1>
       <p className="muted">Days use 1=Mon through 7=Sun. Go validates the window.</p>
       {error ? <p className="error">{error}</p> : null}
       {flash ? <p className="muted">{flash}</p> : null}
       {values === null && !error ? <p className="muted">Loading…</p> : null}
       {values ? (
-        <form onSubmit={onSubmit}>
-          {hourFields.map((field) => (
-            <label className="field" key={field.key}>
-              <span>{field.label}</span>
-              <input
-                value={values[field.key]}
-                onChange={(event) =>
-                  setValues((prev) => (prev ? { ...prev, [field.key]: event.target.value } : prev))
-                }
-                required
-              />
-            </label>
-          ))}
-          <button className="pill" type="submit" disabled={busy}>
+        <form className="settings-form" onSubmit={onSubmit}>
+          <div className="ticket-panel">
+            {hourFields.map((field) => (
+              <label className="field" key={field.key}>
+                <span>{field.label}</span>
+                <input
+                  value={values[field.key]}
+                  onChange={(event) =>
+                    setValues((prev) =>
+                      prev ? { ...prev, [field.key]: event.target.value } : prev,
+                    )
+                  }
+                  required
+                />
+              </label>
+            ))}
+          </div>
+          <button className="pill ticket-create-submit" type="submit" disabled={busy}>
             Save
           </button>
         </form>

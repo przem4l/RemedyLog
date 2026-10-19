@@ -118,15 +118,17 @@ export function SettingsUsersPage() {
 
   return (
     <main className="page page-app">
-      <h1 className="brand">Users</h1>
+      <h1 className="queue-title">Users</h1>
       {error ? <p className="error">{error}</p> : null}
       {flash ? <p className="muted">{flash}</p> : null}
       <section>
         {users === null && !listError ? <p className="muted">Loading…</p> : null}
         {listError ? <p className="error">{listError}</p> : null}
-        {users && users.length === 0 && !listError ? <p className="muted">No users yet.</p> : null}
+        {users && users.length === 0 && !listError ? (
+          <p className="queue-empty muted">No users yet.</p>
+        ) : null}
         {users && users.length > 0 ? (
-          <details className="fold" open>
+          <details className="fold settings-fold" open>
             <summary>Account list · Total: {users.length}</summary>
             <div className="fold-body">
               <div className="chip-row" aria-label="Role">
@@ -173,7 +175,7 @@ export function SettingsUsersPage() {
                 </label>
               </div>
               {visible.length === 0 ? (
-                <p className="muted">No accounts match these filters.</p>
+                <p className="queue-empty muted">No accounts match these filters.</p>
               ) : (
                 <ul className="ticket-list">
                   {visible.map((user) => (
@@ -215,9 +217,9 @@ export function SettingsUsersPage() {
         ) : null}
       </section>
       <section className="user-create">
-        <h2 className="section-title">Create account</h2>
+        <h2 className="ticket-section">Create account</h2>
         <p className="muted">New users must change password at first login.</p>
-        <form className="handover-form" onSubmit={onSubmit}>
+        <form className="handover-form ticket-panel" onSubmit={onSubmit}>
           <label className="field">
             <span>Email</span>
             <input
@@ -251,7 +253,7 @@ export function SettingsUsersPage() {
               options={userRoles.map((name) => ({ value: name, label: formatRole(name) }))}
             />
           </label>
-          <button className="pill" type="submit" disabled={busy}>
+          <button className="pill ticket-create-submit" type="submit" disabled={busy}>
             Create
           </button>
         </form>

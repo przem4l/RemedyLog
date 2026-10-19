@@ -90,26 +90,28 @@ export function SettingsSlaPage() {
 
   return (
     <main className="page page-app">
-      <h1 className="brand">SLA</h1>
+      <h1 className="queue-title">SLA</h1>
       <p className="muted">Changing a deadline recalculates open unassigned tickets.</p>
       {error ? <p className="error">{error}</p> : null}
       {flash ? <p className="muted">{flash}</p> : null}
       {hours === null && !error ? <p className="muted">Loading…</p> : null}
       {hours ? (
-        <form onSubmit={onSubmit}>
-          {slaPriorities.map((priority) => (
-            <label className="field" key={priority}>
-              <span>{priority}</span>
-              <NumberField
-                min={1}
-                step={1}
-                value={hours[priority] ?? ""}
-                onChange={(next) => setHours((prev) => ({ ...(prev ?? {}), [priority]: next }))}
-                required
-              />
-            </label>
-          ))}
-          <button className="pill" type="submit" disabled={busy}>
+        <form className="settings-form" onSubmit={onSubmit}>
+          <div className="ticket-panel">
+            {slaPriorities.map((priority) => (
+              <label className="field" key={priority}>
+                <span>{priority}</span>
+                <NumberField
+                  min={1}
+                  step={1}
+                  value={hours[priority] ?? ""}
+                  onChange={(next) => setHours((prev) => ({ ...(prev ?? {}), [priority]: next }))}
+                  required
+                />
+              </label>
+            ))}
+          </div>
+          <button className="pill ticket-create-submit" type="submit" disabled={busy}>
             Save
           </button>
         </form>

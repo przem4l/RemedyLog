@@ -128,7 +128,7 @@ export function SettingsRoutingPage() {
 
   return (
     <main className="page page-app">
-      <h1 className="brand">Routing</h1>
+      <h1 className="queue-title">Routing</h1>
       <p className="muted">
         Delete removes the rule; new tickets in that category go to the inbox.
       </p>
@@ -138,10 +138,10 @@ export function SettingsRoutingPage() {
         {rules === null && !listError ? <p className="muted">Loading…</p> : null}
         {listError ? <p className="error">{listError}</p> : null}
         {rules && rules.length === 0 && !listError ? (
-          <p className="muted">No routing rules yet.</p>
+          <p className="queue-empty muted">No routing rules yet.</p>
         ) : null}
         {rules && rules.length > 0 ? (
-          <details className="fold" open>
+          <details className="fold settings-fold" open>
             <summary>Routing list · Total: {rules.length}</summary>
             <div className="fold-body">
               <div className="chip-row" aria-label="Role">
@@ -201,7 +201,7 @@ export function SettingsRoutingPage() {
                 </label>
               </div>
               {visible.length === 0 ? (
-                <p className="muted">No routing rules match these filters.</p>
+                <p className="queue-empty muted">No routing rules match these filters.</p>
               ) : (
                 <ul className="ticket-list">
                   {visible.map((rule) => (
@@ -231,8 +231,8 @@ export function SettingsRoutingPage() {
         ) : null}
       </section>
       <section className="user-create">
-        <h2 className="section-title">Create rule</h2>
-        <form className="handover-form" onSubmit={onSubmit}>
+        <h2 className="ticket-section">Create rule</h2>
+        <form className="handover-form ticket-panel" onSubmit={onSubmit}>
           <label className="field">
             <span>Category</span>
             <Select
@@ -261,7 +261,11 @@ export function SettingsRoutingPage() {
               options={assignees.map((user) => ({ value: user.id, label: user.email }))}
             />
           </label>
-          <button className="pill" type="submit" disabled={busy || !assignedTo}>
+          <button
+            className="pill ticket-create-submit"
+            type="submit"
+            disabled={busy || !assignedTo}
+          >
             Create
           </button>
         </form>
