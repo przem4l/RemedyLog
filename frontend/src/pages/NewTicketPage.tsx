@@ -134,8 +134,8 @@ export function NewTicketPage() {
 
   return (
     <main className="page page-app">
-      <h1 className="brand">New ticket</h1>
-      <form onSubmit={(event) => void onSubmit(event)}>
+      <h1 className="queue-title">New ticket</h1>
+      <form className="ticket-create" onSubmit={(event) => void onSubmit(event)}>
         {error ? <p className="error">{error}</p> : null}
         <label className="field">
           <span>Title</span>
@@ -146,24 +146,26 @@ export function NewTicketPage() {
             required
           />
         </label>
-        <label className="field">
-          <span>Description</span>
-          <AutosizeTextarea
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            maxLength={10000}
-            required
-          />
-        </label>
-        <label className="field">
-          <span>Priority</span>
-          <Select
-            value={priority}
-            onChange={(next) => setPriority(next as (typeof ticketPriorities)[number])}
-            options={ticketPriorities.map((item) => ({ value: item, label: item }))}
-          />
-        </label>
-        <div className="category-pick">
+        <section className="ticket-panel">
+          <label className="field">
+            <span>Description</span>
+            <AutosizeTextarea
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              maxLength={10000}
+              required
+            />
+          </label>
+        </section>
+        <div className="queue-facets ticket-create-facets">
+          <label className="field">
+            <span>Priority</span>
+            <Select
+              value={priority}
+              onChange={(next) => setPriority(next as (typeof ticketPriorities)[number])}
+              options={ticketPriorities.map((item) => ({ value: item, label: item }))}
+            />
+          </label>
           <label className="field">
             <span>Category</span>
             <Select
@@ -185,44 +187,40 @@ export function NewTicketPage() {
               />
             </label>
           ) : null}
-          {suggestion ? (
-            <p className={`field-hint${suggestionIsWeak(suggestion) ? " weak" : ""}`}>
-              <span>{suggestionHintText(suggestion, suggestionMatch)}</span>
-              {!suggestionMatch ? (
-                <button className="link" type="button" onClick={applySuggestion}>
-                  Apply
-                </button>
-              ) : null}
-            </p>
-          ) : null}
         </div>
-        <div className="field">
-          <span>Attachments</span>
+        {suggestion ? (
+          <p className={`field-hint${suggestionIsWeak(suggestion) ? " weak" : ""}`}>
+            <span>{suggestionHintText(suggestion, suggestionMatch)}</span>
+            {!suggestionMatch ? (
+              <button className="link" type="button" onClick={applySuggestion}>
+                Apply
+              </button>
+            ) : null}
+          </p>
+        ) : null}
+        <section className="ticket-create-attach" aria-label="Attachments">
+          <h2 className="ticket-section">Attachments</h2>
           {files.length > 0 ? (
-            <ul className="ticket-list">
+            <ul className="attach-pending">
               {files.map((file, index) => (
-                <li key={`${file.name}-${file.size}-${index}`}>
-                  <div className="ticket-row">
-                    <span className="ticket-copy">
-                      <span className="ticket-title">{file.name}</span>
-                    </span>
-                    <button
-                      className="pill pill-inline"
-                      type="button"
-                      disabled={busy}
-                      onClick={() => dropFile(index)}
-                    >
-                      Remove
-                    </button>
-                  </div>
+                <li key={`${file.name}-${file.size}-${index}`} className="attach-pending-item">
+                  <span>{file.name}</span>
+                  <button
+                    className="pill pill-inline"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => dropFile(index)}
+                  >
+                    Remove
+                  </button>
                 </li>
               ))}
             </ul>
           ) : null}
           {attachError ? <p className="error">{attachError}</p> : null}
           <AttachDropzone busy={busy} onFiles={addFiles} />
-        </div>
-        <button className="pill" type="submit" disabled={busy}>
+        </section>
+        <button className="pill ticket-create-submit" type="submit" disabled={busy}>
           Create
         </button>
       </form>
