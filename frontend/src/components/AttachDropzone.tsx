@@ -20,6 +20,7 @@ export function AttachDropzone({
   return (
     <label
       className={over ? "dropzone over" : "dropzone"}
+      aria-label="Attachments"
       onDragOver={(event) => {
         event.preventDefault();
         setOver(true);
