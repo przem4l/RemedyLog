@@ -40,6 +40,16 @@ func TestHandlerAnalyticsOverview(t *testing.T) {
 				db.EXPECT().GetTeamStats(gomock.Any()).Return(database.GetTeamStatsRow{TotalTickets: 100}, nil).AnyTimes()
 				db.EXPECT().GetSLABreachRate(gomock.Any()).Return(database.GetSLABreachRateRow{BreachedCount: 5}, nil).AnyTimes()
 				db.EXPECT().GetWorkloadDistribution(gomock.Any()).Return([]database.GetWorkloadDistributionRow{}, nil).AnyTimes()
+				db.EXPECT().GetAssigneeSlaStats(gomock.Any()).Return([]database.GetAssigneeSlaStatsRow{
+					{
+						ID:            uuid.MustParse("11111111-1111-1111-1111-111111111111"),
+						Email:         "junior@ghost.local",
+						ActiveTickets: 3,
+						Breached:      1,
+						AtRisk:        1,
+						Paused:        0,
+					},
+				}, nil).AnyTimes()
 			},
 			expectedCode: http.StatusOK,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {
@@ -58,6 +68,10 @@ func TestHandlerAnalyticsOverview(t *testing.T) {
 				if len(created) != 14 || len(resolved) != 14 {
 					t.Errorf("14d series created=%d resolved=%d", len(created), len(resolved))
 				}
+				sla, _ := stats["sla_by_assignee"].([]interface{})
+				if len(sla) != 1 {
+					t.Errorf("sla_by_assignee n=%d", len(sla))
+				}
 			},
 		},
 		{
@@ -69,6 +83,7 @@ func TestHandlerAnalyticsOverview(t *testing.T) {
 				db.EXPECT().GetTeamStats(gomock.Any()).Return(database.GetTeamStatsRow{}, nil).AnyTimes()
 				db.EXPECT().GetSLABreachRate(gomock.Any()).Return(database.GetSLABreachRateRow{}, nil).AnyTimes()
 				db.EXPECT().GetWorkloadDistribution(gomock.Any()).Return(nil, nil).AnyTimes()
+				db.EXPECT().GetAssigneeSlaStats(gomock.Any()).Return(nil, nil).AnyTimes()
 			},
 			expectedCode: http.StatusOK,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {

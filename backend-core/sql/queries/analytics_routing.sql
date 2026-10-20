@@ -46,6 +46,36 @@ WHERE users.role IN ('junior', 'mid', 'senior', 'admin')
 GROUP BY users.id, users.email
 ORDER BY active_tickets DESC;
 
+-- name: GetAssigneeSlaStats :many
+SELECT
+    users.id,
+    users.email,
+    COUNT(tickets.id)::bigint AS active_tickets,
+    COUNT(*) FILTER (
+        WHERE tickets.id IS NOT NULL
+          AND tickets.is_suspended = FALSE
+          AND tickets.sla_deadline IS NOT NULL
+          AND tickets.sla_deadline <= NOW()
+    )::bigint AS breached,
+    COUNT(*) FILTER (
+        WHERE tickets.id IS NOT NULL
+          AND tickets.is_suspended = FALSE
+          AND tickets.sla_deadline IS NOT NULL
+          AND tickets.sla_deadline > NOW()
+          AND tickets.sla_deadline <= NOW() + interval '8 hours'
+    )::bigint AS at_risk,
+    COUNT(*) FILTER (
+        WHERE tickets.id IS NOT NULL
+          AND tickets.is_suspended = TRUE
+    )::bigint AS paused
+FROM users
+LEFT JOIN tickets ON tickets.assigned_to = users.id
+    AND tickets.status NOT IN ('Solved', 'Client Approved', 'Closed')
+    AND tickets.deleted_at IS NULL
+WHERE users.role IN ('junior', 'mid', 'senior', 'admin')
+GROUP BY users.id, users.email
+ORDER BY active_tickets DESC, users.email;
+
 -- name: GetCategoryBottlenecks :many
 SELECT
     category,

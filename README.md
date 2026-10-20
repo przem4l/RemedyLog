@@ -71,7 +71,7 @@ Kubernetes keeps `SEED_DEMO: "0"`. Users created later in Settings must **Update
 
 ### Console
 
-After login you get a role-aware UI: ticket queue and detail (comments, attachments, suspend/resume, resolve/approve/close, trash by owner or senior+), category suggestion on create, handovers, analytics (senior+), and settings for SLA, business hours, routing rules, VIP mappings, role limits, and users (admin). Login also has **Update password** (first login) and **Forgot password**.
+After login you get a dark, role-aware UI: ticket queue (All / Mine / Inbox / Paused / Breached, poll every 20s, bulk trash), ticket detail (comments, attachments, suspend/resume, resolve/approve/close, trash by owner or senior+), category suggestion on create, handovers (including **New handover** on `/handovers`), analytics for senior+ (CSS line and bar charts, range presets plus custom dates, workload links to a technician account), and settings (SLA, hours, routing, VIP, limits, users). Account is a hub: profile, workload, pages (Tickets, Activity for junior+, Password), and Sign out. Users, Routing, and VIP use the same list-first layout (Create in the header, filters always visible). Login also has **Update password** (first login) and **Forgot password**.
 
 ### Platform
 
@@ -258,7 +258,7 @@ npx tsc --noEmit
 npm run dev
 ```
 
-Vite expects the API at the URL in `VITE_API_URL` (Compose builds the image with `http://localhost:8080`).
+`npm run dev` serves Vite at [http://localhost:5173](http://localhost:5173). Compose frontend stays on [http://localhost:8081](http://localhost:8081). Vite expects the API at the URL in `VITE_API_URL` (Compose builds the image with `http://localhost:8080`).
 
 ### Pull requests
 

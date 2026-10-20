@@ -389,6 +389,30 @@ func databaseWorkloadToWorkload(rows []database.GetWorkloadDistributionRow) []Wo
 	return out
 }
 
+type SlaAssigneeRow struct {
+	ID            uuid.UUID `json:"id"`
+	Email         string    `json:"email"`
+	ActiveTickets int64     `json:"active_tickets"`
+	Breached      int64     `json:"breached"`
+	AtRisk        int64     `json:"at_risk"`
+	Paused        int64     `json:"paused"`
+}
+
+func databaseSlaAssigneeToSlaAssignee(rows []database.GetAssigneeSlaStatsRow) []SlaAssigneeRow {
+	out := make([]SlaAssigneeRow, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, SlaAssigneeRow{
+			ID:            row.ID,
+			Email:         row.Email,
+			ActiveTickets: row.ActiveTickets,
+			Breached:      row.Breached,
+			AtRisk:        row.AtRisk,
+			Paused:        row.Paused,
+		})
+	}
+	return out
+}
+
 type BottleneckRow struct {
 	Category    string  `json:"category"`
 	Subcategory *string `json:"subcategory"`

@@ -45,6 +45,7 @@ type Querier interface {
 	GetAllSLASettings(ctx context.Context) ([]SlaSetting, error)
 	GetAllTickets(ctx context.Context, arg GetAllTicketsParams) ([]Ticket, error)
 	GetAllVIPRoutings(ctx context.Context) ([]VipRouting, error)
+	GetAssigneeSlaStats(ctx context.Context) ([]GetAssigneeSlaStatsRow, error)
 	GetAttachmentById(ctx context.Context, id uuid.UUID) (TicketAttachment, error)
 	GetAttachmentsForTicket(ctx context.Context, ticketID uuid.UUID) ([]TicketAttachment, error)
 	GetAuditLogsForTicket(ctx context.Context, ticketID uuid.UUID) ([]AuditLog, error)

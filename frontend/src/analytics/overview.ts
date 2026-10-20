@@ -1,5 +1,5 @@
 import { formatBreachRate, type MetricCell } from "../tickets/metrics";
-import type { AnalyticsOverview, BottleneckRow, WorkloadRow } from "../types/api";
+import type { AnalyticsOverview, BottleneckRow, SlaAssigneeRow, WorkloadRow } from "../types/api";
 
 export function overviewMetrics(overview: AnalyticsOverview): MetricCell[] {
   return [
@@ -38,6 +38,10 @@ export function slaBreachCell(rate: number): MetricCell {
 
 export function overviewWorkload(overview: AnalyticsOverview): WorkloadRow[] {
   return overview.workload ?? [];
+}
+
+export function overviewSla(overview: AnalyticsOverview): SlaAssigneeRow[] {
+  return overview.sla_by_assignee ?? [];
 }
 
 export function overviewBottlenecks(overview: AnalyticsOverview): BottleneckRow[] {

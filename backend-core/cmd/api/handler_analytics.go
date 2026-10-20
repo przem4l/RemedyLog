@@ -100,17 +100,24 @@ func (cfg *apiConfig) handlerAnalyticsOverview(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	slaByAssignee, err := cfg.DB.GetAssigneeSlaStats(ctx)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch assignee SLA stats", err)
+		return
+	}
+
 	type analyticsOverviewResponse struct {
-		TotalTickets      int64           `json:"total_tickets"`
-		OpenTickets       int64           `json:"open_tickets"`
-		ResolvedTickets   int64           `json:"resolved_tickets"`
-		InProgressTickets int64           `json:"in_progress_tickets"`
-		SLABreachRate     float64         `json:"sla_breach_rate"`
-		Workload          []WorkloadRow   `json:"workload"`
-		Bottlenecks       []BottleneckRow `json:"bottlenecks"`
-		Range             string          `json:"range"`
-		Created           []TrendPoint    `json:"created"`
-		Resolved          []TrendPoint    `json:"resolved"`
+		TotalTickets      int64            `json:"total_tickets"`
+		OpenTickets       int64            `json:"open_tickets"`
+		ResolvedTickets   int64            `json:"resolved_tickets"`
+		InProgressTickets int64            `json:"in_progress_tickets"`
+		SLABreachRate     float64          `json:"sla_breach_rate"`
+		Workload          []WorkloadRow    `json:"workload"`
+		SlaByAssignee     []SlaAssigneeRow `json:"sla_by_assignee"`
+		Bottlenecks       []BottleneckRow  `json:"bottlenecks"`
+		Range             string           `json:"range"`
+		Created           []TrendPoint     `json:"created"`
+		Resolved          []TrendPoint     `json:"resolved"`
 	}
 
 	cfg.respondWithJSON(w, http.StatusOK, analyticsOverviewResponse{
@@ -120,6 +127,7 @@ func (cfg *apiConfig) handlerAnalyticsOverview(w http.ResponseWriter, r *http.Re
 		InProgressTickets: stats.InProgressTickets,
 		SLABreachRate:     breachPercentage,
 		Workload:          databaseWorkloadToWorkload(workload),
+		SlaByAssignee:     databaseSlaAssigneeToSlaAssignee(slaByAssignee),
 		Bottlenecks:       trend.Bottlenecks,
 		Range:             trend.Range,
 		Created:           trend.Created,
