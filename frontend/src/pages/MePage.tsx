@@ -265,8 +265,8 @@ export function MePage() {
                   onChange={(event) => setNewPassword(event.target.value)}
                   required
                 />
+                <PasswordRequirements password={newPassword} />
               </label>
-              <PasswordRequirements password={newPassword} />
             </div>
             <SettingsActions backTo="/account" backLabel="Back to account">
               <button className="pill ticket-create-submit" type="submit" disabled={busy}>

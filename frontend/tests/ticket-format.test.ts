@@ -51,7 +51,7 @@ describe("ticket format", () => {
     expect(slaKind(ticket({ sla_deadline: "2026-09-08T15:00:00Z" }), now)).toBe("accent");
     expect(slaKind(ticket({ sla_deadline: "2026-09-08T11:00:00Z" }), now)).toBe("danger");
     expect(slaKind(ticket({ is_suspended: true, sla_deadline: "2026-09-08T15:00:00Z" }), now)).toBe(
-      "muted",
+      "warn",
     );
   });
 

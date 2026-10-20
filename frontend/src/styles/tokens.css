@@ -4,6 +4,7 @@
   --color-elevated: #1a1a1a;
   --color-text: #ffffff;
   --color-muted: #8e8e93;
+  --color-label: #c7c7cc;
   --color-border: #2c2c2e;
   --color-accent: #3b82f6;
   --color-danger: #ff453a;
@@ -15,6 +16,7 @@
   --elevated: var(--color-elevated);
   --text: var(--color-text);
   --muted: var(--color-muted);
+  --label: var(--color-label);
   --border: var(--color-border);
   --accent: var(--color-accent);
   --danger: var(--color-danger);
@@ -24,6 +26,9 @@
   --space: 1.5rem;
   --radius: 8px;
   --font: Inter, ui-sans-serif, system-ui, sans-serif;
+  --label-size: 0.75rem;
+  --label-weight: 600;
+  --label-tracking: 0.06em;
 }
 
 * {

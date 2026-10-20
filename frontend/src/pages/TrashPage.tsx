@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { useLocation, useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
-import { BulkBar } from "../components/BulkBar";
 import { Select } from "../components/Select";
 import { TicketActions } from "../components/TicketActions";
 import { TicketRow } from "../components/TicketRow";
@@ -47,7 +46,7 @@ export function TrashPage() {
   const [busy, setBusy] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState<"delete" | "restore" | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [typed, setTyped] = useState<{ value: string; q: string } | null>(null);
   const draft = typed && typed.q === query.q ? typed.value : query.q;
@@ -131,7 +130,7 @@ export function TrashPage() {
   }
 
   function stopPicking() {
-    setPicking(false);
+    setPicking(null);
     setSelected([]);
   }
 
@@ -168,7 +167,7 @@ export function TrashPage() {
       setTickets(remaining);
       setSelected((prev) => prev.filter((id) => !done.has(id)));
       if (remaining.length === 0) {
-        setPicking(false);
+        setPicking(null);
         setSelected([]);
       }
       setFlash(bulkActionFlash(action, result));
@@ -207,11 +206,72 @@ export function TrashPage() {
         tickets.map((ticket) => ticket.id),
       )
     : [];
+  const allVisibleSelected =
+    Boolean(tickets?.length) && visibleSelected.length === (tickets?.length ?? 0);
 
   return (
     <main className="page page-app">
-      <h1 className="queue-title">Trash</h1>
-      <p className="muted">Tickets stay here for 30 days, then they are deleted for good.</p>
+      <div className="page-head">
+        <div>
+          <h1 className="queue-title">Trash</h1>
+          <p className="muted">
+            Tickets stay here for 30 days, then they are deleted for good.{" "}
+            <Link className="link" to="/">
+              Queue
+            </Link>
+          </p>
+        </div>
+        {picking ? (
+          <div className="page-head-actions">
+            <button
+              className="pill ticket-create-submit"
+              type="button"
+              disabled={busy || Boolean(busyId) || visibleSelected.length === 0}
+              onClick={() =>
+                request(
+                  picking === "restore" ? "restore" : "delete_forever",
+                  () => void bulk(picking === "restore" ? "restore" : "delete_forever"),
+                  visibleSelected.length,
+                )
+              }
+            >
+              Confirm
+            </button>
+            <button
+              className="pill pill-inline"
+              type="button"
+              disabled={!tickets?.length}
+              onClick={() =>
+                setSelected(allVisibleSelected ? [] : (tickets ?? []).map((ticket) => ticket.id))
+              }
+            >
+              Select visible
+            </button>
+            <button className="pill pill-inline" type="button" onClick={stopPicking}>
+              Cancel
+            </button>
+          </div>
+        ) : tickets && tickets.length > 0 ? (
+          <div className="page-head-actions">
+            <button
+              className="pill ticket-create-submit"
+              type="button"
+              disabled={busy || Boolean(busyId)}
+              onClick={() => setPicking("delete")}
+            >
+              Delete
+            </button>
+            <button
+              className="pill ticket-create-submit pill-ok"
+              type="button"
+              disabled={busy || Boolean(busyId)}
+              onClick={() => setPicking("restore")}
+            >
+              Restore
+            </button>
+          </div>
+        ) : null}
+      </div>
       {flash ? <p className="muted">{flash}</p> : null}
       <section className="queue-controls" aria-label="Trash controls">
         <div className="queue-search field">
@@ -286,91 +346,34 @@ export function TrashPage() {
         <p className="queue-empty muted">{trashEmptyMessage(query)}</p>
       ) : null}
       {tickets && tickets.length > 0 ? (
-        <>
-          {picking ? (
-            <BulkBar
-              visibleCount={tickets.length}
-              selectedCount={visibleSelected.length}
-              onToggleVisible={(checked) =>
-                setSelected(checked ? tickets.map((ticket) => ticket.id) : [])
-              }
-            >
-              <button
-                className="pill pill-inline"
-                type="button"
-                disabled={busy || Boolean(busyId) || visibleSelected.length === 0}
-                onClick={() =>
-                  request("restore", () => void bulk("restore"), visibleSelected.length)
-                }
-              >
-                Restore
-              </button>
-              <button
-                className="pill pill-inline"
-                type="button"
-                disabled={busy || Boolean(busyId) || visibleSelected.length === 0}
-                onClick={() =>
-                  request(
-                    "delete_forever",
-                    () => void bulk("delete_forever"),
-                    visibleSelected.length,
-                  )
-                }
-              >
-                Delete forever
-              </button>
-              <button className="pill pill-inline" type="button" onClick={stopPicking}>
-                Cancel
-              </button>
-            </BulkBar>
-          ) : (
-            <div className="bulk-bar">
-              <button
-                className="pill pill-inline"
-                type="button"
-                disabled={busy || Boolean(busyId)}
-                onClick={() => setPicking(true)}
-              >
-                Select tickets
-              </button>
-            </div>
-          )}
-          <ul className="ticket-list">
-            {tickets.map((ticket) => {
-              const actions = ticketActions(ticket, viewer);
-              return (
-                <li key={ticket.id} className={picking ? "ticket-pick" : "trash-item"}>
-                  {picking ? (
-                    <label className="ticket-check">
-                      <input
-                        type="checkbox"
-                        checked={selected.includes(ticket.id)}
-                        onChange={(event) => toggleSelected(ticket.id, event.target.checked)}
-                        aria-label={`Select ${ticket.title}`}
-                      />
-                    </label>
-                  ) : null}
-                  {picking ? (
-                    <div className="trash-item">
-                      <TicketRow ticket={ticket} user={viewer} />
-                    </div>
-                  ) : (
-                    <>
-                      <TicketRow ticket={ticket} user={viewer} />
-                      <TicketActions
-                        primary={actions.primary}
-                        overflow={actions.overflow}
-                        busy={busy || busyId === ticket.id}
-                        compact
-                        onAction={(action) => void onAction(ticket, action)}
-                      />
-                    </>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </>
+        <ul className="ticket-list">
+          {tickets.map((ticket) => {
+            const actions = ticketActions(ticket, viewer);
+            return (
+              <li key={ticket.id} className={picking ? "ticket-pick" : "trash-item"}>
+                <TicketRow ticket={ticket} user={viewer} />
+                {picking ? (
+                  <label className="ticket-check">
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(ticket.id)}
+                      onChange={(event) => toggleSelected(ticket.id, event.target.checked)}
+                      aria-label={`Select ${ticket.title}`}
+                    />
+                  </label>
+                ) : (
+                  <TicketActions
+                    primary={actions.primary}
+                    overflow={actions.overflow}
+                    busy={busy || busyId === ticket.id}
+                    compact
+                    onAction={(action) => void onAction(ticket, action)}
+                  />
+                )}
+              </li>
+            );
+          })}
+        </ul>
       ) : null}
       {hasMore ? (
         <button

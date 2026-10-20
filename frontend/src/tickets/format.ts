@@ -13,8 +13,11 @@ export function statusProgress(status: string): string {
   }
 }
 
-export function slaKind(ticket: Ticket, now = new Date()): "muted" | "accent" | "danger" {
-  if (ticket.is_suspended || !ticket.sla_deadline) {
+export function slaKind(ticket: Ticket, now = new Date()): "muted" | "accent" | "danger" | "warn" {
+  if (ticket.is_suspended) {
+    return "warn";
+  }
+  if (!ticket.sla_deadline) {
     return "muted";
   }
   if (new Date(ticket.sla_deadline).getTime() <= now.getTime()) {
