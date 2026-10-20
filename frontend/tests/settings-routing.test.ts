@@ -43,7 +43,7 @@ describe("routing settings", () => {
         subcategory: null,
       }),
     ).toBe("Other");
-    expect(routingAssigneeLabel(users, "mid-1")).toBe("mid@ghost.local");
+    expect(routingAssigneeLabel(users, "mid-1")).toBe("Mid (mid-1)");
     expect(routingAssigneeLabel(users, "missing")).toBe("missing");
   });
 });

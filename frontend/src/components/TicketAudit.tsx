@@ -1,14 +1,17 @@
 import { formatAuditAction } from "../tickets/audit";
-import { formatTimestamp, shortId } from "../tickets/format";
-import type { AuditLog } from "../types/api";
+import { formatTimestamp } from "../tickets/format";
+import type { AuditLog, User } from "../types/api";
+import { formatPerson } from "../users/display";
 
 export function TicketAudit({
   logs,
   userId,
+  users,
   error,
 }: {
   logs: AuditLog[];
   userId: string;
+  users: User[];
   error: string;
 }) {
   return (
@@ -19,7 +22,7 @@ export function TicketAudit({
         <p key={log.id} className="audit-row prop-row">
           <span>{formatAuditAction(log.action)}</span>
           <span>
-            {log.user_id === userId ? "You" : shortId(log.user_id)}
+            {formatPerson(log.user_id, users, userId)}
             {" · "}
             {formatTimestamp(log.created_at)}
           </span>

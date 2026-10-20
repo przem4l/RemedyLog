@@ -1,3 +1,4 @@
+import { formatRole } from "../rbac";
 import type { GlobalSetting, RoleLimit, SLASetting } from "../types/api";
 import { hourValues } from "./hours";
 import { orderedRoleLimits } from "./limits";
@@ -22,7 +23,9 @@ export function hoursHubLine(settings: GlobalSetting[]): string {
 export function limitsHubLine(limits: RoleLimit[]): string {
   const ordered = orderedRoleLimits(limits);
   return ["junior", "mid", "senior"]
-    .map((role) => `${role} ${ordered.find((item) => item.role === role)?.limit || "—"}`)
+    .map(
+      (role) => `${formatRole(role)} ${ordered.find((item) => item.role === role)?.limit || "—"}`,
+    )
     .join(" · ");
 }
 

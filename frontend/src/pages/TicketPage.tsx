@@ -10,12 +10,14 @@ import { TicketActions } from "../components/TicketActions";
 import { TicketAttachments } from "../components/TicketAttachments";
 import { TicketAudit } from "../components/TicketAudit";
 import { TicketThread } from "../components/TicketThread";
+import { can } from "../rbac";
 import { ticketActions, type TicketActionId } from "../tickets/actions";
 import { canWorkTicket } from "../tickets/access";
 import { attachRejectMessage, isAllowedImage } from "../tickets/attachments";
 import { forceAssignTargets, handoverTargets } from "../tickets/handover";
-import { formatTimestamp, shortId, ticketDetailMetrics } from "../tickets/format";
+import { formatTimestamp, ticketDetailMetrics } from "../tickets/format";
 import type { Attachment, AuditLog, Comment, Ticket, User } from "../types/api";
+import { formatPerson } from "../users/display";
 
 export function TicketPage() {
   const { id } = useParams();
@@ -125,6 +127,31 @@ export function TicketPage() {
       cancelled = true;
     };
   }, [client, id, navigate]);
+
+  useEffect(() => {
+    if (!can(user?.role ?? "client", "junior")) {
+      return;
+    }
+    let cancelled = false;
+
+    async function loadPeople() {
+      try {
+        const next = await client.listUsers();
+        if (!cancelled) {
+          setStaffUsers(next);
+        }
+      } catch {
+        if (!cancelled) {
+          setStaffUsers((prev) => prev ?? []);
+        }
+      }
+    }
+
+    void loadPeople();
+    return () => {
+      cancelled = true;
+    };
+  }, [client, user?.role]);
 
   const category = ticket
     ? ticket.subcategory
@@ -349,11 +376,15 @@ export function TicketPage() {
           <dl className="prop-list">
             <div className="prop-row">
               <dt>Owner</dt>
-              <dd>{shortId(ticket.user_id)}</dd>
+              <dd>{formatPerson(ticket.user_id, staffUsers ?? [], user?.id ?? "")}</dd>
             </div>
             <div className="prop-row">
               <dt>Assignee</dt>
-              <dd>{ticket.assigned_to ? shortId(ticket.assigned_to) : "—"}</dd>
+              <dd>
+                {ticket.assigned_to
+                  ? formatPerson(ticket.assigned_to, staffUsers ?? [], user?.id ?? "")
+                  : "—"}
+              </dd>
             </div>
             <div className="prop-row">
               <dt>Created</dt>
@@ -417,6 +448,7 @@ export function TicketPage() {
           <TicketThread
             comments={comments}
             userId={user?.id ?? ""}
+            users={staffUsers ?? []}
             busy={commentBusy}
             error={commentError}
             locked={Boolean(ticket.deleted_at) || Boolean(user && !canWorkTicket(ticket, user))}
@@ -430,7 +462,12 @@ export function TicketPage() {
             onUpload={onUpload}
             loadFile={loadFile}
           />
-          <TicketAudit logs={logs} userId={user?.id ?? ""} error={logError} />
+          <TicketAudit
+            logs={logs}
+            userId={user?.id ?? ""}
+            users={staffUsers ?? []}
+            error={logError}
+          />
         </>
       ) : null}
     </main>
