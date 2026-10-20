@@ -206,6 +206,7 @@ const getAssigneeSlaStats = `-- name: GetAssigneeSlaStats :many
 SELECT
     users.id,
     users.email,
+    COALESCE(role_settings.max_concurrent_tickets, 0)::bigint AS cap,
     COUNT(tickets.id)::bigint AS active_tickets,
     COUNT(*) FILTER (
         WHERE tickets.id IS NOT NULL
@@ -225,17 +226,19 @@ SELECT
           AND tickets.is_suspended = TRUE
     )::bigint AS paused
 FROM users
+LEFT JOIN role_settings ON role_settings.role_name = users.role
 LEFT JOIN tickets ON tickets.assigned_to = users.id
     AND tickets.status NOT IN ('Solved', 'Client Approved', 'Closed')
     AND tickets.deleted_at IS NULL
 WHERE users.role IN ('junior', 'mid', 'senior', 'admin')
-GROUP BY users.id, users.email
+GROUP BY users.id, users.email, role_settings.max_concurrent_tickets
 ORDER BY active_tickets DESC, users.email
 `
 
 type GetAssigneeSlaStatsRow struct {
 	ID            uuid.UUID
 	Email         string
+	Cap           int64
 	ActiveTickets int64
 	Breached      int64
 	AtRisk        int64
@@ -254,6 +257,7 @@ func (q *Queries) GetAssigneeSlaStats(ctx context.Context) ([]GetAssigneeSlaStat
 		if err := rows.Scan(
 			&i.ID,
 			&i.Email,
+			&i.Cap,
 			&i.ActiveTickets,
 			&i.Breached,
 			&i.AtRisk,
@@ -308,6 +312,97 @@ func (q *Queries) GetCategoryBottlenecks(ctx context.Context, arg GetCategoryBot
 	for rows.Next() {
 		var i GetCategoryBottlenecksRow
 		if err := rows.Scan(&i.Category, &i.Subcategory, &i.TicketCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getInboxPriorityCounts = `-- name: GetInboxPriorityCounts :many
+SELECT
+    priority,
+    COUNT(*)::bigint AS ticket_count
+FROM tickets
+WHERE deleted_at IS NULL
+  AND status = 'Open'
+  AND assigned_to IS NULL
+GROUP BY priority
+ORDER BY CASE priority
+    WHEN 'Critical' THEN 0
+    WHEN 'High' THEN 1
+    WHEN 'Medium' THEN 2
+    WHEN 'Low' THEN 3
+    ELSE 4
+END
+`
+
+type GetInboxPriorityCountsRow struct {
+	Priority    string
+	TicketCount int64
+}
+
+func (q *Queries) GetInboxPriorityCounts(ctx context.Context) ([]GetInboxPriorityCountsRow, error) {
+	rows, err := q.db.QueryContext(ctx, getInboxPriorityCounts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetInboxPriorityCountsRow
+	for rows.Next() {
+		var i GetInboxPriorityCountsRow
+		if err := rows.Scan(&i.Priority, &i.TicketCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getOldestInboxTickets = `-- name: GetOldestInboxTickets :many
+SELECT id, title, priority, created_at
+FROM tickets
+WHERE deleted_at IS NULL
+  AND status = 'Open'
+  AND assigned_to IS NULL
+ORDER BY created_at ASC
+LIMIT 5
+`
+
+type GetOldestInboxTicketsRow struct {
+	ID        uuid.UUID
+	Title     string
+	Priority  string
+	CreatedAt time.Time
+}
+
+func (q *Queries) GetOldestInboxTickets(ctx context.Context) ([]GetOldestInboxTicketsRow, error) {
+	rows, err := q.db.QueryContext(ctx, getOldestInboxTickets)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetOldestInboxTicketsRow
+	for rows.Next() {
+		var i GetOldestInboxTicketsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Priority,
+			&i.CreatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -47,10 +47,29 @@ export type WorkloadRow = {
 export type SlaAssigneeRow = {
   id: string;
   email: string;
+  cap: number;
   active_tickets: number;
   breached: number;
   at_risk: number;
   paused: number;
+};
+
+export type InboxPriorityCount = {
+  priority: string;
+  ticket_count: number;
+};
+
+export type InboxTicketRow = {
+  id: string;
+  title: string;
+  priority: string;
+  created_at: string;
+};
+
+export type InboxSnapshot = {
+  total: number;
+  by_priority: InboxPriorityCount[];
+  oldest: InboxTicketRow[];
 };
 
 export type AnalyticsBucket = {
@@ -72,6 +91,7 @@ export type AnalyticsOverview = {
   sla_breach_rate: number;
   workload?: WorkloadRow[];
   sla_by_assignee?: SlaAssigneeRow[];
+  inbox?: InboxSnapshot;
   bottlenecks?: BottleneckRow[];
   range?: string;
   created?: AnalyticsBucket[];

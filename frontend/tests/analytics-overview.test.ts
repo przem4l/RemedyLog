@@ -5,7 +5,14 @@ import {
   bottleneckLegend,
   bottleneckMax,
   groupBottlenecks,
+  capacityBarTone,
+  capacityFillPercent,
+  capacityIsUncapped,
+  capacityLoadLabel,
+  formatWaiting,
+  inboxPriorityRows,
   overviewBottlenecks,
+  overviewInbox,
   overviewMetrics,
   overviewSla,
   overviewWorkload,
@@ -58,6 +65,7 @@ describe("analytics overview", () => {
           {
             id: "u1",
             email: "mid@ghost.local",
+            cap: 5,
             active_tickets: 3,
             breached: 1,
             at_risk: 1,
@@ -69,6 +77,7 @@ describe("analytics overview", () => {
       {
         id: "u1",
         email: "mid@ghost.local",
+        cap: 5,
         active_tickets: 3,
         breached: 1,
         at_risk: 1,
@@ -144,5 +153,45 @@ describe("analytics overview", () => {
         "7d",
       ).map((row) => row.value),
     ).toEqual([2, -1]);
+  });
+
+  it("fills the capacity bar against the role cap", () => {
+    expect(capacityFillPercent(0, 5)).toBe(0);
+    expect(capacityFillPercent(3, 5)).toBe(60);
+    expect(capacityFillPercent(5, 5)).toBe(100);
+    expect(capacityFillPercent(8, 5)).toBe(100);
+    expect(capacityBarTone(3, 5)).toBe("");
+    expect(capacityBarTone(4, 5)).toBe("is-warn");
+    expect(capacityBarTone(5, 5)).toBe("is-danger");
+    expect(capacityLoadLabel(5, 5)).toBe("5 / 5");
+    expect(capacityIsUncapped(999)).toBe(true);
+    expect(capacityLoadLabel(2, 999)).toBe("2 / —");
+    expect(capacityFillPercent(2, 999)).toBe(0);
+    expect(capacityBarTone(2, 999)).toBe("");
+  });
+
+  it("pads inbox priorities and formats wait time", () => {
+    const inbox = overviewInbox({
+      ...overview,
+      inbox: {
+        total: 3,
+        by_priority: [
+          { priority: "High", ticket_count: 2 },
+          { priority: "Low", ticket_count: 1 },
+        ],
+        oldest: [],
+      },
+    });
+    expect(inbox.total).toBe(3);
+    expect(inboxPriorityRows(inbox).map((row) => `${row.label}:${row.value}`)).toEqual([
+      "Low:1",
+      "Medium:0",
+      "High:2",
+      "Critical:0",
+    ]);
+    const now = new Date("2026-10-20T12:00:00Z");
+    expect(formatWaiting("2026-10-20T11:59:30Z", now)).toBe("<1m");
+    expect(formatWaiting("2026-10-20T10:00:00Z", now)).toBe("2h");
+    expect(formatWaiting("2026-10-17T12:00:00Z", now)).toBe("3d");
   });
 });
