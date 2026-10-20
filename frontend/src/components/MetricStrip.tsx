@@ -11,6 +11,7 @@ export function MetricStrip({ cells }: { cells: MetricCell[] }) {
           >
             {cell.value}
           </p>
+          {cell.hint ? <p className="metric-hint">{cell.hint}</p> : null}
         </div>
       ))}
     </div>

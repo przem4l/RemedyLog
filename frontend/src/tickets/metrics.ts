@@ -5,6 +5,7 @@ import { ticketCategoryNames, ticketPriorities, ticketStatuses } from "./catalog
 export type MetricCell = {
   label: string;
   value: string;
+  hint?: string;
   tone?: "default" | "accent" | "danger" | "muted";
 };
 

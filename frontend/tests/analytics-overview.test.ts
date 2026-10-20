@@ -10,6 +10,7 @@ import {
   overviewWorkload,
   slaBreachCell,
 } from "../src/analytics/overview";
+import { categoryCounts, netCounts, subcategoryCounts } from "../src/analytics/series";
 import type { AnalyticsOverview } from "../src/types/api";
 
 const overview: AnalyticsOverview = {
@@ -21,13 +22,15 @@ const overview: AnalyticsOverview = {
 };
 
 describe("analytics overview", () => {
-  it("maps Total, Open, In progress, and SLA breach for the strip", () => {
+  it("maps live totals for the strip", () => {
     expect(overviewMetrics(overview).map((cell) => `${cell.label}:${cell.value}`)).toEqual([
       "Total:12",
       "Open:4",
       "In progress:2",
+      "Resolved:6",
       "SLA breach:0%",
     ]);
+    expect(overviewMetrics(overview).every((cell) => cell.hint)).toBe(true);
   });
 
   it("marks a zero SLA breach as accent and a positive rate as danger", () => {
@@ -76,5 +79,41 @@ describe("analytics overview", () => {
       "Printer",
       "Teams",
     ]);
+    expect(
+      categoryCounts(
+        stacked.flatMap((group) =>
+          group.segments.map((segment) => ({
+            category: group.category,
+            subcategory: segment.subcategory,
+            ticket_count: segment.ticket_count,
+          })),
+        ),
+      ),
+    ).toEqual([
+      { key: "Software", label: "Software", value: 3 },
+      { key: "Hardware", label: "Hardware", value: 1 },
+    ]);
+    expect(
+      subcategoryCounts([
+        { category: "Software", subcategory: "Outlook", ticket_count: 2 },
+        { category: "Hardware", subcategory: "Printer", ticket_count: 4 },
+      ]),
+    ).toEqual([
+      { key: "Printer", label: "Printer", value: 4 },
+      { key: "Outlook", label: "Outlook", value: 2 },
+    ]);
+    expect(
+      netCounts(
+        [
+          { t: "2026-10-19T00:00:00Z", count: 3 },
+          { t: "2026-10-20T00:00:00Z", count: 1 },
+        ],
+        [
+          { t: "2026-10-19T00:00:00Z", count: 1 },
+          { t: "2026-10-20T00:00:00Z", count: 2 },
+        ],
+        "7d",
+      ).map((row) => row.value),
+    ).toEqual([2, -1]);
   });
 });

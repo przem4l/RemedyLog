@@ -111,6 +111,8 @@ export function App() {
           }
         />
         <Route path="/account" element={<MePage />} />
+        <Route path="/account/password" element={<MePage />} />
+        <Route path="/account/activity" element={<MePage />} />
         <Route path="/account/:id" element={<MePage />} />
         <Route path="/me" element={<Navigate to="/account" replace />} />
         <Route path="/me/:id" element={<MeRedirect />} />

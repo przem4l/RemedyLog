@@ -3,9 +3,26 @@ import type { AnalyticsOverview, BottleneckRow, WorkloadRow } from "../types/api
 
 export function overviewMetrics(overview: AnalyticsOverview): MetricCell[] {
   return [
-    { label: "Total", value: String(overview.total_tickets) },
-    { label: "Open", value: String(overview.open_tickets) },
-    { label: "In progress", value: String(overview.in_progress_tickets) },
+    {
+      label: "Total",
+      value: String(overview.total_tickets),
+      hint: "Live tickets. Trash is excluded.",
+    },
+    {
+      label: "Open",
+      value: String(overview.open_tickets),
+      hint: "Still open and not assigned.",
+    },
+    {
+      label: "In progress",
+      value: String(overview.in_progress_tickets),
+      hint: "Assigned and still open.",
+    },
+    {
+      label: "Resolved",
+      value: String(overview.resolved_tickets),
+      hint: "Solved, client approved, or closed.",
+    },
     slaBreachCell(overview.sla_breach_rate),
   ];
 }
@@ -14,6 +31,7 @@ export function slaBreachCell(rate: number): MetricCell {
   return {
     label: "SLA breach",
     value: formatBreachRate(rate),
+    hint: "Resolved tickets that missed the deadline.",
     tone: rate > 0 ? "danger" : "accent",
   };
 }

@@ -8,18 +8,36 @@ export function profileMetrics(
   limits: RoleLimit[] | null = null,
 ): MetricCell[] {
   const cells: MetricCell[] = [
-    { label: "Resolved", value: String(stats.resolved_tickets) },
-    { label: "Active", value: String(stats.active_tickets) },
+    {
+      label: "Resolved",
+      value: String(stats.resolved_tickets),
+      hint: "Solved, client approved, or closed.",
+    },
+    {
+      label: "Active",
+      value: String(stats.active_tickets),
+      hint: "Still assigned, including paused.",
+    },
   ];
 
   if (!can(role, "junior")) {
-    cells.push({ label: "Capacity", value: "—", tone: "muted" });
+    cells.push({
+      label: "Capacity",
+      value: "—",
+      hint: "Clients have no concurrent limit.",
+      tone: "muted",
+    });
     return cells;
   }
 
   const limit = limits?.find((item) => item.role_name === role)?.max_concurrent_tickets;
   if (limit == null) {
-    cells.push({ label: "Capacity", value: "—", tone: "muted" });
+    cells.push({
+      label: "Capacity",
+      value: "—",
+      hint: "Role limit is not loaded.",
+      tone: "muted",
+    });
     return cells;
   }
 
@@ -27,6 +45,7 @@ export function profileMetrics(
   cells.push({
     label: "Capacity",
     value: `${remaining}/${limit}`,
+    hint: "Open slots left on the role limit.",
     tone: remaining === 0 ? "danger" : "default",
   });
   return cells;

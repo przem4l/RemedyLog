@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Link } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { Select } from "../components/Select";
+import { SettingsActions } from "../components/SettingsActions";
 import { useConfirmAction } from "../components/useConfirmAction";
 import { formatRole } from "../rbac";
 import {
@@ -27,6 +27,7 @@ export function SettingsRoutingPage() {
   const [error, setError] = useState("");
   const [flash, setFlash] = useState("");
   const [busy, setBusy] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const [searchEmail, setSearchEmail] = useState("");
   const [searchCategory, setSearchCategory] = useState("");
   const [searchSubcategory, setSearchSubcategory] = useState("");
@@ -81,6 +82,13 @@ export function SettingsRoutingPage() {
     setSearchSubcategory("");
   }
 
+  function closeCreate() {
+    setCreateOpen(false);
+    setCategory(ticketCategoryNames[0]);
+    setSubcategory("");
+    setError("");
+  }
+
   async function create() {
     if (!assignedTo || busy) {
       return;
@@ -95,6 +103,7 @@ export function SettingsRoutingPage() {
         subcategory.trim() ? subcategory : null,
       );
       setRules((prev) => [next, ...(prev ?? [])]);
+      closeCreate();
       setFlash("Routing rule created.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't create routing rule.");
@@ -128,22 +137,88 @@ export function SettingsRoutingPage() {
 
   return (
     <main className="page page-app">
-      <h1 className="queue-title">Routing</h1>
+      <div className="page-head">
+        <div>
+          <h1 className="queue-title">Routing</h1>
+          {rules ? <p className="muted">{rules.length} rules</p> : null}
+        </div>
+        {!createOpen ? (
+          <button
+            className="pill ticket-create-submit"
+            type="button"
+            onClick={() => {
+              setError("");
+              setFlash("");
+              setCreateOpen(true);
+            }}
+          >
+            Create rule
+          </button>
+        ) : null}
+      </div>
       <p className="muted">
         Delete removes the rule; new tickets in that category go to the inbox.
       </p>
       {error ? <p className="error">{error}</p> : null}
       {flash ? <p className="muted">{flash}</p> : null}
+      {createOpen ? (
+        <section className="user-create">
+          <h2 className="ticket-section">Create rule</h2>
+          <form className="handover-form ticket-panel" onSubmit={onSubmit}>
+            <label className="field">
+              <span>Category</span>
+              <Select
+                value={category}
+                onChange={(next) => pickCategory(next as (typeof ticketCategoryNames)[number])}
+                options={ticketCategoryNames.map((name) => ({ value: name, label: name }))}
+              />
+            </label>
+            <label className="field">
+              <span>Subcategory</span>
+              <Select
+                value={subcategory}
+                onChange={setSubcategory}
+                disabled={subs.length === 0}
+                options={[
+                  { value: "", label: "Any" },
+                  ...subs.map((name) => ({ value: name, label: name })),
+                ]}
+              />
+            </label>
+            <label className="field">
+              <span>Assignee</span>
+              <Select
+                value={assignedTo}
+                onChange={setAssignedTo}
+                options={assignees.map((user) => ({ value: user.id, label: user.email }))}
+              />
+            </label>
+            <div className="settings-actions">
+              <button
+                className="pill ticket-create-submit"
+                type="submit"
+                disabled={busy || !assignedTo}
+              >
+                Create
+              </button>
+              <button
+                className="pill pill-inline"
+                type="button"
+                disabled={busy}
+                onClick={closeCreate}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </section>
+      ) : null}
       <section>
         {rules === null && !listError ? <p className="muted">Loading…</p> : null}
         {listError ? <p className="error">{listError}</p> : null}
-        {rules && rules.length === 0 && !listError ? (
-          <p className="queue-empty muted">No routing rules yet.</p>
-        ) : null}
-        {rules && rules.length > 0 ? (
-          <details className="fold settings-fold" open>
-            <summary>Routing list · Total: {rules.length}</summary>
-            <div className="fold-body">
+        {rules ? (
+          <>
+            <div className="users-toolbar">
               <div className="chip-row" aria-label="Role">
                 <button
                   type="button"
@@ -167,7 +242,7 @@ export function SettingsRoutingPage() {
               </div>
               <div className="user-filters">
                 <label className="field">
-                  <span>Search by e-mail:</span>
+                  <span>Search by e-mail</span>
                   <input
                     type="search"
                     value={searchEmail}
@@ -177,7 +252,7 @@ export function SettingsRoutingPage() {
                   />
                 </label>
                 <label className="field">
-                  <span>Search by category:</span>
+                  <span>Search by category</span>
                   <Select
                     value={searchCategory}
                     onChange={pickSearchCategory}
@@ -188,7 +263,7 @@ export function SettingsRoutingPage() {
                   />
                 </label>
                 <label className="field">
-                  <span>Search by subcategory:</span>
+                  <span>Search by subcategory</span>
                   <Select
                     value={searchSubcategory}
                     onChange={setSearchSubcategory}
@@ -200,81 +275,41 @@ export function SettingsRoutingPage() {
                   />
                 </label>
               </div>
-              {visible.length === 0 ? (
-                <p className="queue-empty muted">No routing rules match these filters.</p>
-              ) : (
-                <ul className="ticket-list">
-                  {visible.map((rule) => (
-                    <li key={rule.id}>
-                      <div className="ticket-row">
-                        <span className="ticket-copy">
-                          <span className="ticket-title">{routingRuleCopy(rule)}</span>
-                          <span className="ticket-meta">
-                            {routingAssigneeLabel(users, rule.assigned_to)}
-                          </span>
-                        </span>
-                        <button
-                          className="pill pill-inline"
-                          type="button"
-                          disabled={busy}
-                          onClick={() => request("delete_routing", () => void remove(rule.id))}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
             </div>
-          </details>
+            {rules.length === 0 && !listError ? (
+              <p className="section-empty muted">No routing rules yet.</p>
+            ) : null}
+            {rules.length > 0 && visible.length === 0 ? (
+              <p className="section-empty muted">No routing rules match these filters.</p>
+            ) : null}
+            {visible.length > 0 ? (
+              <ul className="ticket-list">
+                {visible.map((rule) => (
+                  <li key={rule.id}>
+                    <div className="ticket-row">
+                      <span className="ticket-copy">
+                        <span className="ticket-title">{routingRuleCopy(rule)}</span>
+                        <span className="ticket-meta">
+                          {routingAssigneeLabel(users, rule.assigned_to)}
+                        </span>
+                      </span>
+                      <button
+                        className="pill pill-inline"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => request("delete_routing", () => void remove(rule.id))}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </>
         ) : null}
       </section>
-      <section className="user-create">
-        <h2 className="ticket-section">Create rule</h2>
-        <form className="handover-form ticket-panel" onSubmit={onSubmit}>
-          <label className="field">
-            <span>Category</span>
-            <Select
-              value={category}
-              onChange={(next) => pickCategory(next as (typeof ticketCategoryNames)[number])}
-              options={ticketCategoryNames.map((name) => ({ value: name, label: name }))}
-            />
-          </label>
-          <label className="field">
-            <span>Subcategory</span>
-            <Select
-              value={subcategory}
-              onChange={setSubcategory}
-              disabled={subs.length === 0}
-              options={[
-                { value: "", label: "Any" },
-                ...subs.map((name) => ({ value: name, label: name })),
-              ]}
-            />
-          </label>
-          <label className="field">
-            <span>Assignee</span>
-            <Select
-              value={assignedTo}
-              onChange={setAssignedTo}
-              options={assignees.map((user) => ({ value: user.id, label: user.email }))}
-            />
-          </label>
-          <button
-            className="pill ticket-create-submit"
-            type="submit"
-            disabled={busy || !assignedTo}
-          >
-            Create
-          </button>
-        </form>
-      </section>
-      <p className="meta">
-        <Link className="link" to="/settings">
-          Back to settings
-        </Link>
-      </p>
+      <SettingsActions />
       {dialog}
     </main>
   );

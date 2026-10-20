@@ -91,7 +91,7 @@ function DockLink({ item }: { item: DockItem }) {
   return (
     <NavLink
       to={item.to}
-      end={item.to === "/" || item.to === "/account"}
+      end={item.to === "/"}
       className={({ isActive }) => (isActive ? "dock-link active" : "dock-link")}
     >
       <Icon name={item.id} />

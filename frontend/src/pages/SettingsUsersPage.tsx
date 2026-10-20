@@ -5,6 +5,7 @@ import { ApiError } from "../api/client";
 import { isPasswordValid, passwordChecks } from "../auth/password";
 import { useAuth } from "../auth/AuthProvider";
 import { Select } from "../components/Select";
+import { SettingsActions } from "../components/SettingsActions";
 import { useConfirmAction } from "../components/useConfirmAction";
 import { formatRole } from "../rbac";
 import {
@@ -28,6 +29,7 @@ export function SettingsUsersPage() {
   const [error, setError] = useState("");
   const [flash, setFlash] = useState("");
   const [busy, setBusy] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const [searchEmail, setSearchEmail] = useState("");
   const [searchId, setSearchId] = useState("");
   const [roleFilter, setRoleFilter] = useState<UserRoleFilter>("all");
@@ -61,6 +63,14 @@ export function SettingsUsersPage() {
     };
   }, [client]);
 
+  function closeCreate() {
+    setCreateOpen(false);
+    setEmail("");
+    setPassword("");
+    setRole("client");
+    setError("");
+  }
+
   async function create() {
     if (busy) {
       return;
@@ -71,9 +81,7 @@ export function SettingsUsersPage() {
     try {
       const next = await client.createUser(email.trim(), password, role);
       setUsers((prev) => insertUserByEmail(prev ?? [], next));
-      setEmail("");
-      setPassword("");
-      setRole("client");
+      closeCreate();
       setFlash("User created — must change password at first login.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't create user.");
@@ -118,19 +126,87 @@ export function SettingsUsersPage() {
 
   return (
     <main className="page page-app">
-      <h1 className="queue-title">Users</h1>
+      <div className="page-head">
+        <div>
+          <h1 className="queue-title">Users</h1>
+          {users ? <p className="muted">{users.length} accounts</p> : null}
+        </div>
+        {!createOpen ? (
+          <button
+            className="pill ticket-create-submit"
+            type="button"
+            onClick={() => {
+              setError("");
+              setFlash("");
+              setCreateOpen(true);
+            }}
+          >
+            Create account
+          </button>
+        ) : null}
+      </div>
       {error ? <p className="error">{error}</p> : null}
       {flash ? <p className="muted">{flash}</p> : null}
+      {createOpen ? (
+        <section className="user-create">
+          <h2 className="ticket-section">Create account</h2>
+          <p className="muted">New users must change password at first login.</p>
+          <form className="handover-form ticket-panel" onSubmit={onSubmit}>
+            <label className="field">
+              <span>Email</span>
+              <input
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+              />
+            </label>
+            <label className="field">
+              <span>Password</span>
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+              />
+            </label>
+            <ul className="checks">
+              <li className={checks.minLength ? "ok" : undefined}>At least 8 characters</li>
+              <li className={checks.uppercase ? "ok" : undefined}>One uppercase letter</li>
+              <li className={checks.number ? "ok" : undefined}>One number</li>
+              <li className={checks.special ? "ok" : undefined}>One special character</li>
+            </ul>
+            <label className="field">
+              <span>Role</span>
+              <Select
+                value={role}
+                onChange={(next) => setRole(next as (typeof userRoles)[number])}
+                options={userRoles.map((name) => ({ value: name, label: formatRole(name) }))}
+              />
+            </label>
+            <div className="settings-actions">
+              <button className="pill ticket-create-submit" type="submit" disabled={busy}>
+                Create
+              </button>
+              <button
+                className="pill pill-inline"
+                type="button"
+                disabled={busy}
+                onClick={closeCreate}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </section>
+      ) : null}
       <section>
         {users === null && !listError ? <p className="muted">Loading…</p> : null}
         {listError ? <p className="error">{listError}</p> : null}
-        {users && users.length === 0 && !listError ? (
-          <p className="queue-empty muted">No users yet.</p>
-        ) : null}
-        {users && users.length > 0 ? (
-          <details className="fold settings-fold" open>
-            <summary>Account list · Total: {users.length}</summary>
-            <div className="fold-body">
+        {users ? (
+          <>
+            <div className="users-toolbar">
               <div className="chip-row" aria-label="Role">
                 <button
                   type="button"
@@ -154,7 +230,7 @@ export function SettingsUsersPage() {
               </div>
               <div className="user-filters">
                 <label className="field">
-                  <span>Search by e-mail:</span>
+                  <span>Search by e-mail</span>
                   <input
                     type="search"
                     value={searchEmail}
@@ -164,7 +240,7 @@ export function SettingsUsersPage() {
                   />
                 </label>
                 <label className="field">
-                  <span>Search by ID:</span>
+                  <span>Search by ID</span>
                   <input
                     type="search"
                     value={searchId}
@@ -174,95 +250,53 @@ export function SettingsUsersPage() {
                   />
                 </label>
               </div>
-              {visible.length === 0 ? (
-                <p className="queue-empty muted">No accounts match these filters.</p>
-              ) : (
-                <ul className="ticket-list">
-                  {visible.map((user) => (
-                    <li key={user.id}>
-                      <div className="ticket-row">
-                        <span className="ticket-copy">
-                          <span className="ticket-title">{user.email}</span>
-                          <span className="ticket-meta">
-                            {shortId(user.id)}
-                            {" · "}
-                            <Link className="link" to={userAccountPath(user.id)}>
-                              Account
-                            </Link>
-                            {" · "}
-                            <Link className="link" to={userTicketsPath(user.role, user.id)}>
-                              Tickets
-                            </Link>
-                          </span>
-                        </span>
-                        <label className="user-role">
-                          <span>Role:</span>
-                          <Select
-                            value={user.role}
-                            disabled={busy}
-                            onChange={(next) => changeRole(user, next)}
-                            options={userRoles.map((name) => ({
-                              value: name,
-                              label: formatRole(name),
-                            }))}
-                          />
-                        </label>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
             </div>
-          </details>
+            {users.length === 0 && !listError ? (
+              <p className="section-empty muted">No users yet.</p>
+            ) : null}
+            {users.length > 0 && visible.length === 0 ? (
+              <p className="section-empty muted">No accounts match these filters.</p>
+            ) : null}
+            {visible.length > 0 ? (
+              <ul className="ticket-list">
+                {visible.map((user) => (
+                  <li key={user.id}>
+                    <div className="ticket-row">
+                      <span className="ticket-copy">
+                        <span className="ticket-title">{user.email}</span>
+                        <span className="ticket-meta">
+                          {shortId(user.id)}
+                          {" · "}
+                          <Link className="link" to={userAccountPath(user.id)}>
+                            Account
+                          </Link>
+                          {" · "}
+                          <Link className="link" to={userTicketsPath(user.role, user.id)}>
+                            Tickets
+                          </Link>
+                        </span>
+                      </span>
+                      <label className="user-role">
+                        <span>Role</span>
+                        <Select
+                          value={user.role}
+                          disabled={busy}
+                          onChange={(next) => changeRole(user, next)}
+                          options={userRoles.map((name) => ({
+                            value: name,
+                            label: formatRole(name),
+                          }))}
+                        />
+                      </label>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </>
         ) : null}
       </section>
-      <section className="user-create">
-        <h2 className="ticket-section">Create account</h2>
-        <p className="muted">New users must change password at first login.</p>
-        <form className="handover-form ticket-panel" onSubmit={onSubmit}>
-          <label className="field">
-            <span>Email</span>
-            <input
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              required
-            />
-          </label>
-          <label className="field">
-            <span>Password</span>
-            <input
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-            />
-          </label>
-          <ul className="checks">
-            <li className={checks.minLength ? "ok" : undefined}>At least 8 characters</li>
-            <li className={checks.uppercase ? "ok" : undefined}>One uppercase letter</li>
-            <li className={checks.number ? "ok" : undefined}>One number</li>
-            <li className={checks.special ? "ok" : undefined}>One special character</li>
-          </ul>
-          <label className="field">
-            <span>Role</span>
-            <Select
-              value={role}
-              onChange={(next) => setRole(next as (typeof userRoles)[number])}
-              options={userRoles.map((name) => ({ value: name, label: formatRole(name) }))}
-            />
-          </label>
-          <button className="pill ticket-create-submit" type="submit" disabled={busy}>
-            Create
-          </button>
-        </form>
-      </section>
-      <p className="meta">
-        <Link className="link" to="/settings">
-          Back to settings
-        </Link>
-      </p>
+      <SettingsActions />
       {dialog}
     </main>
   );

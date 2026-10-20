@@ -134,8 +134,40 @@ func TestSeedDemoLeavesExistingUserUntouched(t *testing.T) {
 	if err != nil {
 		t.Fatalf("count ghost users: %v", err)
 	}
-	if others != len(demoRoles) {
-		t.Fatalf("ghost users = %d, want %d", others, len(demoRoles))
+	if others != demoGhostEmails() {
+		t.Fatalf("ghost users = %d, want %d", others, demoGhostEmails())
+	}
+}
+
+func TestDemoCatalog(t *testing.T) {
+	t.Parallel()
+
+	titles := map[string]struct{}{}
+	openAssigned := map[string]int{}
+	caps := map[string]int{"junior": 3, "mid": 5, "senior": 10, "admin": 999}
+	for _, ticket := range demoTickets() {
+		if _, dup := titles[ticket.title]; dup {
+			t.Fatalf("duplicate demo title %q", ticket.title)
+		}
+		titles[ticket.title] = struct{}{}
+		if ticket.assignee != "" && ticket.status == "Open" {
+			openAssigned[ticket.assignee]++
+		}
+		if ticket.handoverTo != "" && ticket.assignee == "" {
+			t.Fatalf("handover on unassigned ticket %q", ticket.title)
+		}
+	}
+	if len(titles) != len(demoTickets()) {
+		t.Fatalf("titles = %d, tickets = %d", len(titles), len(demoTickets()))
+	}
+	for role, n := range openAssigned {
+		cap, ok := caps[role]
+		if !ok {
+			t.Fatalf("open assigned to unknown role %q", role)
+		}
+		if n > cap {
+			t.Fatalf("open assigned to %s = %d, cap %d", role, n, cap)
+		}
 	}
 }
 
@@ -146,30 +178,15 @@ func assertDemoLab(t *testing.T, ctx context.Context, db *sql.DB) {
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE email LIKE $1`, "%@ghost.local").Scan(&userCount); err != nil {
 		t.Fatalf("count users: %v", err)
 	}
-	if userCount != len(demoRoles) {
-		t.Fatalf("users = %d, want %d", userCount, len(demoRoles))
+	if userCount != demoGhostEmails() {
+		t.Fatalf("users = %d, want %d", userCount, demoGhostEmails())
 	}
 
 	for _, role := range demoRoles {
-		email := role + "@ghost.local"
-		var hash string
-		var requiresChange bool
-		var gotRole string
-		err := db.QueryRowContext(ctx, `
-			SELECT hashed_password, requires_password_change, role FROM users WHERE email = $1
-		`, email).Scan(&hash, &requiresChange, &gotRole)
-		if err != nil {
-			t.Fatalf("user %s: %v", email, err)
-		}
-		if gotRole != role {
-			t.Fatalf("%s role = %q, want %q", email, gotRole, role)
-		}
-		if requiresChange {
-			t.Fatalf("%s requires password change", email)
-		}
-		if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(role)); err != nil {
-			t.Fatalf("%s password %q does not match hash: %v", email, role, err)
-		}
+		assertGhostUser(t, ctx, db, role, role)
+	}
+	for _, local := range extraDemoClients {
+		assertGhostUser(t, ctx, db, local, "client")
 	}
 
 	var ticketCount int
@@ -212,12 +229,27 @@ func assertDemoLab(t *testing.T, ctx context.Context, db *sql.DB) {
 		}
 	}
 
+	wantSuspended := 0
+	wantPending := 0
+	wantUnassigned := 0
+	for _, ticket := range demoTickets() {
+		if ticket.suspended {
+			wantSuspended++
+		}
+		if ticket.handoverTo != "" {
+			wantPending++
+		}
+		if ticket.assignee == "" && ticket.status == "Open" {
+			wantUnassigned++
+		}
+	}
+
 	var suspended int
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tickets WHERE title LIKE $1 AND is_suspended`, demoTicketPrefix+"%").Scan(&suspended); err != nil {
 		t.Fatalf("count suspended: %v", err)
 	}
-	if suspended != 1 {
-		t.Fatalf("suspended tickets = %d, want 1", suspended)
+	if suspended != wantSuspended {
+		t.Fatalf("suspended tickets = %d, want %d", suspended, wantSuspended)
 	}
 
 	var pending int
@@ -228,8 +260,8 @@ func assertDemoLab(t *testing.T, ctx context.Context, db *sql.DB) {
 	`, demoTicketPrefix+"%").Scan(&pending); err != nil {
 		t.Fatalf("count handovers: %v", err)
 	}
-	if pending != 1 {
-		t.Fatalf("pending handovers = %d, want 1", pending)
+	if pending != wantPending {
+		t.Fatalf("pending handovers = %d, want %d", pending, wantPending)
 	}
 
 	var unassigned int
@@ -239,8 +271,47 @@ func assertDemoLab(t *testing.T, ctx context.Context, db *sql.DB) {
 	`, demoTicketPrefix+"%").Scan(&unassigned); err != nil {
 		t.Fatalf("count unassigned: %v", err)
 	}
-	if unassigned != 1 {
-		t.Fatalf("unassigned open tickets = %d, want 1", unassigned)
+	if unassigned != wantUnassigned {
+		t.Fatalf("unassigned open tickets = %d, want %d", unassigned, wantUnassigned)
+	}
+
+	var routes int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM routing_rules`).Scan(&routes); err != nil {
+		t.Fatalf("count routing: %v", err)
+	}
+	if routes != len(demoRoutingRules()) {
+		t.Fatalf("routing rules = %d, want %d", routes, len(demoRoutingRules()))
+	}
+
+	var vip int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM vip_routings`).Scan(&vip); err != nil {
+		t.Fatalf("count VIP: %v", err)
+	}
+	if vip != len(demoVIPRoutes()) {
+		t.Fatalf("VIP routes = %d, want %d", vip, len(demoVIPRoutes()))
+	}
+}
+
+func assertGhostUser(t *testing.T, ctx context.Context, db *sql.DB, local, wantRole string) {
+	t.Helper()
+	email := local + "@ghost.local"
+	var hash string
+	var requiresChange bool
+	var gotRole string
+	err := db.QueryRowContext(ctx, `
+		SELECT hashed_password, requires_password_change, role FROM users WHERE email = $1
+	`, email).Scan(&hash, &requiresChange, &gotRole)
+	if err != nil {
+		t.Fatalf("user %s: %v", email, err)
+	}
+	if gotRole != wantRole {
+		t.Fatalf("%s role = %q, want %q", email, gotRole, wantRole)
+	}
+	if requiresChange {
+		t.Fatalf("%s requires password change", email)
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(local)); err != nil {
+		t.Fatalf("%s password %q does not match hash: %v", email, local, err)
 	}
 }
 

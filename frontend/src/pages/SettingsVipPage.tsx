@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Link } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { Select } from "../components/Select";
+import { SettingsActions } from "../components/SettingsActions";
 import { useConfirmAction } from "../components/useConfirmAction";
 import { formatRole } from "../rbac";
 import { routingAssigneeLabel, routingAssignees } from "../settings/routing";
@@ -21,6 +21,7 @@ export function SettingsVipPage() {
   const [error, setError] = useState("");
   const [flash, setFlash] = useState("");
   const [busy, setBusy] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const [searchClient, setSearchClient] = useState("");
   const [searchTechnician, setSearchTechnician] = useState("");
   const [roleFilter, setRoleFilter] = useState<UserRoleFilter>("all");
@@ -65,6 +66,11 @@ export function SettingsVipPage() {
     };
   }, [client]);
 
+  function closeCreate() {
+    setCreateOpen(false);
+    setError("");
+  }
+
   async function create() {
     if (!clientId || !technicianId || busy) {
       return;
@@ -75,6 +81,7 @@ export function SettingsVipPage() {
     try {
       const next = await client.createVipRouting(clientId, technicianId);
       setRoutes((prev) => [next, ...(prev ?? [])]);
+      closeCreate();
       setFlash("VIP route created.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't create VIP route.");
@@ -108,20 +115,74 @@ export function SettingsVipPage() {
 
   return (
     <main className="page page-app">
-      <h1 className="queue-title">VIP</h1>
+      <div className="page-head">
+        <div>
+          <h1 className="queue-title">VIP</h1>
+          {routes ? <p className="muted">{routes.length} mappings</p> : null}
+        </div>
+        {!createOpen ? (
+          <button
+            className="pill ticket-create-submit"
+            type="button"
+            onClick={() => {
+              setError("");
+              setFlash("");
+              setCreateOpen(true);
+            }}
+          >
+            Create route
+          </button>
+        ) : null}
+      </div>
       <p className="muted">VIP assignment beats a category routing rule.</p>
       {error ? <p className="error">{error}</p> : null}
       {flash ? <p className="muted">{flash}</p> : null}
+      {createOpen ? (
+        <section className="user-create">
+          <h2 className="ticket-section">Create route</h2>
+          <form className="handover-form ticket-panel" onSubmit={onSubmit}>
+            <label className="field">
+              <span>Client</span>
+              <Select
+                value={clientId}
+                onChange={setClientId}
+                options={clients.map((user) => ({ value: user.id, label: user.email }))}
+              />
+            </label>
+            <label className="field">
+              <span>Technician</span>
+              <Select
+                value={technicianId}
+                onChange={setTechnicianId}
+                options={technicians.map((user) => ({ value: user.id, label: user.email }))}
+              />
+            </label>
+            <div className="settings-actions">
+              <button
+                className="pill ticket-create-submit"
+                type="submit"
+                disabled={busy || !clientId || !technicianId}
+              >
+                Create
+              </button>
+              <button
+                className="pill pill-inline"
+                type="button"
+                disabled={busy}
+                onClick={closeCreate}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </section>
+      ) : null}
       <section>
         {routes === null && !listError ? <p className="muted">Loading…</p> : null}
         {listError ? <p className="error">{listError}</p> : null}
-        {routes && routes.length === 0 && !listError ? (
-          <p className="queue-empty muted">No VIP routes yet.</p>
-        ) : null}
-        {routes && routes.length > 0 ? (
-          <details className="fold settings-fold" open>
-            <summary>VIP list · Total: {routes.length}</summary>
-            <div className="fold-body">
+        {routes ? (
+          <>
+            <div className="users-toolbar">
               <div className="chip-row" aria-label="Role">
                 <button
                   type="button"
@@ -145,7 +206,7 @@ export function SettingsVipPage() {
               </div>
               <div className="user-filters">
                 <label className="field">
-                  <span>Search by client e-mail:</span>
+                  <span>Search by client e-mail</span>
                   <input
                     type="search"
                     value={searchClient}
@@ -155,7 +216,7 @@ export function SettingsVipPage() {
                   />
                 </label>
                 <label className="field">
-                  <span>Search by technician e-mail:</span>
+                  <span>Search by technician e-mail</span>
                   <input
                     type="search"
                     value={searchTechnician}
@@ -165,71 +226,43 @@ export function SettingsVipPage() {
                   />
                 </label>
               </div>
-              {visible.length === 0 ? (
-                <p className="queue-empty muted">No VIP routes match these filters.</p>
-              ) : (
-                <ul className="ticket-list">
-                  {visible.map((route) => (
-                    <li key={route.id}>
-                      <div className="ticket-row">
-                        <span className="ticket-copy">
-                          <span className="ticket-title">
-                            {routingAssigneeLabel(users, route.client_id)}
-                          </span>
-                          <span className="ticket-meta">
-                            {routingAssigneeLabel(users, route.technician_id)}
-                          </span>
-                        </span>
-                        <button
-                          className="pill pill-inline"
-                          type="button"
-                          disabled={busy}
-                          onClick={() => request("delete_vip", () => void remove(route.id))}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
             </div>
-          </details>
+            {routes.length === 0 && !listError ? (
+              <p className="section-empty muted">No VIP routes yet.</p>
+            ) : null}
+            {routes.length > 0 && visible.length === 0 ? (
+              <p className="section-empty muted">No VIP routes match these filters.</p>
+            ) : null}
+            {visible.length > 0 ? (
+              <ul className="ticket-list">
+                {visible.map((route) => (
+                  <li key={route.id}>
+                    <div className="ticket-row">
+                      <span className="ticket-copy">
+                        <span className="ticket-title">
+                          {routingAssigneeLabel(users, route.client_id)}
+                        </span>
+                        <span className="ticket-meta">
+                          {routingAssigneeLabel(users, route.technician_id)}
+                        </span>
+                      </span>
+                      <button
+                        className="pill pill-inline"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => request("delete_vip", () => void remove(route.id))}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </>
         ) : null}
       </section>
-      <section className="user-create">
-        <h2 className="ticket-section">Create route</h2>
-        <form className="handover-form ticket-panel" onSubmit={onSubmit}>
-          <label className="field">
-            <span>Client</span>
-            <Select
-              value={clientId}
-              onChange={setClientId}
-              options={clients.map((user) => ({ value: user.id, label: user.email }))}
-            />
-          </label>
-          <label className="field">
-            <span>Technician</span>
-            <Select
-              value={technicianId}
-              onChange={setTechnicianId}
-              options={technicians.map((user) => ({ value: user.id, label: user.email }))}
-            />
-          </label>
-          <button
-            className="pill ticket-create-submit"
-            type="submit"
-            disabled={busy || !clientId || !technicianId}
-          >
-            Create
-          </button>
-        </form>
-      </section>
-      <p className="meta">
-        <Link className="link" to="/settings">
-          Back to settings
-        </Link>
-      </p>
+      <SettingsActions />
       {dialog}
     </main>
   );

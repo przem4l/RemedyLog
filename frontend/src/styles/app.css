@@ -8,7 +8,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
   min-height: 100%;
+  min-height: 100dvh;
   max-width: none;
   margin: 0;
   padding: 2rem var(--space);
@@ -44,9 +46,19 @@
 }
 
 .page-app {
-  max-width: 1120px;
+  width: 100%;
+  max-width: 960px;
+  margin-left: auto;
+  margin-right: auto;
   padding-top: 3.5rem;
   padding-bottom: 2rem;
+}
+
+.page-col {
+  width: 100%;
+  max-width: 40rem;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .shell {
@@ -58,6 +70,7 @@
 .shell-main {
   flex: 1;
   min-width: 0;
+  width: 100%;
 }
 
 .dock-open {
@@ -199,7 +212,7 @@
 }
 
 .account-sign-out {
-  margin-top: 0.25rem;
+  margin-top: 0.85rem;
 }
 
 .account-tickets {
@@ -552,25 +565,26 @@
 }
 
 .queue-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
   margin: 0 0 1rem;
 }
 
-.queue-filters {
-  display: grid;
+.queue-toolbar {
+  display: flex;
+  flex-direction: column;
   gap: 0.75rem;
-  margin-bottom: 0.75rem;
 }
 
-@media (min-width: 768px) {
-  .queue-filters {
-    grid-template-columns: minmax(0, 1fr) 13.5rem;
-  }
+.queue-chips .chip-row {
+  margin: 0;
 }
 
 .queue-facets {
   display: grid;
   gap: 0.75rem;
-  margin: 0.75rem 0 0;
+  margin: 0;
 }
 
 @media (min-width: 768px) {
@@ -596,7 +610,8 @@
 
 .queue-search {
   position: relative;
-  margin: 0 0 0.75rem;
+  margin: 0;
+  z-index: 0;
 }
 
 .queue-search > label {
@@ -636,6 +651,8 @@
 }
 
 .queue-controls .chip-row {
+  position: relative;
+  z-index: 1;
   margin: 0;
 }
 
@@ -837,6 +854,13 @@
   color: var(--muted);
 }
 
+.metric-hint {
+  margin: 0.45rem 0 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
 .analytics-section {
   padding: 1.25rem 0;
   border-bottom: 1px solid var(--border);
@@ -861,7 +885,7 @@
 }
 
 .analytics-metrics .metric-strip {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
   gap: 0.5rem;
   margin: 0;
 }
@@ -1252,7 +1276,7 @@
 }
 
 .ticket-create {
-  max-width: 40rem;
+  max-width: none;
 }
 
 .ticket-create .ticket-panel {
@@ -1524,7 +1548,400 @@
 }
 
 .settings-form {
-  max-width: 40rem;
+  max-width: none;
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin: 1rem 0 0;
+}
+
+.settings-actions .pill {
+  width: auto;
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin: 0 0 1.25rem;
+}
+
+.page-head .queue-title {
+  margin: 0;
+}
+
+.page-head .muted {
+  margin: 0.35rem 0 0;
+}
+
+.analytics-toolbar {
+  margin: 1.25rem 0 0.75rem;
+}
+
+.analytics-grid {
+  display: grid;
+  gap: 1.25rem;
+  margin: 1.25rem 0 0;
+}
+
+@media (min-width: 900px) {
+  .analytics-grid {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+}
+
+.analytics-section:has(.chart-panel) {
+  padding: 0;
+  border-bottom: 0;
+  margin: 1.25rem 0 0;
+}
+
+.analytics-grid .analytics-section {
+  padding: 0;
+  border-bottom: 0;
+  margin: 0;
+}
+
+.analytics-grid .ticket-panel {
+  min-height: 14rem;
+  margin: 0;
+}
+
+.account-hub {
+  margin-top: 0.75rem;
+}
+
+.account-hub.ticket-list {
+  margin-bottom: 0;
+}
+
+.account-section {
+  margin: 0;
+  padding: 1.5rem 0 1.15rem;
+  border-top: 1px solid var(--border);
+}
+
+.account-section:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.account-section:last-of-type {
+  padding-bottom: 0.5rem;
+}
+
+.account-section > .ticket-section {
+  margin: 0 0 0.85rem;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-transform: none;
+}
+
+.account-facts {
+  display: grid;
+  gap: 1rem;
+  margin: 0.4rem 0 0.35rem;
+}
+
+.account-facts div {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  gap: 0.75rem;
+  align-items: baseline;
+}
+
+.account-facts dt {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.account-facts dd {
+  margin: 0;
+}
+
+.chart-kind {
+  margin: 0;
+}
+
+.chart-panel {
+  margin: 0.85rem 0 0;
+  padding: 1rem 1.1rem 1.15rem;
+}
+
+.chart-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  margin: 0 0 0.85rem;
+}
+
+.chart-panel-head .ticket-section {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+}
+
+.analytics-grid .chart-panel {
+  margin-top: 0;
+}
+
+.chart-legend {
+  display: flex;
+  gap: 1rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.chart-swatch {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.35rem;
+  border-radius: 99px;
+  vertical-align: middle;
+}
+
+.chart-swatch-created {
+  background: var(--accent);
+}
+
+.chart-swatch-resolved {
+  background: var(--ok);
+}
+
+.chart-readout {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.line-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.chart-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.chart-axis {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.chart-line {
+  fill: none;
+  stroke-width: 2;
+}
+
+.chart-line-created {
+  stroke: var(--accent);
+}
+
+.chart-line-resolved {
+  stroke: var(--ok);
+}
+
+.chart-dot-created {
+  fill: var(--accent);
+}
+
+.chart-dot-resolved {
+  fill: var(--ok);
+}
+
+.column-chart {
+  margin-top: 0.25rem;
+}
+
+.column-plot {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 0.2rem;
+  align-items: end;
+}
+
+.column-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.column-slot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  height: 9rem;
+}
+
+.column-track {
+  position: relative;
+  flex: 1 1 0;
+  height: 100%;
+  max-width: 0.7rem;
+}
+
+.column-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  min-height: 2px;
+  border-radius: 2px 2px 0 0;
+}
+
+.column-bar-created,
+.column-bar-net {
+  background: var(--accent);
+}
+
+.column-bar-resolved {
+  background: var(--ok);
+}
+
+.column-bar.is-negative {
+  background: var(--danger);
+  border-radius: 0 0 2px 2px;
+}
+
+.column-label {
+  min-height: 1rem;
+  color: var(--muted);
+  font-size: 0.65rem;
+  text-align: center;
+}
+
+.column-group.is-active .column-label {
+  color: var(--text);
+}
+
+.bar-list {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bar-list-row {
+  display: grid;
+  grid-template-columns: minmax(6.5rem, 9rem) 1fr auto;
+  gap: 0.65rem;
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+}
+
+.bar-list-label {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar-list-track {
+  height: 0.45rem;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--elevated);
+}
+
+.bar-list-fill {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 99px;
+  background: var(--accent);
+}
+
+.bar-list-fill.is-negative {
+  background: var(--danger);
+}
+
+.bar-list-value {
+  min-width: 1.5rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.settings-hub {
+  display: grid;
+  gap: 0.75rem;
+}
+
+@media (min-width: 768px) {
+  .settings-hub {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.settings-hub .ticket-row {
+  align-items: flex-start;
+  min-height: 4.75rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.settings-hub .ticket-row::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 0.42rem;
+  height: 0.42rem;
+  margin: 0.55rem 0 0 auto;
+  border-right: 1.6px solid var(--muted);
+  border-bottom: 1.6px solid var(--muted);
+  transform: rotate(-45deg);
+}
+
+.handover-create {
+  margin-bottom: 1.5rem;
+}
+
+.handover-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin: 0 0 1.5rem;
+}
+
+.handover-empty .muted {
+  margin: 0;
+}
+
+.section-empty {
+  margin: 0 0 1.5rem;
 }
 
 .settings-form .ticket-panel {
@@ -1579,10 +1996,18 @@
   margin-bottom: 0;
 }
 
+.users-toolbar {
+  margin: 0 0 1rem;
+}
+
+.users-toolbar .chip-row {
+  margin-bottom: 0.75rem;
+}
+
 .user-create {
-  margin-top: 2.5rem;
-  padding-top: 2rem;
-  border-top: 1px solid var(--border);
+  margin: 0 0 1.5rem;
+  padding: 0;
+  border: 0;
 }
 
 .user-create .handover-form.ticket-panel {
@@ -1595,10 +2020,6 @@
 
 .handover-create .ticket-panel .handover-form {
   margin-top: 0;
-}
-
-.user-create + .meta {
-  margin-top: 1.5rem;
 }
 
 .audit summary {

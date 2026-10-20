@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  accountHubItems,
   canViewTechnician,
   myTicketsPath,
   profileAssignedFilter,
@@ -45,6 +46,24 @@ describe("my tickets path", () => {
 
   it("opens a technician's assigned tickets in the queue", () => {
     expect(technicianQueuePath("mid-1")).toBe("/?assigned=mid-1&status=Open");
+  });
+});
+
+describe("account hub", () => {
+  it("gives clients tickets and password", () => {
+    expect(accountHubItems("client").map((item) => item.id)).toEqual(["tickets", "password"]);
+    expect(accountHubItems("client")[0]?.to).toBe("/");
+  });
+
+  it("adds activity for technicians", () => {
+    expect(accountHubItems("junior").map((item) => item.id)).toEqual([
+      "tickets",
+      "activity",
+      "password",
+    ]);
+    expect(accountHubItems("admin").find((item) => item.id === "tickets")?.to).toBe(
+      "/?filter=mine",
+    );
   });
 });
 

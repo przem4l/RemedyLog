@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import { AnalyticsCharts } from "../analytics/AnalyticsCharts";
@@ -62,6 +62,7 @@ export function AnalyticsPage() {
             <h2 id="analytics-overview-title" className="ticket-section">
               Overview
             </h2>
+            <p className="muted">Live tickets. Charts below follow the selected range.</p>
             <div className="analytics-metrics">
               <MetricStrip cells={overviewMetrics(overview)} />
             </div>
@@ -72,31 +73,14 @@ export function AnalyticsPage() {
             created={created}
             resolved={resolved}
             bottlenecks={bottlenecks}
-          />
-          <section className="analytics-section" aria-labelledby="analytics-workload-title">
-            <h2 id="analytics-workload-title" className="ticket-section">
-              Workload
-            </h2>
-            {workload.length === 0 ? (
-              <p className="queue-empty muted">No technicians with active tickets.</p>
-            ) : (
-              <ul className="ticket-list">
-                {workload.map((row) => (
-                  <li key={row.id}>
-                    <Link
-                      to={`/account/${row.id}${searchParams.toString() ? `?${searchParams}` : ""}`}
-                      className="ticket-row"
-                    >
-                      <span className="ticket-copy">
-                        <span className="ticket-title">{row.email}</span>
-                        <span className="ticket-meta">{row.active_tickets} active</span>
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+            workload={workload}
+            workloadLinks={Object.fromEntries(
+              workload.map((row) => [
+                row.id,
+                `/account/${row.id}${searchParams.toString() ? `?${searchParams}` : ""}`,
+              ]),
             )}
-          </section>
+          />
         </>
       ) : null}
     </main>
