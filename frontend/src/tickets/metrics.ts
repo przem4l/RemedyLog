@@ -6,7 +6,7 @@ export type MetricCell = {
   label: string;
   value: string;
   hint?: string;
-  tone?: "default" | "accent" | "danger" | "muted";
+  tone?: "default" | "accent" | "danger" | "muted" | "warn";
 };
 
 export function formatBreachRate(rate: number): string {

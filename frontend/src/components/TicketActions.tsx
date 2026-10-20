@@ -1,6 +1,20 @@
 import type { TicketAction, TicketActionId } from "../tickets/actions";
 import { useConfirmAction } from "./useConfirmAction";
 
+function actionClass(id: TicketActionId, compact?: boolean): string {
+  const size = compact ? "pill pill-inline" : "pill";
+  if (id === "restore") {
+    return `${size} pill-ok`;
+  }
+  if (id === "delete_forever") {
+    return `${size} pill-danger pill-solid`;
+  }
+  if (id === "delete") {
+    return `${size} pill-danger`;
+  }
+  return size;
+}
+
 export function TicketActions({
   primary,
   overflow,
@@ -24,7 +38,7 @@ export function TicketActions({
     <div className={compact ? "ticket-actions ticket-actions-compact" : "ticket-actions"}>
       {primary ? (
         <button
-          className={compact ? "pill pill-inline" : "pill"}
+          className={actionClass(primary.id, compact)}
           type="button"
           disabled={busy}
           onClick={() => request(primary.id, () => onAction(primary.id))}
@@ -37,11 +51,7 @@ export function TicketActions({
           {overflow.map((action) => (
             <button
               key={action.id}
-              className={
-                action.id === "delete" || action.id === "delete_forever"
-                  ? "pill pill-inline pill-danger"
-                  : "pill pill-inline"
-              }
+              className={actionClass(action.id, compact)}
               type="button"
               disabled={busy}
               onClick={() => request(action.id, () => onAction(action.id))}

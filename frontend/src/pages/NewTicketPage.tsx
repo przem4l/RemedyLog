@@ -147,17 +147,17 @@ export function NewTicketPage() {
               required
             />
           </label>
-          <section className="ticket-panel">
-            <label className="field">
-              <span>Description</span>
+          <label className="field ticket-create-body">
+            <span>Description</span>
+            <div className="ticket-panel">
               <AutosizeTextarea
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
                 maxLength={10000}
                 required
               />
-            </label>
-          </section>
+            </div>
+          </label>
           <div className="queue-facets ticket-create-facets">
             <label className="field">
               <span>Priority</span>

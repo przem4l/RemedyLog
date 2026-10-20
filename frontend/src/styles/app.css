@@ -23,11 +23,6 @@
 
 .auth-mark {
   margin: 0 0 0.35rem;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .auth-title {
@@ -127,11 +122,6 @@
 .dock-brand {
   margin: 0 0 10px;
   padding: 0 10px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .dock-spacer {
@@ -238,9 +228,27 @@
   margin-bottom: 1.25rem;
 }
 
-.field span {
-  color: var(--muted);
-  font-size: 1rem;
+.auth-mark,
+.dock-brand,
+.field > span,
+.metric-label,
+.ticket-section,
+.ticket-panel-label,
+.queue-filters .field > label,
+.queue-filters .field > span,
+.queue-facets .field > span,
+.user-filters .field > span,
+.ticket-create-body > span,
+.range-date span,
+.account-facts dt,
+.prop-row dt,
+.settings-fold summary,
+.audit summary {
+  color: var(--label);
+  font-size: var(--label-size);
+  font-weight: var(--label-weight);
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
 }
 
 .field input,
@@ -291,9 +299,12 @@
 .field-select-trigger {
   position: relative;
   appearance: none;
+  -webkit-appearance: none;
+  overflow: hidden;
   padding-right: 2.4rem;
   text-align: left;
   cursor: pointer;
+  box-shadow: none;
 }
 
 .field-select-trigger:disabled {
@@ -354,10 +365,17 @@
   cursor: pointer;
 }
 
-.field-select-option:hover,
+.field-select-option:hover {
+  background: var(--border);
+}
+
 .field-select-option.selected {
-  background: var(--surface);
-  color: var(--text);
+  color: var(--accent);
+  background: transparent;
+}
+
+.field-select-option.selected:hover {
+  background: var(--border);
 }
 
 .field-stepper {
@@ -484,12 +502,22 @@
 .checks {
   list-style: none;
   padding: 0;
-  margin: 0 0 1.5rem;
+  margin: 0.75rem 0 1.5rem;
+}
+
+.field .checks,
+.field + .checks {
+  margin: 0.65rem 0 0;
+}
+
+.ticket-panel .checks {
+  margin-bottom: 0;
 }
 
 .checks li {
   color: var(--muted);
   font-size: 0.85rem;
+  line-height: 1.35;
   margin-bottom: 0.35rem;
 }
 
@@ -531,20 +559,67 @@
 
 .ticket-pick {
   display: flex;
-  align-items: flex-start;
-  gap: 0.65rem;
+  align-items: center;
+  gap: 0.75rem;
 }
 
 .ticket-check {
   display: flex;
-  margin: 0.95rem 0 0;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
   cursor: pointer;
+}
+
+.ticket-check input {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--elevated);
+  cursor: pointer;
+}
+
+.ticket-check input:checked {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%23fff' stroke-width='2' d='M2 6.5l2.5 2.5L10 3.5'/%3E%3C/svg%3E");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 0.7rem;
+}
+
+.ticket-check input:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .ticket-pick > .ticket-row,
 .ticket-pick > .trash-item {
   flex: 1 1 12rem;
   min-width: 0;
+}
+
+.page-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.page-head-actions .pill {
+  box-sizing: border-box;
+  min-height: 2.5625rem;
+  padding: 0.55rem 1rem;
+  border: 1px solid transparent;
+}
+
+.page-head-actions .pill-inline {
+  border-color: var(--border);
 }
 
 .queue-title {
@@ -597,15 +672,6 @@
 .queue-facets .field,
 .queue-search.field {
   margin-bottom: 0;
-}
-
-.queue-filters .field > label,
-.queue-filters .field > span,
-.queue-facets .field > span {
-  color: var(--muted);
-  font-size: 0.75rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .queue-search {
@@ -688,6 +754,9 @@
 .ticket-row .pill-inline {
   flex: 0 0 auto;
   margin-left: auto;
+  box-sizing: border-box;
+  min-height: 2.5625rem;
+  padding: 0.55rem 1rem;
 }
 
 .user-role {
@@ -742,6 +811,19 @@
   margin-top: 0;
 }
 
+.ticket-panel .handover-form .field {
+  margin-bottom: 0.85rem;
+}
+
+.handover-row:has(+ .ticket-panel) {
+  border-bottom: 0;
+  padding-bottom: 0.25rem;
+}
+
+.ticket-list > li:has(> .handover-row) > .ticket-panel {
+  margin-top: 0.5rem;
+}
+
 .handover-section {
   margin-top: 2.5rem;
 }
@@ -792,6 +874,10 @@
   color: var(--danger);
 }
 
+.sla-warn {
+  color: var(--warn);
+}
+
 .sla-muted {
   color: var(--muted);
 }
@@ -807,6 +893,23 @@
 .pill-danger {
   color: var(--danger);
   border-color: var(--danger);
+}
+
+.pill-ok {
+  background: color-mix(in srgb, var(--ok) 18%, var(--elevated));
+  border: 0;
+  color: var(--ok);
+}
+
+.pill-danger.pill-solid {
+  background: color-mix(in srgb, var(--danger) 18%, var(--elevated));
+  border: 0;
+  color: var(--danger);
+}
+
+.pill-inline.pill-ok,
+.pill-inline.pill-danger.pill-solid {
+  padding: 0.65rem 1rem;
 }
 
 .metric-strip {
@@ -825,10 +928,6 @@
 
 .metric-label {
   margin: 0 0 0.35rem;
-  color: var(--muted);
-  font-size: 0.75rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .metric-value {
@@ -844,6 +943,10 @@
 
 .metric-value.danger {
   color: var(--danger);
+}
+
+.metric-value.warn {
+  color: var(--warn);
 }
 
 .metric-value.ok {
@@ -923,36 +1026,52 @@
 }
 
 .analytics-range {
-  margin-top: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.65rem;
+  margin-top: 0;
+}
+
+.analytics-range .chip-row {
+  flex: 1 0 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  margin: 0;
+}
+
+.analytics-range .chip {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .range-dates {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem 1rem;
-  margin-top: 0.75rem;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-left: auto;
 }
 
 .range-date {
   display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  color: var(--muted);
-  font-size: 0.7rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.35rem;
 }
 
 .range-date input[type="date"] {
+  width: 8.6rem;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
+  border-radius: 6px;
+  background: var(--elevated);
   color: var(--text);
   font: inherit;
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   letter-spacing: 0;
   text-transform: none;
-  padding: 0.4rem 0.75rem;
+  padding: 0.25rem 0.45rem;
   color-scheme: dark;
 }
 
@@ -1180,6 +1299,11 @@
   border-color: var(--danger);
 }
 
+.chip.chip-warn {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
 .chip.chip-ok {
   color: var(--ok);
   border-color: var(--ok);
@@ -1197,14 +1321,16 @@
   border-radius: var(--radius);
 }
 
+.ticket-panel .field input,
+.ticket-panel .field textarea,
+.ticket-panel .field-select-trigger,
+.ticket-panel .field-stepper {
+  background: var(--elevated);
+}
+
 .ticket-panel-label,
 .ticket-section {
   margin: 0 0 0.5rem;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .ticket-body {
@@ -1230,7 +1356,7 @@
 }
 
 .prop-row dt {
-  color: var(--muted);
+  margin: 0;
 }
 
 .prop-row dd {
@@ -1283,23 +1409,31 @@
   margin: 0 0 1rem;
 }
 
-.ticket-create .ticket-panel .field {
-  margin-bottom: 0;
+.ticket-create-body {
+  margin-bottom: 1rem;
 }
 
-.ticket-create .ticket-panel .field > span {
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.ticket-create-body .ticket-panel {
+  margin: 0;
 }
 
-.ticket-create .ticket-panel textarea {
+.ticket-create-body .ticket-panel:focus-within {
+  outline: 1px solid var(--accent);
+}
+
+.ticket-create-body textarea {
   min-height: 7rem;
+  width: 100%;
   background: transparent;
   border: 0;
   padding: 0;
+  color: inherit;
+  font: inherit;
+  resize: none;
+}
+
+.ticket-create-body textarea:focus {
+  outline: none;
 }
 
 .ticket-create-facets {
@@ -1614,6 +1748,46 @@
   margin: 0;
 }
 
+.sla-table-wrap {
+  overflow-x: auto;
+}
+
+.sla-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.sla-table th,
+.sla-table td {
+  padding: 0.5rem 0.65rem;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.sla-table th[scope="col"] {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.sla-table th[scope="row"],
+.sla-table th[scope="col"]:first-child {
+  text-align: left;
+}
+
+.sla-table tbody th {
+  font-weight: 500;
+}
+
+.sla-table .is-danger {
+  color: var(--danger);
+}
+
+.sla-table .is-warn {
+  color: var(--warn);
+}
+
 .account-hub {
   margin-top: 0.75rem;
 }
@@ -1639,11 +1813,6 @@
 
 .account-section > .ticket-section {
   margin: 0 0 0.85rem;
-  color: var(--text);
-  font-size: 0.95rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  text-transform: none;
 }
 
 .account-facts {
@@ -1661,10 +1830,6 @@
 
 .account-facts dt {
   margin: 0;
-  color: var(--muted);
-  font-size: 0.75rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .account-facts dd {
@@ -1691,9 +1856,6 @@
 
 .chart-panel-head .ticket-section {
   margin: 0;
-  color: var(--text);
-  font-size: 0.72rem;
-  letter-spacing: 0.06em;
 }
 
 .analytics-grid .chart-panel {
@@ -1954,11 +2116,6 @@
 
 .settings-fold summary {
   cursor: pointer;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .fold .queue-empty {
@@ -1983,13 +2140,6 @@
 
 .user-filters .field {
   margin-bottom: 0;
-}
-
-.user-filters .field > span {
-  color: var(--muted);
-  font-size: 0.75rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .fold .ticket-list {
@@ -2024,11 +2174,6 @@
 
 .audit summary {
   cursor: pointer;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .fold summary {

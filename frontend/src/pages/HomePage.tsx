@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
-import { BulkBar } from "../components/BulkBar";
 import { FilterChips } from "../components/FilterChips";
 import { MetricStrip } from "../components/MetricStrip";
 import { Select } from "../components/Select";
@@ -289,9 +288,48 @@ export function HomePage() {
       )
     : [];
 
+  const allVisibleSelected =
+    Boolean(tickets?.length) && visibleSelected.length === (tickets?.length ?? 0);
+
   return (
     <main className="page page-app">
-      <h1 className="queue-title">Queue</h1>
+      <div className="page-head">
+        <h1 className="queue-title">Queue</h1>
+        {picking ? (
+          <div className="page-head-actions">
+            <button
+              className="pill ticket-create-submit"
+              type="button"
+              disabled={busy || Boolean(claimingId) || visibleSelected.length === 0}
+              onClick={() => request("delete", () => void bulkTrash(), visibleSelected.length)}
+            >
+              Confirm
+            </button>
+            <button
+              className="pill pill-inline"
+              type="button"
+              disabled={!tickets?.length}
+              onClick={() =>
+                setSelected(allVisibleSelected ? [] : (tickets ?? []).map((ticket) => ticket.id))
+              }
+            >
+              Select visible
+            </button>
+            <button className="pill pill-inline" type="button" onClick={stopPicking}>
+              Cancel
+            </button>
+          </div>
+        ) : tickets && tickets.length > 0 ? (
+          <button
+            className="pill ticket-create-submit"
+            type="button"
+            disabled={busy || Boolean(claimingId)}
+            onClick={() => setPicking(true)}
+          >
+            Delete
+          </button>
+        ) : null}
+      </div>
       {flash ? <p className="muted">{flash}</p> : null}
       {actionFlash ? <p className="muted">{actionFlash}</p> : null}
       {metrics ? (
@@ -389,64 +427,28 @@ export function HomePage() {
         </p>
       ) : null}
       {tickets && tickets.length > 0 ? (
-        <>
-          {picking ? (
-            <BulkBar
-              visibleCount={tickets.length}
-              selectedCount={visibleSelected.length}
-              onToggleVisible={(checked) =>
-                setSelected(checked ? tickets.map((ticket) => ticket.id) : [])
-              }
-            >
-              <button
-                className="pill pill-inline"
-                type="button"
-                disabled={busy || Boolean(claimingId) || visibleSelected.length === 0}
-                onClick={() => request("delete", () => void bulkTrash(), visibleSelected.length)}
-              >
-                Trash
-              </button>
-              <button className="pill pill-inline" type="button" onClick={stopPicking}>
-                Cancel
-              </button>
-            </BulkBar>
-          ) : (
-            <div className="bulk-bar">
-              <button
-                className="pill pill-inline"
-                type="button"
-                disabled={busy || Boolean(claimingId)}
-                onClick={() => setPicking(true)}
-              >
-                Bulk trash
-              </button>
-            </div>
-          )}
-          <ul className="ticket-list">
-            {tickets.map((ticket) => (
-              <li key={ticket.id} className={picking ? "ticket-pick" : undefined}>
-                {picking ? (
-                  <label className="ticket-check">
-                    <input
-                      type="checkbox"
-                      checked={selected.includes(ticket.id)}
-                      onChange={(event) => toggleSelected(ticket.id, event.target.checked)}
-                      aria-label={`Select ${ticket.title}`}
-                    />
-                  </label>
-                ) : null}
-                <TicketRow
-                  ticket={ticket}
-                  user={user ?? { id: "", role: "client" }}
-                  busy={claimingId === ticket.id}
-                  onClaim={
-                    picking ? undefined : () => request("assign", () => void claim(ticket.id))
-                  }
-                />
-              </li>
-            ))}
-          </ul>
-        </>
+        <ul className="ticket-list">
+          {tickets.map((ticket) => (
+            <li key={ticket.id} className={picking ? "ticket-pick" : undefined}>
+              <TicketRow
+                ticket={ticket}
+                user={user ?? { id: "", role: "client" }}
+                busy={claimingId === ticket.id}
+                onClaim={picking ? undefined : () => request("assign", () => void claim(ticket.id))}
+              />
+              {picking ? (
+                <label className="ticket-check">
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(ticket.id)}
+                    onChange={(event) => toggleSelected(ticket.id, event.target.checked)}
+                    aria-label={`Select ${ticket.title}`}
+                  />
+                </label>
+              ) : null}
+            </li>
+          ))}
+        </ul>
       ) : null}
       {hasMore ? (
         <button
