@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from "react";
 
-import { formatTimestamp, shortId } from "../tickets/format";
-import type { Comment } from "../types/api";
+import { formatTimestamp } from "../tickets/format";
+import type { Comment, User } from "../types/api";
+import { formatPerson } from "../users/display";
 
 export function TicketThread({
   comments,
   userId,
+  users,
   busy,
   error,
   onSend,
@@ -13,6 +15,7 @@ export function TicketThread({
 }: {
   comments: Comment[];
   userId: string;
+  users: User[];
   busy: boolean;
   error: string;
   onSend: (content: string) => Promise<void>;
@@ -41,7 +44,7 @@ export function TicketThread({
       {comments.map((comment) => (
         <article key={comment.id} className="comment ticket-panel">
           <p className="ticket-meta">
-            {comment.user_id === userId ? "You" : shortId(comment.user_id)}
+            {formatPerson(comment.user_id, users, userId)}
             {" · "}
             {formatTimestamp(comment.created_at)}
           </p>

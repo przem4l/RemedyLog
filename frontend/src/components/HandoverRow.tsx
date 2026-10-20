@@ -1,14 +1,19 @@
 import { Link } from "react-router";
 
 import { formatTimestamp, shortId } from "../tickets/format";
-import type { Handover } from "../types/api";
+import type { Handover, User } from "../types/api";
+import { formatPerson } from "../users/display";
 
 export function HandoverRow({
   handover,
+  users,
+  selfId,
   busy,
   actions,
 }: {
   handover: Handover;
+  users: User[];
+  selfId: string;
   busy: boolean;
   actions: { label: string; onClick: () => void }[];
 }) {
@@ -18,7 +23,8 @@ export function HandoverRow({
         Ticket {shortId(handover.ticket_id)}
       </Link>
       <p className="ticket-meta">
-        {shortId(handover.from_user)} → {shortId(handover.to_user)}
+        {formatPerson(handover.from_user, users, selfId)} →{" "}
+        {formatPerson(handover.to_user, users, selfId)}
       </p>
       <p className="ticket-meta">
         {handover.reason?.trim() ? handover.reason : "No reason"}

@@ -28,13 +28,15 @@ export function filterVipRoutings(
     }
     if (
       clientEmail &&
-      !routingAssigneeLabel(users, route.client_id).toLowerCase().includes(clientEmail)
+      !routingAssigneeLabel(users, route.client_id).toLowerCase().includes(clientEmail) &&
+      !(client?.email ?? "").toLowerCase().includes(clientEmail)
     ) {
       return false;
     }
     if (
       technicianEmail &&
-      !routingAssigneeLabel(users, route.technician_id).toLowerCase().includes(technicianEmail)
+      !routingAssigneeLabel(users, route.technician_id).toLowerCase().includes(technicianEmail) &&
+      !(technician?.email ?? "").toLowerCase().includes(technicianEmail)
     ) {
       return false;
     }

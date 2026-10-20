@@ -76,6 +76,16 @@ export function HandoversPage() {
           setMine([]);
         }
       }
+      try {
+        const people = await client.listUsers();
+        if (!cancelled) {
+          setStaffUsers(people);
+        }
+      } catch {
+        if (!cancelled) {
+          setStaffUsers((prev) => prev ?? []);
+        }
+      }
       if (!senior) {
         return;
       }
@@ -315,6 +325,8 @@ export function HandoversPage() {
                 <li key={handover.id}>
                   <HandoverRow
                     handover={handover}
+                    users={staffUsers ?? []}
+                    selfId={user?.id ?? ""}
                     busy={busyId === handover.id}
                     actions={[
                       {
@@ -348,6 +360,8 @@ export function HandoversPage() {
                   <li key={handover.id}>
                     <HandoverRow
                       handover={handover}
+                      users={staffUsers ?? []}
+                      selfId={user?.id ?? ""}
                       busy={busyId === handover.id}
                       actions={[
                         {

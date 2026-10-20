@@ -16,8 +16,8 @@ import {
   userTicketsPath,
   type UserRoleFilter,
 } from "../settings/users";
-import { shortId } from "../tickets/format";
 import type { User } from "../types/api";
+import { formatPerson } from "../users/display";
 
 export function SettingsUsersPage() {
   const { client } = useAuth();
@@ -265,7 +265,7 @@ export function SettingsUsersPage() {
                       <span className="ticket-copy">
                         <span className="ticket-title">{user.email}</span>
                         <span className="ticket-meta">
-                          {shortId(user.id)}
+                          {formatPerson(user.id, users)}
                           {" · "}
                           <Link className="link" to={userAccountPath(user.id)}>
                             Account

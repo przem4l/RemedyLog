@@ -55,7 +55,7 @@ describe("settings hub lines", () => {
         { role_name: "senior", max_concurrent_tickets: 10, updated_at: "" },
         { role_name: "admin", max_concurrent_tickets: 999, updated_at: "" },
       ]),
-    ).toBe("junior 3 · mid 5 · senior 10");
+    ).toBe("Junior 3 · Mid 5 · Senior 10");
   });
 
   it("counts rules mappings and accounts", () => {

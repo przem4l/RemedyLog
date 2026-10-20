@@ -24,7 +24,7 @@ describe("VIP settings", () => {
       user("j1", "junior", "junior@ghost.local"),
     ];
     expect(vipLine({ id: "v1", client_id: "c1", technician_id: "j1", created_at: "" }, users)).toBe(
-      "client@ghost.local → junior@ghost.local",
+      "Client (c1) → Junior (j1)",
     );
   });
 });
