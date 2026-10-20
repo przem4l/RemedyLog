@@ -61,7 +61,7 @@ Compose sets `SEED_DEMO=1`. On API startup (and only then, never when `ENV=produ
 | `client2@ghost.local` | `client2` | client |
 | `client3@ghost.local` | `client3` | client |
 
-Start as **`senior@ghost.local` / `senior`**: open the queue (`[demo]` tickets, including unassigned Open), Analytics (14-day volume), a technician account under Analytics → Workload, Handovers (pending), and Settings (routing and VIP already populated). Switch to `client@ghost.local` to create a ticket; `junior@ghost.local` to claim and request a handover. Extra clients exist so VIP and owner mix can be tested.
+Start as **`senior@ghost.local` / `senior`**: open the queue (`[demo]` tickets, including unassigned Open), Analytics (live Overview / Capacity / Inbox; 14-day Categories and Volume), a technician account from Capacity, Handovers (pending), and Settings (routing and VIP already populated). Switch to `client@ghost.local` to create a ticket; `junior@ghost.local` to claim and request a handover. Extra clients exist so VIP and owner mix can be tested.
 
 Without `SEED_DEMO` the database is empty after migrate. There is no bootstrap admin: `POST /api/users` requires an existing admin, so you cannot create the first user from the UI.
 
@@ -71,7 +71,7 @@ Kubernetes keeps `SEED_DEMO: "0"`. Users created later in Settings must **Update
 
 ### Console
 
-After login you get a dark, role-aware UI: ticket queue (All / Mine / Inbox / Paused / Breached, poll every 20s, bulk trash), ticket detail (comments, attachments, suspend/resume, resolve/approve/close, trash by owner or senior+), category suggestion on create, handovers (including **New handover** on `/handovers`), analytics for senior+ (CSS line and bar charts, range presets plus custom dates, workload links to a technician account), and settings (SLA, hours, routing, VIP, limits, users). Account is a hub: profile, workload, pages (Tickets, Activity for junior+, Password), and Sign out. Users, Routing, and VIP use the same list-first layout (Create in the header, filters always visible). Login also has **Update password** (first login) and **Forgot password**.
+After login you get a dark, role-aware UI. Queue: All / Mine / Inbox / Paused / Breached, poll every 20s, header **Delete** then Confirm / Select visible / Cancel (checkboxes on the row). Ticket detail: comments, attachments, suspend/resume, resolve/approve/close, trash by owner or senior+. People show as email local-part plus a short id (`Mid (b272703c)`, `You` for self). Create has category suggestion. Handovers include **New handover** on `/handovers`. Trash matches the queue: header Delete / Restore, row Restore / Delete forever; bulk is a loop of existing PUTs. Analytics (senior+): **live** Overview, Capacity (active / cap bar; uncapped 999 is `—`), and Inbox (priority split, oldest five); Categories and Volume follow the range chips. Capacity links to a technician account. Settings: SLA, hours, routing, VIP, limits, users. Account is a hub: profile, workload, pages (Tickets, Activity for junior+, Password), and Sign out. Users, Routing, and VIP use the same list-first layout (Create in the header, filters always visible). Login also has **Update password** (first login) and **Forgot password**.
 
 ### Platform
 
@@ -114,7 +114,7 @@ After a green CI on `main`, [`.github/workflows/cd.yaml`](.github/workflows/cd.y
 - `DOCKER_USERNAME/remedylog-ml:<VERSION>` + `:latest` + `:<git-sha>`
 - `DOCKER_USERNAME/remedylog-frontend:<VERSION>` + `:latest` + `:<git-sha>`
 
-`<VERSION>` is the SemVer in the root [`VERSION`](VERSION) file (currently `0.10.0`). CD stops at the registry; it does not apply `k8s/` or roll the cluster. Manifests pin that same SemVer (`przem4l/remedylog-backend:0.10.0`, `…-ml:0.10.0`, `…-frontend:0.10.0`) — not `:latest`. Apply [`k8s/`](k8s/) yourself after a push. Required GitHub secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`.
+`<VERSION>` is the SemVer in the root [`VERSION`](VERSION) file (currently `0.11.0`). CD stops at the registry; it does not apply `k8s/` or roll the cluster. Manifests pin that same SemVer (`przem4l/remedylog-backend:0.11.0`, `…-ml:0.11.0`, `…-frontend:0.11.0`) — not `:latest`. Apply [`k8s/`](k8s/) yourself after a push. Required GitHub secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`.
 
 ### Kubernetes
 
@@ -158,7 +158,7 @@ kubectl apply -f k8s/migrate-job.yaml
 kubectl wait --for=condition=complete job/db-migrate -n remedylog --timeout=120s
 ```
 
-Image tags in the Deployments and migrate Job are the SemVer in [`VERSION`](VERSION) (`0.10.0` now). Bump `VERSION` and these four files together:
+Image tags in the Deployments and migrate Job are the SemVer in [`VERSION`](VERSION) (`0.11.0` now). Bump `VERSION` and these four files together:
 
 - `k8s/backend-deployment.yaml`
 - `k8s/ml-deployment.yaml`

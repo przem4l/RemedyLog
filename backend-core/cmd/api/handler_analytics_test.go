@@ -19,6 +19,11 @@ func expectOverviewTrend(db *database.MockQuerier) {
 	db.EXPECT().GetCategoryBottlenecks(gomock.Any(), gomock.Any()).Return([]database.GetCategoryBottlenecksRow{}, nil).AnyTimes()
 }
 
+func expectOverviewInbox(db *database.MockQuerier, counts []database.GetInboxPriorityCountsRow) {
+	db.EXPECT().GetInboxPriorityCounts(gomock.Any()).Return(counts, nil).AnyTimes()
+	db.EXPECT().GetOldestInboxTickets(gomock.Any()).Return(nil, nil).AnyTimes()
+}
+
 func TestHandlerAnalyticsOverview(t *testing.T) {
 	testUserSenior := database.User{ID: uuid.New(), Role: "senior"}
 	testUserJunior := database.User{ID: uuid.New(), Role: "junior"}
@@ -37,6 +42,10 @@ func TestHandlerAnalyticsOverview(t *testing.T) {
 			query: "",
 			setupMocks: func(db *database.MockQuerier) {
 				expectOverviewTrend(db)
+				expectOverviewInbox(db, []database.GetInboxPriorityCountsRow{
+					{Priority: "High", TicketCount: 2},
+					{Priority: "Low", TicketCount: 1},
+				})
 				db.EXPECT().GetTeamStats(gomock.Any()).Return(database.GetTeamStatsRow{TotalTickets: 100}, nil).AnyTimes()
 				db.EXPECT().GetSLABreachRate(gomock.Any()).Return(database.GetSLABreachRateRow{BreachedCount: 5}, nil).AnyTimes()
 				db.EXPECT().GetWorkloadDistribution(gomock.Any()).Return([]database.GetWorkloadDistributionRow{}, nil).AnyTimes()
@@ -44,6 +53,7 @@ func TestHandlerAnalyticsOverview(t *testing.T) {
 					{
 						ID:            uuid.MustParse("11111111-1111-1111-1111-111111111111"),
 						Email:         "junior@ghost.local",
+						Cap:           3,
 						ActiveTickets: 3,
 						Breached:      1,
 						AtRisk:        1,
@@ -72,6 +82,14 @@ func TestHandlerAnalyticsOverview(t *testing.T) {
 				if len(sla) != 1 {
 					t.Errorf("sla_by_assignee n=%d", len(sla))
 				}
+				row, _ := sla[0].(map[string]interface{})
+				if row["cap"].(float64) != 3 {
+					t.Errorf("cap %v", row["cap"])
+				}
+				inbox, _ := stats["inbox"].(map[string]interface{})
+				if inbox["total"].(float64) != 3 {
+					t.Errorf("inbox.total %v", inbox["total"])
+				}
 			},
 		},
 		{
@@ -80,6 +98,7 @@ func TestHandlerAnalyticsOverview(t *testing.T) {
 			query: "range=7d",
 			setupMocks: func(db *database.MockQuerier) {
 				expectOverviewTrend(db)
+				expectOverviewInbox(db, nil)
 				db.EXPECT().GetTeamStats(gomock.Any()).Return(database.GetTeamStatsRow{}, nil).AnyTimes()
 				db.EXPECT().GetSLABreachRate(gomock.Any()).Return(database.GetSLABreachRateRow{}, nil).AnyTimes()
 				db.EXPECT().GetWorkloadDistribution(gomock.Any()).Return(nil, nil).AnyTimes()

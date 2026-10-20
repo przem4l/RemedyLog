@@ -3,10 +3,9 @@ import type { ReactNode } from "react";
 import { BarList } from "./BarList";
 import { ColumnChart } from "./ColumnChart";
 import { RangeControls } from "./RangeChips";
-import { SlaTable } from "./SlaTable";
 import { formatBucketLabel, analyticsRangeLabel, seriesTotal, type AnalyticsRange } from "./range";
 import { alignedBuckets, categoryCounts } from "./series";
-import type { AnalyticsBucket, BottleneckRow, SlaAssigneeRow } from "../types/api";
+import type { AnalyticsBucket, BottleneckRow } from "../types/api";
 
 export function AnalyticsCharts({
   range,
@@ -14,8 +13,6 @@ export function AnalyticsCharts({
   created,
   resolved,
   bottlenecks,
-  sla,
-  slaLinks,
   volumeCaption = "Resolved counts tickets in Solved, Client Approved, or Closed by updated time.",
   categoryCaption = "Created tickets in the selected range, trash excluded.",
   headingPrefix = "analytics",
@@ -25,8 +22,6 @@ export function AnalyticsCharts({
   created: AnalyticsBucket[];
   resolved: AnalyticsBucket[];
   bottlenecks: BottleneckRow[];
-  sla?: SlaAssigneeRow[];
-  slaLinks?: Record<string, string>;
   volumeCaption?: string;
   categoryCaption?: string;
   headingPrefix?: string;
@@ -40,34 +35,13 @@ export function AnalyticsCharts({
       <div className="analytics-toolbar" id={`${headingPrefix}-range`}>
         <RangeControls range={range} onChange={onRangeChange} />
       </div>
-      {sla ? (
-        <div className="analytics-grid">
-          <ChartCard
-            id={`${headingPrefix}-sla-title`}
-            title="SLAs"
-            caption="Active assigned tickets. At risk is a live deadline within 8 hours. Paused is excluded from breach and at risk."
-          >
-            <SlaTable rows={sla} links={slaLinks} />
-          </ChartCard>
-          <ChartCard
-            id={`${headingPrefix}-categories-title`}
-            title="Categories"
-            caption={categoryCaption}
-          >
-            <BarList rows={categories} empty="No tickets in this range." />
-          </ChartCard>
-        </div>
-      ) : (
-        <div className="analytics-grid">
-          <ChartCard
-            id={`${headingPrefix}-categories-title`}
-            title="Categories"
-            caption={categoryCaption}
-          >
-            <BarList rows={categories} empty="No tickets in this range." />
-          </ChartCard>
-        </div>
-      )}
+      <ChartCard
+        id={`${headingPrefix}-categories-title`}
+        title="Categories"
+        caption={categoryCaption}
+      >
+        <BarList rows={categories} empty="No tickets in this range." />
+      </ChartCard>
       <section className="analytics-section" aria-labelledby={`${headingPrefix}-volume-title`}>
         <div className="ticket-panel chart-panel">
           <div className="chart-panel-head">
@@ -119,7 +93,7 @@ function ChartLegend() {
   );
 }
 
-function ChartCard({
+export function ChartCard({
   id,
   title,
   caption,
@@ -127,7 +101,7 @@ function ChartCard({
 }: {
   id: string;
   title: string;
-  caption: string;
+  caption: ReactNode;
   children: ReactNode;
 }) {
   return (

@@ -1,27 +1,35 @@
+import { ticketPriorities } from "../tickets/catalog";
 import { formatBreachRate, type MetricCell } from "../tickets/metrics";
-import type { AnalyticsOverview, BottleneckRow, SlaAssigneeRow, WorkloadRow } from "../types/api";
+import type {
+  AnalyticsOverview,
+  BottleneckRow,
+  InboxSnapshot,
+  InboxTicketRow,
+  SlaAssigneeRow,
+  WorkloadRow,
+} from "../types/api";
 
 export function overviewMetrics(overview: AnalyticsOverview): MetricCell[] {
   return [
     {
       label: "Total",
       value: String(overview.total_tickets),
-      hint: "Live tickets. Trash is excluded.",
+      hint: "Live tickets, trash excluded. Not the selected range.",
     },
     {
       label: "Open",
       value: String(overview.open_tickets),
-      hint: "Still open and not assigned.",
+      hint: "Live inbox: open and unassigned.",
     },
     {
       label: "In progress",
       value: String(overview.in_progress_tickets),
-      hint: "Assigned and still open.",
+      hint: "Live assigned tickets that are still open.",
     },
     {
       label: "Resolved",
       value: String(overview.resolved_tickets),
-      hint: "Solved, client approved, or closed.",
+      hint: "All-time Solved, Client Approved, or Closed.",
     },
     slaBreachCell(overview.sla_breach_rate),
   ];
@@ -31,7 +39,7 @@ export function slaBreachCell(rate: number): MetricCell {
   return {
     label: "SLA breach",
     value: formatBreachRate(rate),
-    hint: "Resolved tickets that missed the deadline.",
+    hint: "All-time resolved tickets that missed the deadline.",
     tone: rate > 0 ? "danger" : "accent",
   };
 }
@@ -42,6 +50,83 @@ export function overviewWorkload(overview: AnalyticsOverview): WorkloadRow[] {
 
 export function overviewSla(overview: AnalyticsOverview): SlaAssigneeRow[] {
   return overview.sla_by_assignee ?? [];
+}
+
+export const emptyInbox: InboxSnapshot = {
+  total: 0,
+  by_priority: [],
+  oldest: [],
+};
+
+export function overviewInbox(overview: AnalyticsOverview): InboxSnapshot {
+  return overview.inbox ?? emptyInbox;
+}
+
+export function inboxPriorityRows(
+  inbox: InboxSnapshot,
+): { key: string; label: string; value: number }[] {
+  const counts = new Map(inbox.by_priority.map((row) => [row.priority, row.ticket_count]));
+  return ticketPriorities.map((priority) => ({
+    key: priority,
+    label: priority,
+    value: counts.get(priority) ?? 0,
+  }));
+}
+
+export const uncappedRoleLimit = 999;
+
+export function capacityIsUncapped(cap: number): boolean {
+  return cap <= 0 || cap >= uncappedRoleLimit;
+}
+
+export function capacityLoadLabel(active: number, cap: number): string {
+  if (capacityIsUncapped(cap)) {
+    return `${active} / —`;
+  }
+  return `${active} / ${cap}`;
+}
+
+export function capacityFillPercent(active: number, cap: number): number {
+  if (capacityIsUncapped(cap) || active <= 0) {
+    return 0;
+  }
+  return Math.min(100, Math.round((active / cap) * 100));
+}
+
+export function capacityBarTone(active: number, cap: number): "is-danger" | "is-warn" | "" {
+  if (capacityIsUncapped(cap)) {
+    return "";
+  }
+  if (active >= cap) {
+    return "is-danger";
+  }
+  if (active / cap >= 0.8) {
+    return "is-warn";
+  }
+  return "";
+}
+
+export function formatWaiting(iso: string, now = new Date()): string {
+  const started = new Date(iso).getTime();
+  if (Number.isNaN(started)) {
+    return iso;
+  }
+  const minutes = Math.max(0, Math.floor((now.getTime() - started) / 60_000));
+  if (minutes < 1) {
+    return "<1m";
+  }
+  if (minutes < 60) {
+    return `${minutes}m`;
+  }
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) {
+    return `${hours}h`;
+  }
+  return `${Math.floor(hours / 24)}d`;
+}
+
+export function inboxOldest(inbox: InboxSnapshot): InboxTicketRow[] {
+  return inbox.oldest ?? [];
 }
 
 export function overviewBottlenecks(overview: AnalyticsOverview): BottleneckRow[] {

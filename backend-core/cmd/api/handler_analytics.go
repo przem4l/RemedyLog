@@ -106,6 +106,18 @@ func (cfg *apiConfig) handlerAnalyticsOverview(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	inboxCounts, err := cfg.DB.GetInboxPriorityCounts(ctx)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch inbox stats", err)
+		return
+	}
+
+	inboxOldest, err := cfg.DB.GetOldestInboxTickets(ctx)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't fetch inbox tickets", err)
+		return
+	}
+
 	type analyticsOverviewResponse struct {
 		TotalTickets      int64            `json:"total_tickets"`
 		OpenTickets       int64            `json:"open_tickets"`
@@ -114,6 +126,7 @@ func (cfg *apiConfig) handlerAnalyticsOverview(w http.ResponseWriter, r *http.Re
 		SLABreachRate     float64          `json:"sla_breach_rate"`
 		Workload          []WorkloadRow    `json:"workload"`
 		SlaByAssignee     []SlaAssigneeRow `json:"sla_by_assignee"`
+		Inbox             InboxSnapshot    `json:"inbox"`
 		Bottlenecks       []BottleneckRow  `json:"bottlenecks"`
 		Range             string           `json:"range"`
 		Created           []TrendPoint     `json:"created"`
@@ -128,6 +141,7 @@ func (cfg *apiConfig) handlerAnalyticsOverview(w http.ResponseWriter, r *http.Re
 		SLABreachRate:     breachPercentage,
 		Workload:          databaseWorkloadToWorkload(workload),
 		SlaByAssignee:     databaseSlaAssigneeToSlaAssignee(slaByAssignee),
+		Inbox:             databaseInboxSnapshot(inboxCounts, inboxOldest),
 		Bottlenecks:       trend.Bottlenecks,
 		Range:             trend.Range,
 		Created:           trend.Created,

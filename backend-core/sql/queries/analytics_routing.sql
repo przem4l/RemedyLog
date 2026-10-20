@@ -50,6 +50,7 @@ ORDER BY active_tickets DESC;
 SELECT
     users.id,
     users.email,
+    COALESCE(role_settings.max_concurrent_tickets, 0)::bigint AS cap,
     COUNT(tickets.id)::bigint AS active_tickets,
     COUNT(*) FILTER (
         WHERE tickets.id IS NOT NULL
@@ -69,12 +70,39 @@ SELECT
           AND tickets.is_suspended = TRUE
     )::bigint AS paused
 FROM users
+LEFT JOIN role_settings ON role_settings.role_name = users.role
 LEFT JOIN tickets ON tickets.assigned_to = users.id
     AND tickets.status NOT IN ('Solved', 'Client Approved', 'Closed')
     AND tickets.deleted_at IS NULL
 WHERE users.role IN ('junior', 'mid', 'senior', 'admin')
-GROUP BY users.id, users.email
+GROUP BY users.id, users.email, role_settings.max_concurrent_tickets
 ORDER BY active_tickets DESC, users.email;
+
+-- name: GetInboxPriorityCounts :many
+SELECT
+    priority,
+    COUNT(*)::bigint AS ticket_count
+FROM tickets
+WHERE deleted_at IS NULL
+  AND status = 'Open'
+  AND assigned_to IS NULL
+GROUP BY priority
+ORDER BY CASE priority
+    WHEN 'Critical' THEN 0
+    WHEN 'High' THEN 1
+    WHEN 'Medium' THEN 2
+    WHEN 'Low' THEN 3
+    ELSE 4
+END;
+
+-- name: GetOldestInboxTickets :many
+SELECT id, title, priority, created_at
+FROM tickets
+WHERE deleted_at IS NULL
+  AND status = 'Open'
+  AND assigned_to IS NULL
+ORDER BY created_at ASC
+LIMIT 5;
 
 -- name: GetCategoryBottlenecks :many
 SELECT

@@ -56,6 +56,8 @@ type Querier interface {
 	GetGlobalActiveTicketsCount(ctx context.Context) (int64, error)
 	GetGlobalSetting(ctx context.Context, key string) (string, error)
 	GetHandover(ctx context.Context, id uuid.UUID) (TicketHandover, error)
+	GetInboxPriorityCounts(ctx context.Context) ([]GetInboxPriorityCountsRow, error)
+	GetOldestInboxTickets(ctx context.Context) ([]GetOldestInboxTicketsRow, error)
 	GetOldestTicketCreatedAt(ctx context.Context, assigneeID uuid.NullUUID) (time.Time, error)
 	GetPendingHandoversForUser(ctx context.Context, toUser uuid.UUID) ([]TicketHandover, error)
 	GetRefreshToken(ctx context.Context, token string) (RefreshToken, error)

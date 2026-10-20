@@ -392,6 +392,7 @@ func databaseWorkloadToWorkload(rows []database.GetWorkloadDistributionRow) []Wo
 type SlaAssigneeRow struct {
 	ID            uuid.UUID `json:"id"`
 	Email         string    `json:"email"`
+	Cap           int64     `json:"cap"`
 	ActiveTickets int64     `json:"active_tickets"`
 	Breached      int64     `json:"breached"`
 	AtRisk        int64     `json:"at_risk"`
@@ -404,6 +405,7 @@ func databaseSlaAssigneeToSlaAssignee(rows []database.GetAssigneeSlaStatsRow) []
 		out = append(out, SlaAssigneeRow{
 			ID:            row.ID,
 			Email:         row.Email,
+			Cap:           row.Cap,
 			ActiveTickets: row.ActiveTickets,
 			Breached:      row.Breached,
 			AtRisk:        row.AtRisk,
@@ -411,6 +413,50 @@ func databaseSlaAssigneeToSlaAssignee(rows []database.GetAssigneeSlaStatsRow) []
 		})
 	}
 	return out
+}
+
+type InboxPriorityCount struct {
+	Priority    string `json:"priority"`
+	TicketCount int64  `json:"ticket_count"`
+}
+
+type InboxTicketRow struct {
+	ID        uuid.UUID `json:"id"`
+	Title     string    `json:"title"`
+	Priority  string    `json:"priority"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type InboxSnapshot struct {
+	Total      int64                `json:"total"`
+	ByPriority []InboxPriorityCount `json:"by_priority"`
+	Oldest     []InboxTicketRow     `json:"oldest"`
+}
+
+func databaseInboxSnapshot(counts []database.GetInboxPriorityCountsRow, oldest []database.GetOldestInboxTicketsRow) InboxSnapshot {
+	byPriority := make([]InboxPriorityCount, 0, len(counts))
+	var total int64
+	for _, row := range counts {
+		total += row.TicketCount
+		byPriority = append(byPriority, InboxPriorityCount{
+			Priority:    row.Priority,
+			TicketCount: row.TicketCount,
+		})
+	}
+	tickets := make([]InboxTicketRow, 0, len(oldest))
+	for _, row := range oldest {
+		tickets = append(tickets, InboxTicketRow{
+			ID:        row.ID,
+			Title:     row.Title,
+			Priority:  row.Priority,
+			CreatedAt: row.CreatedAt,
+		})
+	}
+	return InboxSnapshot{
+		Total:      total,
+		ByPriority: byPriority,
+		Oldest:     tickets,
+	}
 }
 
 type BottleneckRow struct {

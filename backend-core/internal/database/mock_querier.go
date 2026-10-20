@@ -687,6 +687,36 @@ func (mr *MockQuerierMockRecorder) GetHandover(ctx, id any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetHandover", reflect.TypeOf((*MockQuerier)(nil).GetHandover), ctx, id)
 }
 
+// GetInboxPriorityCounts mocks base method.
+func (m *MockQuerier) GetInboxPriorityCounts(ctx context.Context) ([]GetInboxPriorityCountsRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetInboxPriorityCounts", ctx)
+	ret0, _ := ret[0].([]GetInboxPriorityCountsRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetInboxPriorityCounts indicates an expected call of GetInboxPriorityCounts.
+func (mr *MockQuerierMockRecorder) GetInboxPriorityCounts(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetInboxPriorityCounts", reflect.TypeOf((*MockQuerier)(nil).GetInboxPriorityCounts), ctx)
+}
+
+// GetOldestInboxTickets mocks base method.
+func (m *MockQuerier) GetOldestInboxTickets(ctx context.Context) ([]GetOldestInboxTicketsRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetOldestInboxTickets", ctx)
+	ret0, _ := ret[0].([]GetOldestInboxTicketsRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetOldestInboxTickets indicates an expected call of GetOldestInboxTickets.
+func (mr *MockQuerierMockRecorder) GetOldestInboxTickets(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetOldestInboxTickets", reflect.TypeOf((*MockQuerier)(nil).GetOldestInboxTickets), ctx)
+}
+
 // GetOldestTicketCreatedAt mocks base method.
 func (m *MockQuerier) GetOldestTicketCreatedAt(ctx context.Context, assigneeID uuid.NullUUID) (time.Time, error) {
 	m.ctrl.T.Helper()
