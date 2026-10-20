@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import { AnalyticsCharts } from "../analytics/AnalyticsCharts";
-import { overviewMetrics, overviewWorkload } from "../analytics/overview";
+import { overviewMetrics, overviewSla } from "../analytics/overview";
 import { parseAnalyticsRange, writeAnalyticsRange } from "../analytics/range";
 import { useAuth } from "../auth/AuthProvider";
 import { MetricStrip } from "../components/MetricStrip";
@@ -42,7 +42,7 @@ export function AnalyticsPage() {
     };
   }, [client, range]);
 
-  const workload = overview ? overviewWorkload(overview) : [];
+  const sla = overview ? overviewSla(overview) : [];
   const created = overview?.created ?? [];
   const resolved = overview?.resolved ?? [];
   const bottlenecks = overview?.bottlenecks ?? [];
@@ -73,9 +73,9 @@ export function AnalyticsPage() {
             created={created}
             resolved={resolved}
             bottlenecks={bottlenecks}
-            workload={workload}
-            workloadLinks={Object.fromEntries(
-              workload.map((row) => [
+            sla={sla}
+            slaLinks={Object.fromEntries(
+              sla.map((row) => [
                 row.id,
                 `/account/${row.id}${searchParams.toString() ? `?${searchParams}` : ""}`,
               ]),

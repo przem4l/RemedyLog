@@ -44,6 +44,15 @@ export type WorkloadRow = {
   active_tickets: number;
 };
 
+export type SlaAssigneeRow = {
+  id: string;
+  email: string;
+  active_tickets: number;
+  breached: number;
+  at_risk: number;
+  paused: number;
+};
+
 export type AnalyticsBucket = {
   t: string;
   count: number;
@@ -62,6 +71,7 @@ export type AnalyticsOverview = {
   in_progress_tickets: number;
   sla_breach_rate: number;
   workload?: WorkloadRow[];
+  sla_by_assignee?: SlaAssigneeRow[];
   bottlenecks?: BottleneckRow[];
   range?: string;
   created?: AnalyticsBucket[];

@@ -53,6 +53,7 @@ export function RangeControls({
             <span>From</span>
             <input
               type="date"
+              aria-label="From"
               max={today}
               value={from}
               onChange={(event) => {
@@ -67,6 +68,7 @@ export function RangeControls({
             <span>To</span>
             <input
               type="date"
+              aria-label="To"
               max={today}
               value={to}
               onChange={(event) => {

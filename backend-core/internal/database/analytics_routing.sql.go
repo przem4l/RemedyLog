@@ -202,6 +202,76 @@ func (q *Queries) GetAllRoutingRules(ctx context.Context) ([]RoutingRule, error)
 	return items, nil
 }
 
+const getAssigneeSlaStats = `-- name: GetAssigneeSlaStats :many
+SELECT
+    users.id,
+    users.email,
+    COUNT(tickets.id)::bigint AS active_tickets,
+    COUNT(*) FILTER (
+        WHERE tickets.id IS NOT NULL
+          AND tickets.is_suspended = FALSE
+          AND tickets.sla_deadline IS NOT NULL
+          AND tickets.sla_deadline <= NOW()
+    )::bigint AS breached,
+    COUNT(*) FILTER (
+        WHERE tickets.id IS NOT NULL
+          AND tickets.is_suspended = FALSE
+          AND tickets.sla_deadline IS NOT NULL
+          AND tickets.sla_deadline > NOW()
+          AND tickets.sla_deadline <= NOW() + interval '8 hours'
+    )::bigint AS at_risk,
+    COUNT(*) FILTER (
+        WHERE tickets.id IS NOT NULL
+          AND tickets.is_suspended = TRUE
+    )::bigint AS paused
+FROM users
+LEFT JOIN tickets ON tickets.assigned_to = users.id
+    AND tickets.status NOT IN ('Solved', 'Client Approved', 'Closed')
+    AND tickets.deleted_at IS NULL
+WHERE users.role IN ('junior', 'mid', 'senior', 'admin')
+GROUP BY users.id, users.email
+ORDER BY active_tickets DESC, users.email
+`
+
+type GetAssigneeSlaStatsRow struct {
+	ID            uuid.UUID
+	Email         string
+	ActiveTickets int64
+	Breached      int64
+	AtRisk        int64
+	Paused        int64
+}
+
+func (q *Queries) GetAssigneeSlaStats(ctx context.Context) ([]GetAssigneeSlaStatsRow, error) {
+	rows, err := q.db.QueryContext(ctx, getAssigneeSlaStats)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetAssigneeSlaStatsRow
+	for rows.Next() {
+		var i GetAssigneeSlaStatsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.ActiveTickets,
+			&i.Breached,
+			&i.AtRisk,
+			&i.Paused,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getCategoryBottlenecks = `-- name: GetCategoryBottlenecks :many
 SELECT
     category,

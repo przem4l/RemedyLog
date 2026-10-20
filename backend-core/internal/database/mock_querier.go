@@ -522,6 +522,21 @@ func (mr *MockQuerierMockRecorder) GetAllVIPRoutings(ctx any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAllVIPRoutings", reflect.TypeOf((*MockQuerier)(nil).GetAllVIPRoutings), ctx)
 }
 
+// GetAssigneeSlaStats mocks base method.
+func (m *MockQuerier) GetAssigneeSlaStats(ctx context.Context) ([]GetAssigneeSlaStatsRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetAssigneeSlaStats", ctx)
+	ret0, _ := ret[0].([]GetAssigneeSlaStatsRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetAssigneeSlaStats indicates an expected call of GetAssigneeSlaStats.
+func (mr *MockQuerierMockRecorder) GetAssigneeSlaStats(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAssigneeSlaStats", reflect.TypeOf((*MockQuerier)(nil).GetAssigneeSlaStats), ctx)
+}
+
 // GetAttachmentById mocks base method.
 func (m *MockQuerier) GetAttachmentById(ctx context.Context, id uuid.UUID) (TicketAttachment, error) {
 	m.ctrl.T.Helper()

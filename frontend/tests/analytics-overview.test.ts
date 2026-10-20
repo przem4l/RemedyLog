@@ -7,6 +7,7 @@ import {
   groupBottlenecks,
   overviewBottlenecks,
   overviewMetrics,
+  overviewSla,
   overviewWorkload,
   slaBreachCell,
 } from "../src/analytics/overview";
@@ -46,6 +47,34 @@ describe("analytics overview", () => {
         workload: [{ id: "u1", email: "mid@ghost.local", active_tickets: 3 }],
       }),
     ).toEqual([{ id: "u1", email: "mid@ghost.local", active_tickets: 3 }]);
+  });
+
+  it("returns SLA rows when the API includes sla_by_assignee", () => {
+    expect(overviewSla(overview)).toEqual([]);
+    expect(
+      overviewSla({
+        ...overview,
+        sla_by_assignee: [
+          {
+            id: "u1",
+            email: "mid@ghost.local",
+            active_tickets: 3,
+            breached: 1,
+            at_risk: 1,
+            paused: 0,
+          },
+        ],
+      }),
+    ).toEqual([
+      {
+        id: "u1",
+        email: "mid@ghost.local",
+        active_tickets: 3,
+        breached: 1,
+        at_risk: 1,
+        paused: 0,
+      },
+    ]);
   });
 
   it("keeps bottleneck order and scales bars to the largest count", () => {
