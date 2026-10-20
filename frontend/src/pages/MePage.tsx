@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { Link, useLocation, useParams, useSearchParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import { AnalyticsCharts } from "../analytics/AnalyticsCharts";
@@ -10,14 +10,14 @@ import {
   passwordRequirementsMessage,
   passwordUpdateError,
 } from "../auth/password";
-import { PasswordRequirements } from "../components/PasswordRequirements";
 import { MetricStrip } from "../components/MetricStrip";
+import { PasswordRequirements } from "../components/PasswordRequirements";
+import { SettingsActions } from "../components/SettingsActions";
 import { TicketRow } from "../components/TicketRow";
 import {
+  accountHubItems,
   canViewTechnician,
-  myTicketsPath,
   profileAssignedFilter,
-  recentTicketsFilter,
   splitAssignedTickets,
   technicianQueuePath,
 } from "../me/access";
@@ -29,6 +29,7 @@ const assignedPageSize = 25;
 
 export function MePage() {
   const { id } = useParams();
+  const location = useLocation();
   const { user, client, signOut, updatePassword } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const range = useMemo(
@@ -37,6 +38,12 @@ export function MePage() {
   );
   const targetId = id ?? user?.id;
   const self = Boolean(user && targetId === user.id);
+  const section =
+    !id && location.pathname === "/account/password"
+      ? "password"
+      : !id && location.pathname === "/account/activity"
+        ? "activity"
+        : "hub";
   const [stats, setStats] = useState<TechnicianStats | null>(null);
   const [limits, setLimits] = useState<RoleLimit[] | null>(null);
   const [profile, setProfile] = useState<User | null>(null);
@@ -46,15 +53,16 @@ export function MePage() {
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [recent, setRecent] = useState<Ticket[] | null>(null);
-  const [recentError, setRecentError] = useState("");
   const [assigned, setAssigned] = useState<Ticket[] | null>(null);
   const [assignedError, setAssignedError] = useState("");
   const [assignedHasMore, setAssignedHasMore] = useState(false);
   const [assignedBusy, setAssignedBusy] = useState(false);
 
   useEffect(() => {
-    if (!user || !targetId) {
+    if (!user || !targetId || section === "password") {
+      return;
+    }
+    if (self && section === "hub" && !can(user.role, "junior")) {
       return;
     }
     const viewer = user;
@@ -85,7 +93,7 @@ export function MePage() {
     return () => {
       cancelled = true;
     };
-  }, [client, range, targetId, user]);
+  }, [client, range, section, self, targetId, user]);
 
   useEffect(() => {
     if (!user || !targetId) {
@@ -151,34 +159,6 @@ export function MePage() {
     };
   }, [client, self, targetId, user]);
 
-  useEffect(() => {
-    if (!self || !user) {
-      return;
-    }
-    const viewer = user;
-    let cancelled = false;
-
-    async function loadRecent() {
-      setRecentError("");
-      setRecent(null);
-      try {
-        const page = await client.listTickets(5, 0, "", recentTicketsFilter(viewer.role));
-        if (!cancelled) {
-          setRecent(page);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setRecentError(err instanceof ApiError ? err.message : "Couldn't load tickets.");
-        }
-      }
-    }
-
-    void loadRecent();
-    return () => {
-      cancelled = true;
-    };
-  }, [client, self, user]);
-
   async function loadMoreAssigned() {
     if (!user || !targetId || !assigned || assignedBusy || !assignedHasMore) {
       return;
@@ -236,6 +216,7 @@ export function MePage() {
       : profileMetrics(stats, role || "junior", role && can(role, "junior") ? limits : null);
   const assignedSplit = assigned ? splitAssignedTickets(assigned) : null;
   const showCharts = Boolean(stats && can(user.role, "junior"));
+  const hubItems = accountHubItems(user.role);
 
   function setRange(next: typeof range) {
     setSearchParams(writeAnalyticsRange(next));
@@ -254,118 +235,142 @@ export function MePage() {
     />
   ) : null;
 
-  return (
-    <main className="page page-app">
-      <h1 className="queue-title">{self ? "Account" : (profile?.email ?? "Technician")}</h1>
-      {error ? <p className="error">{error}</p> : null}
-      {self ? (
-        <>
-          {metrics ? (
-            <div className="analytics-metrics">
-              <MetricStrip cells={metrics} />
+  if (self && section === "password") {
+    return (
+      <main className="page page-app">
+        <div className="page-col">
+          <h1 className="queue-title">Password</h1>
+          {flash ? <p className="muted">{flash}</p> : null}
+          {passwordError ? <p className="error">{passwordError}</p> : null}
+          <form className="settings-form" onSubmit={(event) => void onPasswordSubmit(event)}>
+            <div className="ticket-panel">
+              <label className="field" htmlFor="account-old-password">
+                <span>Old password</span>
+                <input
+                  id="account-old-password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={oldPassword}
+                  onChange={(event) => setOldPassword(event.target.value)}
+                  required
+                />
+              </label>
+              <label className="field" htmlFor="account-new-password">
+                <span>New password</span>
+                <input
+                  id="account-new-password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(event) => setNewPassword(event.target.value)}
+                  required
+                />
+              </label>
+              <PasswordRequirements password={newPassword} />
             </div>
-          ) : null}
-          {!metrics && !error ? <p className="muted">Loading…</p> : null}
-          <p className="ticket-title">{user.email}</p>
-          <p className="ticket-meta">{formatRole(user.role)}</p>
-          {charts}
-          <p className="account-tickets">
-            <Link className="link" to={myTicketsPath(user.role)}>
-              My tickets
-            </Link>
-          </p>
-          <section className="account-recent" aria-labelledby="account-recent-title">
-            <h2 id="account-recent-title" className="ticket-section">
-              Recent
-            </h2>
-            {recentError ? <p className="error">{recentError}</p> : null}
-            {recent === null && !recentError ? <p className="muted">Loading…</p> : null}
-            {recent && recent.length === 0 && !recentError ? (
-              <p className="queue-empty muted">
-                No tickets yet{" "}
-                {can(user.role, "junior") ? (
-                  <Link className="link" to={myTicketsPath(user.role)}>
-                    Queue
-                  </Link>
-                ) : (
-                  <Link className="link" to="/tickets/new">
-                    New ticket
-                  </Link>
-                )}
-              </p>
-            ) : null}
-            {recent && recent.length > 0 ? (
-              <ul className="ticket-list">
-                {recent.map((ticket) => (
-                  <li key={ticket.id}>
-                    <TicketRow ticket={ticket} user={user} />
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </section>
-          <details className="fold settings-fold account-password">
-            <summary>Password</summary>
-            <div className="fold-body">
-              {flash ? <p className="muted">{flash}</p> : null}
-              {passwordError ? <p className="error">{passwordError}</p> : null}
-              <form className="settings-form" onSubmit={(event) => void onPasswordSubmit(event)}>
-                <div className="ticket-panel">
-                  <label className="field" htmlFor="account-old-password">
-                    <span>Old password</span>
-                    <input
-                      id="account-old-password"
-                      type="password"
-                      autoComplete="current-password"
-                      value={oldPassword}
-                      onChange={(event) => setOldPassword(event.target.value)}
-                      required
-                    />
-                  </label>
-                  <label className="field" htmlFor="account-new-password">
-                    <span>New password</span>
-                    <input
-                      id="account-new-password"
-                      type="password"
-                      autoComplete="new-password"
-                      value={newPassword}
-                      onChange={(event) => setNewPassword(event.target.value)}
-                      required
-                    />
-                  </label>
-                  <PasswordRequirements password={newPassword} />
-                </div>
-                <button className="pill ticket-create-submit" type="submit" disabled={busy}>
-                  Update
-                </button>
-              </form>
-            </div>
-          </details>
-          <button
-            className="pill pill-inline account-sign-out"
-            type="button"
-            onClick={() => void signOut()}
-          >
-            Sign out
-          </button>
-        </>
-      ) : !error ? (
-        <>
-          <section className="analytics-section" aria-labelledby="account-overview-title">
-            <h2 id="account-overview-title" className="ticket-section">
-              Overview
-            </h2>
+            <SettingsActions backTo="/account" backLabel="Back to account">
+              <button className="pill ticket-create-submit" type="submit" disabled={busy}>
+                Update
+              </button>
+            </SettingsActions>
+          </form>
+        </div>
+      </main>
+    );
+  }
+
+  if (self && section === "activity") {
+    return (
+      <main className="page page-app">
+        <h1 className="queue-title">Activity</h1>
+        {error ? <p className="error">{error}</p> : null}
+        {!can(user.role, "junior") ? (
+          <p className="section-empty muted">Activity is for technicians.</p>
+        ) : (
+          <>
             {metrics ? (
               <div className="analytics-metrics">
                 <MetricStrip cells={metrics} />
               </div>
+            ) : null}
+            {!metrics && !error ? <p className="muted">Loading…</p> : null}
+            {charts}
+          </>
+        )}
+        <SettingsActions backTo="/account" backLabel="Back to account" />
+      </main>
+    );
+  }
+
+  if (self) {
+    return (
+      <main className="page page-app">
+        <h1 className="queue-title">Account</h1>
+        <section className="account-section" aria-labelledby="account-profile-title">
+          <h2 id="account-profile-title" className="ticket-section">
+            Profile
+          </h2>
+          <ProfileFacts email={user.email} role={user.role} />
+        </section>
+        <section className="account-section" aria-labelledby="account-workload-title">
+          <h2 id="account-workload-title" className="ticket-section">
+            Workload
+          </h2>
+          <p className="muted">Assigned work on this account.</p>
+          {error ? <p className="error">{error}</p> : null}
+          {metrics ? <MetricStrip cells={metrics} /> : null}
+          {!metrics && !error ? <p className="muted">Loading…</p> : null}
+        </section>
+        <section className="account-section" aria-labelledby="account-pages-title">
+          <h2 id="account-pages-title" className="ticket-section">
+            Pages
+          </h2>
+          <ul className="ticket-list settings-hub account-hub">
+            {hubItems.map((item) => (
+              <li key={item.id}>
+                <Link to={item.to} className="ticket-row">
+                  <span className="ticket-copy">
+                    <span className="ticket-title">{item.label}</span>
+                    <span className="ticket-meta">{item.line}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <button
+          className="pill ticket-create-submit account-sign-out"
+          type="button"
+          onClick={() => void signOut()}
+        >
+          Sign out
+        </button>
+      </main>
+    );
+  }
+
+  return (
+    <main className="page page-app">
+      <h1 className="queue-title">{profile?.email ?? "Technician"}</h1>
+      {error ? <p className="error">{error}</p> : null}
+      {!error ? (
+        <>
+          <section className="account-section" aria-labelledby="account-profile-title">
+            <h2 id="account-profile-title" className="ticket-section">
+              Profile
+            </h2>
+            {profile ? (
+              <ProfileFacts email={profile.email} role={profile.role} />
             ) : (
               <p className="muted">Loading…</p>
             )}
-            {profile ? <p className="ticket-meta">{formatRole(profile.role)}</p> : null}
-            <p className="muted">
-              Assigned tickets, including paused. Resolved is Solved, Client Approved, or Closed.
-            </p>
+          </section>
+          <section className="account-section" aria-labelledby="account-overview-title">
+            <h2 id="account-overview-title" className="ticket-section">
+              Workload
+            </h2>
+            <p className="muted">Assigned tickets on this account, including paused.</p>
+            {metrics ? <MetricStrip cells={metrics} /> : <p className="muted">Loading…</p>}
           </section>
           {charts}
           <section
@@ -387,7 +392,7 @@ export function MePage() {
             {assignedError ? <p className="error">{assignedError}</p> : null}
             {assigned === null && !assignedError ? <p className="muted">Loading…</p> : null}
             {assigned && assigned.length === 0 && !assignedError ? (
-              <p className="queue-empty muted">No assigned tickets.</p>
+              <p className="section-empty muted">No assigned tickets.</p>
             ) : null}
             {assignedSplit && assigned && assigned.length > 0 ? (
               <ProfileTicketList
@@ -434,6 +439,21 @@ export function MePage() {
   );
 }
 
+function ProfileFacts({ email, role }: { email: string; role: string }) {
+  return (
+    <dl className="account-facts">
+      <div>
+        <dt>Email</dt>
+        <dd>{email}</dd>
+      </div>
+      <div>
+        <dt>Role</dt>
+        <dd>{formatRole(role)}</dd>
+      </div>
+    </dl>
+  );
+}
+
 function SectionHeading({ id, label, count }: { id: string; label: string; count?: number }) {
   return (
     <h2 id={id} className="ticket-section">
@@ -452,7 +472,7 @@ function ProfileTicketList({
   user: { id: string; role: string };
 }) {
   if (tickets.length === 0) {
-    return <p className="queue-empty muted">{empty}</p>;
+    return <p className="section-empty muted">{empty}</p>;
   }
   return (
     <ul className="ticket-list">

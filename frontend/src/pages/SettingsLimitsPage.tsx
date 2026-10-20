@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { NumberField } from "../components/NumberField";
+import { SettingsActions } from "../components/SettingsActions";
 import { useConfirmAction } from "../components/useConfirmAction";
 import { can, formatRole } from "../rbac";
 import { limitRoles, orderedRoleLimits, roleLimitChanges } from "../settings/limits";
@@ -88,41 +88,42 @@ export function SettingsLimitsPage() {
 
   return (
     <main className="page page-app">
-      <h1 className="queue-title">Limits</h1>
-      <p className="muted">Max concurrent tickets per role. Only an admin can change them.</p>
-      {error ? <p className="error">{error}</p> : null}
-      {flash ? <p className="muted">{flash}</p> : null}
-      {values === null && !error ? <p className="muted">Loading…</p> : null}
-      {values ? (
-        <form className="settings-form" onSubmit={onSubmit}>
-          <div className="ticket-panel">
-            {limitRoles.map((role) => (
-              <label className="field" key={role}>
-                <span>{formatRole(role)}</span>
-                <NumberField
-                  min={1}
-                  step={1}
-                  value={values[role] ?? ""}
-                  onChange={(next) => setValues((prev) => ({ ...(prev ?? {}), [role]: next }))}
-                  required
-                  readOnly={!admin}
-                />
-              </label>
-            ))}
-          </div>
-          {admin ? (
-            <button className="pill ticket-create-submit" type="submit" disabled={busy}>
-              Save
-            </button>
-          ) : null}
-        </form>
-      ) : null}
-      <p className="meta">
-        <Link className="link" to="/settings">
-          Back to settings
-        </Link>
-      </p>
-      {dialog}
+      <div className="page-col">
+        <h1 className="queue-title">Limits</h1>
+        <p className="muted">Max concurrent tickets per role. Only an admin can change them.</p>
+        {error ? <p className="error">{error}</p> : null}
+        {flash ? <p className="muted">{flash}</p> : null}
+        {values === null && !error ? <p className="muted">Loading…</p> : null}
+        {values ? (
+          <form className="settings-form" onSubmit={onSubmit}>
+            <div className="ticket-panel">
+              {limitRoles.map((role) => (
+                <label className="field" key={role}>
+                  <span>{formatRole(role)}</span>
+                  <NumberField
+                    min={1}
+                    step={1}
+                    value={values[role] ?? ""}
+                    onChange={(next) => setValues((prev) => ({ ...(prev ?? {}), [role]: next }))}
+                    required
+                    readOnly={!admin}
+                  />
+                </label>
+              ))}
+            </div>
+            <SettingsActions>
+              {admin ? (
+                <button className="pill ticket-create-submit" type="submit" disabled={busy}>
+                  Save
+                </button>
+              ) : null}
+            </SettingsActions>
+          </form>
+        ) : (
+          <SettingsActions />
+        )}
+        {dialog}
+      </div>
     </main>
   );
 }

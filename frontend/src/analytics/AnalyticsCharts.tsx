@@ -1,8 +1,12 @@
-import { CategoryBars } from "./CategoryBars";
+import { useState, type ReactNode } from "react";
+
+import { BarList } from "./BarList";
+import { ColumnChart } from "./ColumnChart";
+import { LineChart } from "./LineChart";
 import { RangeControls } from "./RangeChips";
-import { TrendChart } from "./TrendChart";
-import { analyticsRangeLabel, type AnalyticsRange } from "./range";
-import type { AnalyticsBucket, BottleneckRow } from "../types/api";
+import { formatBucketLabel, analyticsRangeLabel, seriesTotal, type AnalyticsRange } from "./range";
+import { alignedBuckets, categoryCounts, netCounts, subcategoryCounts } from "./series";
+import type { AnalyticsBucket, BottleneckRow, WorkloadRow } from "../types/api";
 
 export function AnalyticsCharts({
   range,
@@ -10,7 +14,9 @@ export function AnalyticsCharts({
   created,
   resolved,
   bottlenecks,
-  volumeCaption = "Resolved counts tickets in Solved, Client Approved, or Closed by updated time, not a separate resolved_at column.",
+  workload,
+  workloadLinks,
+  volumeCaption = "Resolved counts tickets in Solved, Client Approved, or Closed by updated time.",
   categoryCaption = "Created tickets in the selected range, trash excluded.",
   headingPrefix = "analytics",
 }: {
@@ -19,47 +25,162 @@ export function AnalyticsCharts({
   created: AnalyticsBucket[];
   resolved: AnalyticsBucket[];
   bottlenecks: BottleneckRow[];
+  workload?: WorkloadRow[];
+  workloadLinks?: Record<string, string>;
   volumeCaption?: string;
   categoryCaption?: string;
   headingPrefix?: string;
 }) {
-  const rows = bottlenecks;
-  const categoryTotal = rows.reduce((sum, row) => sum + row.ticket_count, 0);
-  const volumeId = `${headingPrefix}-trend-title`;
-  const categoriesId = `${headingPrefix}-categories-title`;
-  const rangeId = `${headingPrefix}-range`;
+  const [volumeKind, setVolumeKind] = useState<"line" | "bars">("line");
+  const buckets = alignedBuckets(created, resolved);
+  const labels = buckets.map((bucket) => formatBucketLabel(bucket.t, range));
+  const categories = categoryCounts(bottlenecks);
+  const subcategories = subcategoryCounts(bottlenecks);
+  const net = netCounts(created, resolved, range);
 
   return (
     <>
-      <section className="analytics-section analytics-trend" aria-labelledby={volumeId}>
-        <h2 id={volumeId} className="ticket-section">
-          Ticket volume
-        </h2>
-        <div className="ticket-panel">
-          <div id={rangeId}>
-            <RangeControls range={range} onChange={onRangeChange} />
+      <div className="analytics-toolbar" id={`${headingPrefix}-range`}>
+        <RangeControls range={range} onChange={onRangeChange} />
+      </div>
+      <section className="analytics-section" aria-labelledby={`${headingPrefix}-volume-title`}>
+        <div className="ticket-panel chart-panel">
+          <div className="chart-panel-head">
+            <h2 id={`${headingPrefix}-volume-title`} className="ticket-section">
+              Volume
+            </h2>
+            <div className="chip-row chart-kind" aria-label="Volume chart">
+              <button
+                type="button"
+                aria-pressed={volumeKind === "line"}
+                className={volumeKind === "line" ? "chip active" : "chip"}
+                onClick={() => setVolumeKind("line")}
+              >
+                Line
+              </button>
+              <button
+                type="button"
+                aria-pressed={volumeKind === "bars"}
+                className={volumeKind === "bars" ? "chip active" : "chip"}
+                onClick={() => setVolumeKind("bars")}
+              >
+                Bars
+              </button>
+            </div>
           </div>
-          {created.length > 0 ? (
-            <>
-              <TrendChart created={created} resolved={resolved} range={range} />
-              <p className="muted analytics-trend-caption">{volumeCaption}</p>
-            </>
-          ) : null}
+          <p className="muted">
+            Created {seriesTotal(created)} · Resolved {seriesTotal(resolved)} ·{" "}
+            {analyticsRangeLabel(range)}
+          </p>
+          <ChartLegend />
+          {volumeKind === "line" ? (
+            <LineChart created={created} resolved={resolved} range={range} />
+          ) : (
+            <ColumnChart
+              labels={labels}
+              series={[
+                {
+                  id: "created",
+                  label: "Created",
+                  tone: "created",
+                  values: buckets.map((bucket) => bucket.created),
+                },
+                {
+                  id: "resolved",
+                  label: "Resolved",
+                  tone: "resolved",
+                  values: buckets.map((bucket) => bucket.resolved),
+                },
+              ]}
+            />
+          )}
+          <p className="muted analytics-trend-caption">{volumeCaption}</p>
         </div>
       </section>
-      <section className="analytics-section" aria-labelledby={categoriesId}>
-        <h2 id={categoriesId} className="ticket-section analytics-section-title">
-          <span>Categories</span>
-          <span className="trend-hover-stat">
-            <span className="trend-hover-label">{analyticsRangeLabel(range)}</span>
-            <span className="trend-hover-value trend-hover-value-created">{categoryTotal}</span>
-          </span>
-        </h2>
-        <div className="ticket-panel">
-          <CategoryBars rows={rows} />
-          <p className="muted analytics-trend-caption">{categoryCaption}</p>
-        </div>
-      </section>
+      <div className="analytics-grid">
+        <ChartCard
+          id={`${headingPrefix}-categories-title`}
+          title="Categories"
+          caption={categoryCaption}
+        >
+          <BarList rows={categories} empty="No tickets in this range." />
+        </ChartCard>
+        <ChartCard
+          id={`${headingPrefix}-subcategories-title`}
+          title="Subcategories"
+          caption="Top subcategories created in the selected range."
+        >
+          <BarList rows={subcategories} empty="No tickets in this range." />
+        </ChartCard>
+        <ChartCard
+          id={`${headingPrefix}-net-title`}
+          title="Net"
+          caption="Created minus resolved in each bucket."
+        >
+          <ColumnChart
+            labels={net.map((row) => row.label)}
+            series={[{ id: "net", label: "Net", tone: "net", values: net.map((row) => row.value) }]}
+          />
+        </ChartCard>
+        {workload ? (
+          <ChartCard
+            id={`${headingPrefix}-workload-title`}
+            title="Workload"
+            caption="Active assigned tickets, including paused."
+          >
+            <BarList
+              rows={workload.map((row) => ({
+                key: row.id,
+                label: row.email,
+                value: row.active_tickets,
+              }))}
+              links={workloadLinks}
+              empty="No technicians."
+            />
+          </ChartCard>
+        ) : null}
+      </div>
     </>
+  );
+}
+
+function ChartLegend() {
+  return (
+    <ul className="chart-legend">
+      <li>
+        <span className="chart-swatch chart-swatch-created" />
+        Created
+      </li>
+      <li>
+        <span className="chart-swatch chart-swatch-resolved" />
+        Resolved
+      </li>
+    </ul>
+  );
+}
+
+function ChartCard({
+  id,
+  title,
+  caption,
+  children,
+}: {
+  id: string;
+  title: string;
+  caption: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="analytics-section" aria-labelledby={id}>
+      <div className="ticket-panel chart-panel">
+        <div className="chart-panel-head">
+          <h2 id={id} className="ticket-section">
+            {title}
+          </h2>
+        </div>
+        {children}
+        <p className="muted analytics-trend-caption">{caption}</p>
+      </div>
+    </section>
   );
 }

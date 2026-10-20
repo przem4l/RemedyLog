@@ -49,7 +49,7 @@ curl http://localhost:8081/
 
 ### Local lab (`SEED_DEMO`)
 
-Compose sets `SEED_DEMO=1`. On API startup (and only then, never when `ENV=production`) that loads five `*@ghost.local` accounts plus `[demo]` tickets and one pending handover. The password is the local part of the email:
+Compose sets `SEED_DEMO=1`. On API startup (and only then, never when `ENV=production`) that loads seven `*@ghost.local` accounts, `[demo]` tickets spread over about two weeks, pending handovers, category routing rules, and VIP mappings. Restarting the API inserts any missing demo rows and restamps demo ticket dates so Analytics is filled. The password is the local part of the email:
 
 | Login | Password | Role |
 | --- | --- | --- |
@@ -58,8 +58,10 @@ Compose sets `SEED_DEMO=1`. On API startup (and only then, never when `ENV=produ
 | `mid@ghost.local` | `mid` | mid |
 | `junior@ghost.local` | `junior` | junior |
 | `client@ghost.local` | `client` | client |
+| `client2@ghost.local` | `client2` | client |
+| `client3@ghost.local` | `client3` | client |
 
-Start as **`senior@ghost.local` / `senior`**: open the queue (`[demo]` tickets, including an unassigned Open), a technician account under Analytics → Workload, Handovers (one pending), and Settings. Switch to `client@ghost.local` to create a ticket; `junior@ghost.local` to claim and request a handover.
+Start as **`senior@ghost.local` / `senior`**: open the queue (`[demo]` tickets, including unassigned Open), Analytics (14-day volume), a technician account under Analytics → Workload, Handovers (pending), and Settings (routing and VIP already populated). Switch to `client@ghost.local` to create a ticket; `junior@ghost.local` to claim and request a handover. Extra clients exist so VIP and owner mix can be tested.
 
 Without `SEED_DEMO` the database is empty after migrate. There is no bootstrap admin: `POST /api/users` requires an existing admin, so you cannot create the first user from the UI.
 

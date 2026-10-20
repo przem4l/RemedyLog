@@ -13,6 +13,37 @@ export function myTicketsPath(role: string): string {
   return can(role, "junior") ? "/?filter=mine" : "/";
 }
 
+export function accountHubItems(role: string): {
+  id: string;
+  to: string;
+  label: string;
+  line: string;
+}[] {
+  const items = [
+    {
+      id: "tickets",
+      to: myTicketsPath(role),
+      label: "Tickets",
+      line: can(role, "junior") ? "Assigned tickets in the queue." : "Tickets you opened.",
+    },
+  ];
+  if (can(role, "junior")) {
+    items.push({
+      id: "activity",
+      to: "/account/activity",
+      label: "Activity",
+      line: "Volume and categories for your work.",
+    });
+  }
+  items.push({
+    id: "password",
+    to: "/account/password",
+    label: "Password",
+    line: "Change the password on this account.",
+  });
+  return items;
+}
+
 export function recentTicketsFilter(role: string): {
   assigned?: "me";
   sort: "updated";

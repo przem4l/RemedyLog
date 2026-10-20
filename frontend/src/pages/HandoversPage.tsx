@@ -235,115 +235,83 @@ export function HandoversPage() {
 
   return (
     <main className="page page-app">
-      <h1 className="queue-title">Handovers</h1>
-      {flash ? <p className="muted">{flash}</p> : null}
-      {!createOpen ? (
-        <button
-          className="pill ticket-create-submit handover-new"
-          type="button"
-          disabled={createBusy}
-          onClick={() => void openCreate()}
-        >
-          New handover
-        </button>
-      ) : (
-        <section className="handover-create">
-          <h2 className="ticket-section">New handover</h2>
-          {createTickets === null ? <p className="muted">Loading…</p> : null}
-          {createTickets && assigned.length === 0 && !createError ? (
-            <p className="queue-empty muted">No open tickets assigned to you.</p>
-          ) : null}
-          {createTickets && assigned.length > 0 ? (
-            <div className="ticket-panel">
-              <label className="field">
-                <span>Ticket</span>
-                <Select
-                  value={ticketId}
-                  onChange={setTicketId}
+      <div className="page-col">
+        <h1 className="queue-title">Handovers</h1>
+        {flash ? <p className="muted">{flash}</p> : null}
+        {!createOpen ? (
+          <button
+            className="pill ticket-create-submit handover-new"
+            type="button"
+            disabled={createBusy}
+            onClick={() => void openCreate()}
+          >
+            New handover
+          </button>
+        ) : (
+          <section className="handover-create">
+            <h2 className="ticket-section">New handover</h2>
+            {createTickets === null ? <p className="muted">Loading…</p> : null}
+            {createTickets && assigned.length === 0 && !createError ? (
+              <div className="handover-empty">
+                <p className="muted">No open tickets assigned to you.</p>
+                <button
+                  className="pill pill-inline"
+                  type="button"
                   disabled={createBusy}
-                  options={assigned.map((ticket) => ({
-                    value: ticket.id,
-                    label: pendingTicketIds.has(ticket.id)
-                      ? `${ticket.title} (pending)`
-                      : ticket.title,
-                  }))}
-                />
-              </label>
-              {staffUsers === null ? (
-                <p className="muted">Loading…</p>
-              ) : (
-                <HandoverForm
-                  users={handoverTargets(staffUsers, user?.id ?? "")}
-                  busy={createBusy}
-                  error={createError || pendingHint}
-                  onSubmit={onCreate}
-                  onCancel={() => {
+                  onClick={() => {
                     setCreateOpen(false);
                     setCreateError("");
                   }}
-                />
-              )}
-            </div>
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : null}
+            {createTickets && assigned.length > 0 ? (
+              <div className="ticket-panel">
+                <label className="field">
+                  <span>Ticket</span>
+                  <Select
+                    value={ticketId}
+                    onChange={setTicketId}
+                    disabled={createBusy}
+                    options={assigned.map((ticket) => ({
+                      value: ticket.id,
+                      label: pendingTicketIds.has(ticket.id)
+                        ? `${ticket.title} (pending)`
+                        : ticket.title,
+                    }))}
+                  />
+                </label>
+                {staffUsers === null ? (
+                  <p className="muted">Loading…</p>
+                ) : (
+                  <HandoverForm
+                    users={handoverTargets(staffUsers, user?.id ?? "")}
+                    busy={createBusy}
+                    error={createError || pendingHint}
+                    onSubmit={onCreate}
+                    onCancel={() => {
+                      setCreateOpen(false);
+                      setCreateError("");
+                    }}
+                  />
+                )}
+              </div>
+            ) : null}
+            {createError && assigned.length === 0 ? <p className="error">{createError}</p> : null}
+          </section>
+        )}
+        <section>
+          <h2 className="ticket-section">For me</h2>
+          {error ? <p className="error">{error}</p> : null}
+          {mine === null ? <p className="muted">Loading…</p> : null}
+          {mine && mine.length === 0 && !error ? (
+            <p className="section-empty muted">Nobody has handed a ticket to you yet.</p>
           ) : null}
-          {createError && assigned.length === 0 ? <p className="error">{createError}</p> : null}
-          {createTickets && assigned.length === 0 ? (
-            <button
-              className="pill pill-inline"
-              type="button"
-              disabled={createBusy}
-              onClick={() => {
-                setCreateOpen(false);
-                setCreateError("");
-              }}
-            >
-              Cancel
-            </button>
-          ) : null}
-        </section>
-      )}
-      <section>
-        <h2 className="ticket-section">For me</h2>
-        {error ? <p className="error">{error}</p> : null}
-        {mine === null ? <p className="muted">Loading…</p> : null}
-        {mine && mine.length === 0 && !error ? (
-          <p className="queue-empty muted">Nobody has handed a ticket to you yet.</p>
-        ) : null}
-        {mine && mine.length > 0 ? (
-          <ul className="ticket-list">
-            {mine.map((handover) => (
-              <li key={handover.id}>
-                <HandoverRow
-                  handover={handover}
-                  busy={busyId === handover.id}
-                  actions={[
-                    {
-                      label: "Accept",
-                      onClick: () =>
-                        request("accept_handover", () => void onRespond(handover.id, "Accepted")),
-                    },
-                    {
-                      label: "Reject",
-                      onClick: () =>
-                        request("reject_handover", () => void onRespond(handover.id, "Rejected")),
-                    },
-                  ]}
-                />
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </section>
-      {senior ? (
-        <section className="handover-section">
-          <h2 className="ticket-section">All pending</h2>
-          {allError ? <p className="error">{allError}</p> : null}
-          {all === null ? <p className="muted">Loading…</p> : null}
-          {all && all.length === 0 && !allError ? (
-            <p className="queue-empty muted">No pending handovers.</p>
-          ) : null}
-          {all && all.length > 0 ? (
+          {mine && mine.length > 0 ? (
             <ul className="ticket-list">
-              {all.map((handover) => (
+              {mine.map((handover) => (
                 <li key={handover.id}>
                   <HandoverRow
                     handover={handover}
@@ -352,46 +320,80 @@ export function HandoversPage() {
                       {
                         label: "Accept",
                         onClick: () =>
-                          request("accept_handover", () => void onAdmin(handover.id, "accept")),
+                          request("accept_handover", () => void onRespond(handover.id, "Accepted")),
                       },
                       {
-                        label: "Cancel",
+                        label: "Reject",
                         onClick: () =>
-                          request("cancel_handover", () => void onAdmin(handover.id, "cancel")),
-                      },
-                      {
-                        label: "Reassign",
-                        onClick: () =>
-                          request("reassign_handover", () => void openReassign(handover.id)),
+                          request("reject_handover", () => void onRespond(handover.id, "Rejected")),
                       },
                     ]}
                   />
-                  {reassignId === handover.id ? (
-                    staffUsers === null ? (
-                      <p className="muted">Loading…</p>
-                    ) : (
-                      <div className="ticket-panel">
-                        <ForceAssignForm
-                          users={forceAssignTargets(staffUsers, handover.from_user)}
-                          busy={busyId === handover.id}
-                          error={reassignError}
-                          submitLabel="Reassign"
-                          onSubmit={(targetUserId) => onReassign(handover.id, targetUserId)}
-                          onCancel={() => {
-                            setReassignId(null);
-                            setReassignError("");
-                          }}
-                        />
-                      </div>
-                    )
-                  ) : null}
                 </li>
               ))}
             </ul>
           ) : null}
         </section>
-      ) : null}
-      {dialog}
+        {senior ? (
+          <section className="handover-section">
+            <h2 className="ticket-section">All pending</h2>
+            {allError ? <p className="error">{allError}</p> : null}
+            {all === null ? <p className="muted">Loading…</p> : null}
+            {all && all.length === 0 && !allError ? (
+              <p className="section-empty muted">No pending handovers.</p>
+            ) : null}
+            {all && all.length > 0 ? (
+              <ul className="ticket-list">
+                {all.map((handover) => (
+                  <li key={handover.id}>
+                    <HandoverRow
+                      handover={handover}
+                      busy={busyId === handover.id}
+                      actions={[
+                        {
+                          label: "Accept",
+                          onClick: () =>
+                            request("accept_handover", () => void onAdmin(handover.id, "accept")),
+                        },
+                        {
+                          label: "Cancel",
+                          onClick: () =>
+                            request("cancel_handover", () => void onAdmin(handover.id, "cancel")),
+                        },
+                        {
+                          label: "Reassign",
+                          onClick: () =>
+                            request("reassign_handover", () => void openReassign(handover.id)),
+                        },
+                      ]}
+                    />
+                    {reassignId === handover.id ? (
+                      staffUsers === null ? (
+                        <p className="muted">Loading…</p>
+                      ) : (
+                        <div className="ticket-panel">
+                          <ForceAssignForm
+                            users={forceAssignTargets(staffUsers, handover.from_user)}
+                            busy={busyId === handover.id}
+                            error={reassignError}
+                            submitLabel="Reassign"
+                            onSubmit={(targetUserId) => onReassign(handover.id, targetUserId)}
+                            onCancel={() => {
+                              setReassignId(null);
+                              setReassignError("");
+                            }}
+                          />
+                        </div>
+                      )
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+        ) : null}
+        {dialog}
+      </div>
     </main>
   );
 }
