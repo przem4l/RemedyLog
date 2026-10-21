@@ -469,3 +469,39 @@ func TestHandlerResetPassword(t *testing.T) {
 		}
 	})
 }
+
+func TestHandlerPasswordPolicy(t *testing.T) {
+	cfg := &apiConfig{Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
+	req := httptest.NewRequest(http.MethodGet, "/api/password-policy", nil)
+	rec := httptest.NewRecorder()
+	cfg.handlerPasswordPolicy(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d, body %s", rec.Code, rec.Body.String())
+	}
+
+	var body struct {
+		MinLength int `json:"min_length"`
+		Rules     []struct {
+			ID        string `json:"id"`
+			Label     string `json:"label"`
+			MinLength int    `json:"min_length"`
+			Pattern   string `json:"pattern"`
+		} `json:"rules"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if body.MinLength != 8 {
+		t.Fatalf("min_length=%d", body.MinLength)
+	}
+	if len(body.Rules) != 4 {
+		t.Fatalf("rules=%d", len(body.Rules))
+	}
+	if body.Rules[0].ID != "min_length" || body.Rules[0].MinLength != 8 {
+		t.Fatalf("first rule %+v", body.Rules[0])
+	}
+	if body.Rules[3].Pattern == "" {
+		t.Fatalf("special pattern missing")
+	}
+}

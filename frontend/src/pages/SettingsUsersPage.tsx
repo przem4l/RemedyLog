@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 
 import { ApiError } from "../api/client";
-import { isPasswordValid, passwordChecks } from "../auth/password";
+import { isPasswordValid, passwordRequirementsMessage, usePasswordPolicy } from "../auth/password";
 import { useAuth } from "../auth/AuthProvider";
+import { PasswordRequirements } from "../components/PasswordRequirements";
 import { Select } from "../components/Select";
 import { SettingsActions } from "../components/SettingsActions";
 import { useConfirmAction } from "../components/useConfirmAction";
@@ -34,7 +35,7 @@ export function SettingsUsersPage() {
   const [searchId, setSearchId] = useState("");
   const [roleFilter, setRoleFilter] = useState<UserRoleFilter>("all");
   const { request, dialog } = useConfirmAction(busy);
-  const checks = useMemo(() => passwordChecks(password), [password]);
+  const policy = usePasswordPolicy();
   const visible = users ? filterUsers(users, searchEmail, searchId, roleFilter) : [];
 
   useEffect(() => {
@@ -92,8 +93,8 @@ export function SettingsUsersPage() {
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!isPasswordValid(password)) {
-      setError("Password does not meet the requirements.");
+    if (!isPasswordValid(password, policy)) {
+      setError(passwordRequirementsMessage);
       return;
     }
     request("create_user", () => void create());
@@ -171,12 +172,7 @@ export function SettingsUsersPage() {
                 required
               />
             </label>
-            <ul className="checks">
-              <li className={checks.minLength ? "ok" : undefined}>At least 8 characters</li>
-              <li className={checks.uppercase ? "ok" : undefined}>One uppercase letter</li>
-              <li className={checks.number ? "ok" : undefined}>One number</li>
-              <li className={checks.special ? "ok" : undefined}>One special character</li>
-            </ul>
+            <PasswordRequirements password={password} />
             <label className="field">
               <span>Role</span>
               <Select

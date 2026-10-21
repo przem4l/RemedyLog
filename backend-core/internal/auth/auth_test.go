@@ -188,6 +188,16 @@ func TestValidatePassword(t *testing.T) {
 			if (err != nil) != tt.expectError {
 				t.Errorf("ValidatePassword() error = %v, expectError %v", err, tt.expectError)
 			}
+			allPass := true
+			for _, rule := range DefaultPasswordPolicy().Rules {
+				if !PasswordRulePasses(tt.password, rule) {
+					allPass = false
+					break
+				}
+			}
+			if allPass == tt.expectError {
+				t.Errorf("policy checks pass=%v, expectError %v", allPass, tt.expectError)
+			}
 		})
 	}
 }

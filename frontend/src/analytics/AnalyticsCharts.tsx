@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 
+import { InfoTip } from "../components/InfoTip";
+import type { AnalyticsBucket, BottleneckRow } from "../types/api";
 import { BarList } from "./BarList";
 import { ColumnChart } from "./ColumnChart";
 import { RangeControls } from "./RangeChips";
 import { formatBucketLabel, analyticsRangeLabel, seriesTotal, type AnalyticsRange } from "./range";
 import { alignedBuckets, categoryCounts } from "./series";
-import type { AnalyticsBucket, BottleneckRow } from "../types/api";
 
 export function AnalyticsCharts({
   range,
@@ -42,38 +43,30 @@ export function AnalyticsCharts({
       >
         <BarList rows={categories} empty="No tickets in this range." />
       </ChartCard>
-      <section className="analytics-section" aria-labelledby={`${headingPrefix}-volume-title`}>
-        <div className="ticket-panel chart-panel">
-          <div className="chart-panel-head">
-            <h2 id={`${headingPrefix}-volume-title`} className="ticket-section">
-              Volume
-            </h2>
-          </div>
-          <p className="muted">
-            Created {seriesTotal(created)} · Resolved {seriesTotal(resolved)} ·{" "}
-            {analyticsRangeLabel(range)}
-          </p>
-          <ChartLegend />
-          <ColumnChart
-            labels={labels}
-            series={[
-              {
-                id: "created",
-                label: "Created",
-                tone: "created",
-                values: buckets.map((bucket) => bucket.created),
-              },
-              {
-                id: "resolved",
-                label: "Resolved",
-                tone: "resolved",
-                values: buckets.map((bucket) => bucket.resolved),
-              },
-            ]}
-          />
-          <p className="muted analytics-trend-caption">{volumeCaption}</p>
-        </div>
-      </section>
+      <ChartCard id={`${headingPrefix}-volume-title`} title="Volume" caption={volumeCaption}>
+        <p className="muted">
+          Created {seriesTotal(created)} · Resolved {seriesTotal(resolved)} ·{" "}
+          {analyticsRangeLabel(range)}
+        </p>
+        <ChartLegend />
+        <ColumnChart
+          labels={labels}
+          series={[
+            {
+              id: "created",
+              label: "Created",
+              tone: "created",
+              values: buckets.map((bucket) => bucket.created),
+            },
+            {
+              id: "resolved",
+              label: "Resolved",
+              tone: "resolved",
+              values: buckets.map((bucket) => bucket.resolved),
+            },
+          ]}
+        />
+      </ChartCard>
     </>
   );
 }
@@ -101,7 +94,7 @@ export function ChartCard({
 }: {
   id: string;
   title: string;
-  caption: ReactNode;
+  caption?: string;
   children: ReactNode;
 }) {
   return (
@@ -111,9 +104,9 @@ export function ChartCard({
           <h2 id={id} className="ticket-section">
             {title}
           </h2>
+          {caption ? <InfoTip label={caption} /> : null}
         </div>
         {children}
-        <p className="muted analytics-trend-caption">{caption}</p>
       </div>
     </section>
   );

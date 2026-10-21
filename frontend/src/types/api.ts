@@ -16,6 +16,18 @@ export type ForgotPasswordResponse = {
   message: string;
 };
 
+export type PasswordPolicyRule = {
+  id: string;
+  label: string;
+  min_length?: number;
+  pattern?: string;
+};
+
+export type PasswordPolicy = {
+  min_length: number;
+  rules: PasswordPolicyRule[];
+};
+
 export type ErrorBody = {
   error: string;
 };

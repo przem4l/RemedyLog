@@ -6,6 +6,7 @@ import {
   isPasswordValid,
   passwordRequirementsMessage,
   passwordUpdateError,
+  usePasswordPolicy,
 } from "../auth/password";
 import { PasswordRequirements } from "../components/PasswordRequirements";
 
@@ -17,6 +18,7 @@ export function ResetPasswordPage() {
   const [newPassword, setNewPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const policy = usePasswordPolicy();
 
   if (!ready) {
     return null;
@@ -32,7 +34,7 @@ export function ResetPasswordPage() {
       setError("This reset link is invalid or has expired.");
       return;
     }
-    if (!isPasswordValid(newPassword)) {
+    if (!isPasswordValid(newPassword, policy)) {
       setError(passwordRequirementsMessage);
       return;
     }

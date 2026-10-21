@@ -3,8 +3,62 @@ package auth
 import (
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 )
+
+type PasswordRule struct {
+	ID        string `json:"id"`
+	Label     string `json:"label"`
+	MinLength int    `json:"min_length,omitempty"`
+	Pattern   string `json:"pattern,omitempty"`
+}
+
+type PasswordPolicy struct {
+	MinLength int            `json:"min_length"`
+	Rules     []PasswordRule `json:"rules"`
+}
+
+const passwordMinLength = 8
+
+var passwordRulePatterns map[string]*regexp.Regexp
+
+func init() {
+	policy := DefaultPasswordPolicy()
+	passwordRulePatterns = make(map[string]*regexp.Regexp, len(policy.Rules))
+	for _, rule := range policy.Rules {
+		if rule.Pattern == "" {
+			continue
+		}
+		passwordRulePatterns[rule.ID] = regexp.MustCompile(rule.Pattern)
+	}
+}
+
+func DefaultPasswordPolicy() PasswordPolicy {
+	return PasswordPolicy{
+		MinLength: passwordMinLength,
+		Rules: []PasswordRule{
+			{ID: "min_length", Label: "At least 8 characters", MinLength: passwordMinLength},
+			{ID: "uppercase", Label: "One uppercase letter", Pattern: `[A-Z]`},
+			{ID: "number", Label: "One number", Pattern: `[0-9]`},
+			{ID: "special", Label: "One special character", Pattern: `[\x21-\x2F\x3A-\x40\x5B-\x60\x7B-\x7E]`},
+		},
+	}
+}
+
+func PasswordRulePasses(password string, rule PasswordRule) bool {
+	if rule.MinLength > 0 {
+		return len(password) >= rule.MinLength
+	}
+	re := passwordRulePatterns[rule.ID]
+	if re == nil && rule.Pattern != "" {
+		re = regexp.MustCompile(rule.Pattern)
+	}
+	if re == nil {
+		return true
+	}
+	return re.MatchString(password)
+}
 
 var ErrNoAuthHeaderIncluded = errors.New("no authorization header included")
 
@@ -23,28 +77,17 @@ func GetBearerToken(headers http.Header) (string, error) {
 	return splitAuth[1], nil
 }
 
-// ValidatePassword checks if the password meets minimum complexity requirements:
-// at least 8 characters, one uppercase letter, one digit, and one special character.
 func ValidatePassword(password string) error {
-	if len(password) < 8 {
+	policy := DefaultPasswordPolicy()
+	byID := make(map[string]bool, len(policy.Rules))
+	for _, rule := range policy.Rules {
+		byID[rule.ID] = PasswordRulePasses(password, rule)
+	}
+	if !byID["min_length"] {
 		return errors.New("password must be at least 8 characters long")
 	}
-
-	var hasUpper, hasNumber, hasSpecial bool
-	for _, char := range password {
-		switch {
-		case char >= 'A' && char <= 'Z':
-			hasUpper = true
-		case char >= '0' && char <= '9':
-			hasNumber = true
-		case char >= '!' && char <= '/' || char >= ':' && char <= '@' || char >= '[' && char <= '`' || char >= '{' && char <= '~':
-			hasSpecial = true
-		}
-	}
-
-	if !hasUpper || !hasNumber || !hasSpecial {
+	if !byID["uppercase"] || !byID["number"] || !byID["special"] {
 		return errors.New("password must contain at least one uppercase letter, one number, and one special character")
 	}
-
 	return nil
 }

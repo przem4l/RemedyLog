@@ -1,49 +1,57 @@
-import { ApiError } from "../api/client";
+import { useEffect, useState } from "react";
 
-/** Local checklist copy. The server still rejects via API 400 — do not substitute this for err.message. */
+import { ApiError } from "../api/client";
+import type { PasswordPolicy, PasswordPolicyRule } from "../types/api";
+import { useAuth } from "./AuthProvider";
+
+/** Shown only when the form rejects locally. The API 400 body is still the source of truth. */
 export const passwordRequirementsMessage = "New password does not meet the requirements.";
 
-export type PasswordChecks = {
-  minLength: boolean;
-  uppercase: boolean;
-  number: boolean;
-  special: boolean;
-};
-
-// Checklist-only mirror of backend-core/internal/auth ValidatePassword.
-// The API is the source of truth: a 400 body is shown as err.message.
-export function passwordChecks(password: string): PasswordChecks {
-  let uppercase = false;
-  let number = false;
-  let special = false;
-
-  for (const char of password) {
-    const code = char.codePointAt(0) ?? 0;
-    if (code >= 65 && code <= 90) {
-      uppercase = true;
-    } else if (code >= 48 && code <= 57) {
-      number = true;
-    } else if (
-      (code >= 33 && code <= 47) ||
-      (code >= 58 && code <= 64) ||
-      (code >= 91 && code <= 96) ||
-      (code >= 123 && code <= 126)
-    ) {
-      special = true;
-    }
+export function rulePasses(password: string, rule: PasswordPolicyRule): boolean {
+  if (rule.min_length) {
+    return password.length >= rule.min_length;
   }
-
-  return {
-    minLength: password.length >= 8,
-    uppercase,
-    number,
-    special,
-  };
+  if (!rule.pattern) {
+    return true;
+  }
+  try {
+    return new RegExp(rule.pattern).test(password);
+  } catch {
+    return false;
+  }
 }
 
-export function isPasswordValid(password: string): boolean {
-  const checks = passwordChecks(password);
-  return checks.minLength && checks.uppercase && checks.number && checks.special;
+export function isPasswordValid(password: string, policy: PasswordPolicy | null): boolean {
+  if (!policy) {
+    return true;
+  }
+  return policy.rules.every((rule) => rulePasses(password, rule));
+}
+
+export function usePasswordPolicy(): PasswordPolicy | null {
+  const { client } = useAuth();
+  const [policy, setPolicy] = useState<PasswordPolicy | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void client
+      .passwordPolicy()
+      .then((next) => {
+        if (!cancelled) {
+          setPolicy(next);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPolicy(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [client]);
+
+  return policy;
 }
 
 export function passwordUpdateError(err: unknown): string {
