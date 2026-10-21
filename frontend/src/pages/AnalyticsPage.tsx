@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 
 import { ApiError } from "../api/client";
 import { AnalyticsCharts, ChartCard } from "../analytics/AnalyticsCharts";
@@ -8,6 +8,7 @@ import { InboxCard } from "../analytics/InboxCard";
 import { overviewInbox, overviewMetrics, overviewSla } from "../analytics/overview";
 import { parseAnalyticsRange, writeAnalyticsRange } from "../analytics/range";
 import { useAuth } from "../auth/AuthProvider";
+import { InfoTip } from "../components/InfoTip";
 import { MetricStrip } from "../components/MetricStrip";
 import type { AnalyticsOverview } from "../types/api";
 
@@ -62,10 +63,12 @@ export function AnalyticsPage() {
       {overview && inbox ? (
         <>
           <section className="analytics-section" aria-labelledby="analytics-overview-title">
-            <h2 id="analytics-overview-title" className="ticket-section">
-              Overview
-            </h2>
-            <p className="muted">Live snapshot. Range chips apply to Categories and Volume only.</p>
+            <div className="chart-panel-head">
+              <h2 id="analytics-overview-title" className="ticket-section">
+                Overview
+              </h2>
+              <InfoTip label="Live snapshot. Range chips apply to Categories and Volume only." />
+            </div>
             <div className="analytics-metrics">
               <MetricStrip cells={overviewMetrics(overview)} />
             </div>
@@ -89,15 +92,7 @@ export function AnalyticsPage() {
             <ChartCard
               id="analytics-inbox-title"
               title="Inbox"
-              caption={
-                <>
-                  Open and unassigned. Oldest five. Same set as{" "}
-                  <Link className="link" to="/?filter=inbox">
-                    Queue → Inbox
-                  </Link>
-                  .
-                </>
-              }
+              caption="Open and unassigned. Oldest five. Same set as Queue → Inbox."
             >
               <InboxCard inbox={inbox} />
             </ChartCard>

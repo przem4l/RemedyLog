@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   ApiError,
@@ -69,6 +69,25 @@ describe("createApiClient", () => {
     expect(session.user.email).toBe("a@b.c");
     expect(store.getAccess()).toBe("access-1");
     expect(store.getRefresh()).toBe("refresh-1");
+  });
+
+  it("loads the public password policy without a session", async () => {
+    const store = memoryStore();
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/password-policy");
+      expect(init?.method ?? "GET").toBe("GET");
+      expect(authHeader(init)).toBeNull();
+      return jsonResponse(200, {
+        min_length: 8,
+        rules: [{ id: "min_length", label: "At least 8 characters", min_length: 8 }],
+      });
+    });
+
+    const first = await client.passwordPolicy();
+    const second = await client.passwordPolicy();
+    expect(first.min_length).toBe(8);
+    expect(second).toBe(first);
+    expect(store.getAccess()).toBeNull();
   });
 
   it("requests a password reset without storing tokens", async () => {
@@ -157,6 +176,54 @@ describe("createApiClient", () => {
     expect(store.getAccess()).toBe("access-2");
     expect(store.getRefresh()).toBe("refresh-2");
     expect(calls).toEqual(["GET /api/users", "POST /api/refresh", "GET /api/users"]);
+  });
+
+  it("shares one refresh across concurrent 401s", async () => {
+    const store = memoryStore();
+    store.setAccess("expired");
+    store.setRefresh("refresh-old");
+
+    let releaseRefresh: (() => void) | undefined;
+    const holdRefresh = new Promise<void>((resolve) => {
+      releaseRefresh = resolve;
+    });
+    const calls: string[] = [];
+    const client = createApiClient(store, async (input, init) => {
+      const path = String(input);
+      calls.push(`${init?.method ?? "GET"} ${path}`);
+
+      if (path === "/api/refresh") {
+        expect(authHeader(init)).toBe("Bearer refresh-old");
+        await holdRefresh;
+        return jsonResponse(200, { token: "access-2", refresh_token: "refresh-2" });
+      }
+      if (path === "/api/users") {
+        const auth = authHeader(init);
+        if (auth === "Bearer expired") {
+          return jsonResponse(401, { error: "Unauthorized" });
+        }
+        expect(auth).toBe("Bearer access-2");
+        return jsonResponse(200, {
+          id: "1",
+          email: "a@b.c",
+          role: "junior",
+          created_at: "",
+          updated_at: "",
+        });
+      }
+      throw new Error(`unexpected ${path}`);
+    });
+
+    const pending = Promise.all([client.me(), client.me()]);
+    await vi.waitFor(() => {
+      expect(calls.filter((call) => call === "POST /api/refresh")).toHaveLength(1);
+    });
+    releaseRefresh?.();
+    const [first, second] = await pending;
+    expect(first.email).toBe("a@b.c");
+    expect(second.email).toBe("a@b.c");
+    expect(store.getRefresh()).toBe("refresh-2");
+    expect(calls.filter((call) => call === "POST /api/refresh")).toHaveLength(1);
   });
 
   it("surfaces API error text", async () => {

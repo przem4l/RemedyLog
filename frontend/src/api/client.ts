@@ -7,6 +7,7 @@ import type {
   ErrorBody,
   ForgotPasswordResponse,
   GlobalSetting,
+  PasswordPolicy,
   Handover,
   HandoverAdminAction,
   HandoverResponse,
@@ -121,7 +122,18 @@ export function createApiClient(
     return session;
   }
 
+  let refreshInFlight: Promise<boolean> | null = null;
+
   async function refreshSession(): Promise<boolean> {
+    if (!refreshInFlight) {
+      refreshInFlight = rotateRefresh().finally(() => {
+        refreshInFlight = null;
+      });
+    }
+    return refreshInFlight;
+  }
+
+  async function rotateRefresh(): Promise<boolean> {
     const refresh = store.getRefresh();
     if (!refresh) {
       return false;
@@ -179,6 +191,29 @@ export function createApiClient(
     return res.blob();
   }
 
+  let policyCache: PasswordPolicy | null = null;
+  let policyInflight: Promise<PasswordPolicy> | null = null;
+
+  async function passwordPolicy(): Promise<PasswordPolicy> {
+    if (policyCache) {
+      return policyCache;
+    }
+    if (!policyInflight) {
+      policyInflight = request<PasswordPolicy>("/api/password-policy", {
+        skipAuth: true,
+        skipRefresh: true,
+      })
+        .then((policy) => {
+          policyCache = policy;
+          return policy;
+        })
+        .finally(() => {
+          policyInflight = null;
+        });
+    }
+    return policyInflight;
+  }
+
   return {
     async login(email: string, password: string): Promise<SessionResponse> {
       try {
@@ -214,6 +249,8 @@ export function createApiClient(
       });
       return applySession(session);
     },
+
+    passwordPolicy,
 
     async forgotPassword(email: string): Promise<ForgotPasswordResponse> {
       return request<ForgotPasswordResponse>("/api/users/forgot-password", {

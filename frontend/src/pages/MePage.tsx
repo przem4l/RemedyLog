@@ -9,6 +9,7 @@ import {
   isPasswordValid,
   passwordRequirementsMessage,
   passwordUpdateError,
+  usePasswordPolicy,
 } from "../auth/password";
 import { MetricStrip } from "../components/MetricStrip";
 import { PasswordRequirements } from "../components/PasswordRequirements";
@@ -57,6 +58,7 @@ export function MePage() {
   const [assignedError, setAssignedError] = useState("");
   const [assignedHasMore, setAssignedHasMore] = useState(false);
   const [assignedBusy, setAssignedBusy] = useState(false);
+  const policy = usePasswordPolicy();
 
   useEffect(() => {
     if (!user || !targetId || section === "password") {
@@ -188,7 +190,7 @@ export function MePage() {
     }
     setPasswordError("");
     setFlash("");
-    if (!isPasswordValid(newPassword)) {
+    if (!isPasswordValid(newPassword, policy)) {
       setPasswordError(passwordRequirementsMessage);
       return;
     }

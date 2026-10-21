@@ -335,6 +335,7 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 	}))
 
 	mux.HandleFunc("GET /api/healthz", cfg.handlerReadiness)
+	mux.HandleFunc("GET /api/password-policy", cfg.handlerPasswordPolicy)
 
 	mux.HandleFunc("POST /api/users", cfg.middlewareRequireRole("admin", cfg.handlerUsersCreate))
 	mux.HandleFunc("GET /api/users", cfg.middlewareAuth(cfg.handlerUsersGet))

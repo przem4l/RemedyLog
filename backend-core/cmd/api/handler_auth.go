@@ -345,6 +345,10 @@ func (cfg *apiConfig) handlerResetPassword(w http.ResponseWriter, r *http.Reques
 	})
 }
 
+func (cfg *apiConfig) handlerPasswordPolicy(w http.ResponseWriter, r *http.Request) {
+	cfg.respondWithJSON(w, http.StatusOK, auth.DefaultPasswordPolicy())
+}
+
 func (cfg *apiConfig) respondForgotPassword(w http.ResponseWriter) {
 	cfg.respondWithJSON(w, http.StatusOK, struct {
 		Message string `json:"message"`

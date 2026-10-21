@@ -6,6 +6,7 @@ import {
   isPasswordValid,
   passwordRequirementsMessage,
   passwordUpdateError,
+  usePasswordPolicy,
 } from "../auth/password";
 import { PasswordRequirements } from "../components/PasswordRequirements";
 
@@ -18,6 +19,7 @@ export function ChangePasswordPage() {
   const [newPassword, setNewPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const policy = usePasswordPolicy();
 
   if (!ready) {
     return null;
@@ -29,7 +31,7 @@ export function ChangePasswordPage() {
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setError("");
-    if (!isPasswordValid(newPassword)) {
+    if (!isPasswordValid(newPassword, policy)) {
       setError(passwordRequirementsMessage);
       return;
     }
