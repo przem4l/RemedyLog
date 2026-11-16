@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 
 export type SelectOption = {
   value: string;
@@ -17,8 +17,54 @@ export function Select({
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
   const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
   const current = options.find((item) => item.value === value)?.label ?? "";
+
+  function openMenu() {
+    if (disabled || !options.length) return;
+    setActiveIndex(
+      Math.max(
+        0,
+        options.findIndex((item) => item.value === value),
+      ),
+    );
+    setOpen(true);
+  }
+
+  function closeMenu() {
+    setOpen(false);
+    trigger.current?.focus();
+  }
+
+  useLayoutEffect(() => {
+    if (open) {
+      root.current?.querySelectorAll<HTMLButtonElement>('[role="option"]')[activeIndex]?.focus();
+    }
+  }, [open, activeIndex]);
+
+  function onKey(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape" && open) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeMenu();
+    } else if (event.key === "Tab" && open) {
+      closeMenu();
+    } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+      event.preventDefault();
+      if (!open) {
+        openMenu();
+      } else if (options.length) {
+        setActiveIndex((index) => {
+          if (event.key === "Home") return 0;
+          if (event.key === "End") return options.length - 1;
+          return (index + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length;
+        });
+      }
+    }
+  }
 
   useEffect(() => {
     function onPointer(event: MouseEvent) {
@@ -26,43 +72,53 @@ export function Select({
         setOpen(false);
       }
     }
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setOpen(false);
-      }
-    }
     document.addEventListener("mousedown", onPointer);
-    document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("mousedown", onPointer);
-      document.removeEventListener("keydown", onKey);
     };
   }, []);
 
   return (
-    <div className={`field-select${open ? " open" : ""}`} ref={root}>
+    <div
+      className={`field-select${open ? " open" : ""}`}
+      ref={root}
+      onKeyDown={onKey}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
       <button
+        ref={trigger}
+        id={`${menuId}-trigger`}
         className="field-select-trigger"
         type="button"
         disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={open}
-        onClick={() => setOpen((prev) => !prev)}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => (open ? closeMenu() : openMenu())}
       >
         {current || "—"}
       </button>
       {open && !disabled ? (
-        <ul className="field-select-menu" role="listbox">
-          {options.map((item) => (
+        <ul
+          className="field-select-menu"
+          role="listbox"
+          id={menuId}
+          aria-labelledby={`${menuId}-trigger`}
+        >
+          {options.map((item, index) => (
             <li key={item.value || "empty"}>
               <button
                 className={`field-select-option${item.value === value ? " selected" : ""}`}
                 type="button"
                 role="option"
+                tabIndex={-1}
                 aria-selected={item.value === value}
+                onFocus={() => setActiveIndex(index)}
                 onClick={() => {
                   onChange(item.value);
-                  setOpen(false);
+                  closeMenu();
                 }}
               >
                 {item.label}

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { createApiClient, type ApiClient } from "../api/client";
+import { ApiError, createApiClient, type ApiClient } from "../api/client";
 import type { User } from "../types/api";
 import {
   clearSession,
@@ -34,9 +34,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const client = useMemo(() => createApiClient(store), []);
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
+  const [recoveryAttempt, setRecoveryAttempt] = useState(0);
+  const [recoveryError, setRecoveryError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
     async function boot() {
       if (!getRefreshToken()) {
@@ -49,12 +52,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const me = await client.me();
         if (!cancelled) {
           setUser(me);
-        }
-      } catch {
-        store.clear();
-      } finally {
-        if (!cancelled) {
           setReady(true);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.status === 401) {
+          store.clear();
+          setReady(true);
+        } else {
+          const throttled = err instanceof ApiError && err.status === 429;
+          setRecoveryError(
+            throttled
+              ? "Too many requests. Retrying shortly."
+              : "Unable to connect. Try restoring your session again.",
+          );
+          if (throttled) {
+            retryTimer = setTimeout(() => {
+              setRecoveryError("");
+              setRecoveryAttempt((attempt) => attempt + 1);
+            }, 5000);
+          }
         }
       }
     }
@@ -62,8 +79,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void boot();
     return () => {
       cancelled = true;
+      clearTimeout(retryTimer);
     };
-  }, [client]);
+  }, [client, recoveryAttempt]);
 
   const value = useMemo<AuthState>(
     () => ({
@@ -93,7 +111,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [client, ready, user],
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {ready ? (
+        children
+      ) : (
+        <main className="page page-auth">
+          <div className="auth-stack">
+            <p className="muted" role="status">
+              Restoring your session…
+            </p>
+            {recoveryError ? (
+              <>
+                <p className="error" role="alert">
+                  {recoveryError}
+                </p>
+                <button
+                  className="pill"
+                  type="button"
+                  onClick={() => {
+                    setRecoveryError("");
+                    setRecoveryAttempt((attempt) => attempt + 1);
+                  }}
+                >
+                  Try again
+                </button>
+              </>
+            ) : null}
+          </div>
+        </main>
+      )}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth(): AuthState {

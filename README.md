@@ -23,13 +23,13 @@ flowchart LR
 
 ## Motivation
 
-A support queue fails in three boring ways: the ticket lands in the wrong bucket, the clock keeps ticking after someone parked the work, and one technician eats the entire pile. I wanted a system that treats those as product rules, not afterthoughts — category and VIP routing before a human even opens the ticket, SLA math in **business hours** (pause on suspend, resume with remaining time), and concurrent-work limits that refuse the next assign.
+I built RemedyLog to practice backend rules that need to hold under concurrent requests. Tickets get category suggestions and routing before a technician opens them. SLA clocks count business hours and preserve remaining time across suspension. Assignment locks the technician's database row so concurrent requests cannot bypass the workload cap.
 
-RemedyLog is that stack: JWT and RBAC in Go, TF-IDF + Naive Bayes in Python for category suggestions, Docker Compose for a full local observatory (Prometheus, Grafana, Jaeger), and Kubernetes manifests when you want the same services on a cluster.
+The React console makes those rules available through a complete ticket workflow. Docker Compose provides a local demo with seeded accounts, mail, metrics, and tracing; Kubernetes manifests provide a separate deployment path.
 
 ## Quick Start
 
-The shortest path is Docker Compose. You need Docker and a `.env` next to the compose file.
+The shortest path is Docker Compose. You need Git, Docker, and the Docker Compose plugin. Copy the development configuration before starting the services:
 
 ```bash
 git clone https://github.com/przem4l/remedylog.git
@@ -63,15 +63,33 @@ Compose sets `SEED_DEMO=1`. On API startup (and only then, never when `ENV=produ
 
 Start as **`senior@ghost.local` / `senior`**: open the queue (`[demo]` tickets, including unassigned Open), Analytics (live Overview / Capacity / Inbox; 14-day Categories and Volume), a technician account from Capacity, Handovers (pending), and Settings (routing and VIP already populated). Switch to `client@ghost.local` to create a ticket; `junior@ghost.local` to open an unassigned ticket (read-only until claim), then claim and request a handover. Extra clients exist so VIP and owner mix can be tested.
 
-Without `SEED_DEMO` the database is empty after migrate. There is no bootstrap admin: `POST /api/users` requires an existing admin, so you cannot create the first user from the UI.
+On a fresh database, migrations do not create users. With `SEED_DEMO` disabled, set both `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` to create the first administrator at API startup. Bootstrap only runs when the users table is empty and validates the password against the API policy. The first login requires **Update password**. `POST /api/users` requires an existing admin, so the UI cannot create the first account.
 
 Kubernetes keeps `SEED_DEMO: "0"`. Users created later in Settings must **Update password** on first login.
+
+### Demo walkthrough
+
+1. Sign in as `senior@ghost.local`. Browse the queue, filter Inbox / Paused / Breached, and open a seeded ticket.
+2. Open Analytics. Overview, Capacity, and Inbox show the current state; changing the date range affects Categories and Volume. Open a technician account from Capacity.
+3. Sign in as `client@ghost.local`. Create a ticket, request a category suggestion, and attach an image. You can override the suggested category.
+4. Sign in as `junior@ghost.local`. Open an unassigned ticket, claim it, add a comment, suspend/resume it, and request a handover to another technician. Accept the handover from that technician's account. Role caps can block a claim or transfer.
+5. Complete a ticket through resolve, client approval, and close. As its creator or senior+, move a ticket to Trash and restore it.
+6. Open Mailpit to inspect assignment/comment mail or complete a password reset. Then use the [observability walkthrough](#observability-walkthrough) to inspect the requests behind the demo.
 
 ## Usage
 
 ### Console
 
-After login you get a dark, role-aware UI with a left sidebar. Queue: All / Mine / Inbox / Paused / Breached, poll every 20s (pauses while the tab is hidden; a failed poll keeps the current rows), header **Delete** then Confirm / Select visible / Cancel (checkboxes on the row). Junior+ can open any live ticket. Comment and upload need owner, assignee, or senior+; junior/mid on an unassigned ticket get 403. Ticket detail: comments, attachments, suspend/resume, resolve/approve/close, trash by owner or senior+. People show as email local-part plus a short id (`Mid (b272703c)`, `You` for self). Create has category suggestion and image attachments (same types as the thread). Handovers include **New handover** on `/handovers`. Trash matches the queue: header Delete / Restore, row Restore / Delete forever; bulk is a loop of existing PUTs. Analytics (senior+): **live** Overview, Capacity (active / cap bar; uncapped 999 is `—`), and Inbox (priority split, oldest five); Categories and Volume follow the range chips. Capacity links to a technician account. Settings: SLA, hours, routing, VIP, limits, users. Account is a hub: profile, workload, pages (Tickets, Activity for junior+, Password), and Sign out. Users, Routing, and VIP use the same list-first layout (Create in the header, filters always visible). Login also has **Update password** (first login) and **Forgot password**.
+The console uses a dark layout with role-aware navigation.
+
+| Area | Behavior |
+| --- | --- |
+| Queue | All / Mine / Inbox / Paused / Breached, search, filters, and bulk trash. Polls every 20 seconds while the tab is visible; failed polls preserve existing rows. |
+| Ticket | Comments, image attachments, claim, suspend/resume, handovers, and resolve/approve/close. Junior+ may read live tickets; writing the thread requires creator, assignee, or senior+. |
+| Trash | Restore or permanently delete individual tickets or a selection. Creator or senior+ only; each bulk call succeeds or fails independently. |
+| Analytics | Senior+. Live Overview, Capacity, and Inbox; date-filtered Categories and Volume. Capacity links to technician accounts. |
+| Settings | Senior+ manage SLA, business hours, routing, and role limits. Admins also manage users and VIP mappings. |
+| Account | Profile, workload, tickets, technician activity, password change, and sign out. Login includes first-login password change and password recovery. |
 
 ### Platform
 
@@ -103,6 +121,17 @@ Prometheus, Grafana, and Mailpit are **Compose only**. They are not in [`k8s/`](
 | Jaeger | [http://localhost:16686](http://localhost:16686) | `k8s/jaeger.yaml` |
 | `/metrics` | [http://localhost:8080/metrics](http://localhost:8080/metrics) | cluster-internal (not on the HTTPRoute) |
 | `/debug/pprof/` | senior+ on the API | cluster-internal, senior+ |
+
+#### Observability walkthrough
+
+The Prometheus datasource and the **RemedyLog** dashboard are provisioned from [`grafana/`](grafana/). No manual dashboard setup is needed. The dashboard contains HTTP request rate, HTTP p95 latency, HTTP 5xx rate, active tickets, ML categorize rate and p95 latency, Go goroutines, and process RSS.
+
+1. Start Compose and open [Prometheus targets](http://localhost:9090/targets). Check that `remedylog_backend` and `remedylog_ml` are `UP`. Scrapes run every 15 seconds.
+2. Use the console for a few minutes: browse tickets, request category suggestions, claim a ticket, and post comments. Demo seed data populates application Analytics; Prometheus records traffic and process metrics after startup.
+3. Open the [RemedyLog dashboard](http://localhost:3000/d/remedylog) with `admin` / `admin`, select the last 15 minutes, and refresh. Rate and p95 panels use five-minute windows and need multiple scrapes. ML panels need category requests. A 5xx panel without a series can mean no 5xx responses have occurred.
+4. Open [Jaeger](http://localhost:16686), find a recent request, and inspect its spans. A category suggestion exercises the API-to-ML path.
+
+For a recorded demo, show request rate, API/ML latency, and one trace while explaining the actions that produced them. These observations describe local demo traffic; they are not a load-test result or a production SLA guarantee.
 
 ### CI / CD
 
@@ -210,7 +239,31 @@ FILE=$(kubectl exec -n remedylog "$POD" -- sh -c 'ls -1t /backup/remedylog-*.sql
 kubectl cp "remedylog/${POD}:${FILE}" ./remedylog.sql
 ```
 
-## Contributing
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `backend-core/cmd/api/` | HTTP routes, handlers, middleware, routing, mail, bootstrap, and demo seed |
+| `backend-core/internal/` | Auth, business-hours SLA, attachment stores, ML client, and generated database code |
+| `backend-core/sql/` | Goose migrations and sqlc query sources |
+| `frontend/src/` | React pages, components, API client, domain helpers, and CSS |
+| `frontend/tests/` | Vitest tests for client behavior and UI/domain rules |
+| `service-ml/app/` | FastAPI service, classifier, training code, and dataset |
+| `service-ml/tests/` | API, training, classification, and held-out accuracy tests |
+| `grafana/`, `prometheus.yml` | Provisioned dashboard, datasource, and scrape configuration |
+| `k8s/` | Deployment, storage, networking, migration, and backup manifests |
+
+## Scope and limitations
+
+- ML is a small English-language text classifier. The held-out accuracy floor is a test criterion, not a measured production accuracy claim.
+- Compose is the reproducible local demo. Its sample credentials and configuration are for local development. Production mode requires a JWT secret of at least 32 characters, an explicit CORS origin, and demo seed disabled.
+- SMTP is optional and best-effort. Without it, password recovery still returns the same response but delivers no mail.
+- Prometheus, Grafana, and Mailpit are included in Compose only. Kubernetes deployment and registry publication are separate operations; CD does not deploy to a cluster.
+- Multiple backend replicas need shared attachment storage such as S3/SeaweedFS. The local upload directory on an RWO volume is unsuitable for that setup.
+
+## Development and checks
+
+Local checks use Go 1.26, Node.js 22, and Python 3.14, matching CI. Go integration and API end-to-end tests start PostgreSQL through Testcontainers and require a running Docker daemon.
 
 ### Clone
 
@@ -258,7 +311,7 @@ npx tsc --noEmit
 npm run dev
 ```
 
-`npm run dev` serves Vite at [http://localhost:5173](http://localhost:5173). Compose frontend stays on [http://localhost:8081](http://localhost:8081). Vite expects the API at the URL in `VITE_API_URL` (Compose builds the image with `http://localhost:8080`).
+`npm run dev` serves Vite at [http://localhost:5173](http://localhost:5173). With `VITE_API_URL` empty, Vite proxies `/api` to `http://localhost:8080`. Set `VITE_API_URL` to override that target from the browser. Compose frontend stays on [http://localhost:8081](http://localhost:8081) and builds the image with `VITE_API_URL=http://localhost:8080`.
 
 ### Pull requests
 
