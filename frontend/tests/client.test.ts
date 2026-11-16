@@ -226,6 +226,43 @@ describe("createApiClient", () => {
     expect(calls.filter((call) => call === "POST /api/refresh")).toHaveLength(1);
   });
 
+  it.each([429, 503])("preserves refresh credentials after a temporary %i", async (status) => {
+    const store = memoryStore();
+    store.setAccess("expired");
+    store.setRefresh("valid-refresh");
+    const client = createApiClient(store, async (input) =>
+      String(input) === "/api/refresh"
+        ? jsonResponse(status, { error: "Try later" })
+        : jsonResponse(401, { error: "Unauthorized" }),
+    );
+
+    await expect(client.me()).rejects.toMatchObject({ status });
+    expect(store.getRefresh()).toBe("valid-refresh");
+  });
+
+  it("preserves refresh credentials after a network error", async () => {
+    const store = memoryStore();
+    store.setRefresh("valid-refresh");
+    const client = createApiClient(store, async (input) => {
+      if (String(input) === "/api/refresh") throw new TypeError("Failed to fetch");
+      return jsonResponse(401, { error: "Unauthorized" });
+    });
+
+    await expect(client.me()).rejects.toThrow("Failed to fetch");
+    expect(store.getRefresh()).toBe("valid-refresh");
+  });
+
+  it("clears the session when refresh is unauthorized", async () => {
+    const store = memoryStore();
+    store.setAccess("expired");
+    store.setRefresh("revoked-refresh");
+    const client = createApiClient(store, async () => jsonResponse(401, { error: "Unauthorized" }));
+
+    await expect(client.me()).rejects.toMatchObject({ status: 401 });
+    expect(store.getRefresh()).toBeNull();
+    expect(store.getAccess()).toBeNull();
+  });
+
   it("surfaces API error text", async () => {
     const client = createApiClient(memoryStore(), async () =>
       jsonResponse(401, { error: "Incorrect email or password" }),

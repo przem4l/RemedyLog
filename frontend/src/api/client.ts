@@ -144,8 +144,11 @@ export function createApiClient(
       headers: { Authorization: `Bearer ${refresh}` },
     });
     if (!res.ok) {
-      store.clear();
-      return false;
+      if (res.status === 401) {
+        store.clear();
+        return false;
+      }
+      throw await parseError(res);
     }
 
     const body = (await res.json()) as { token: string; refresh_token: string };
