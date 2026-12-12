@@ -55,6 +55,14 @@ describe("ticket format", () => {
     );
   });
 
+  it("does not flag a resolved or closed ticket as breached, like the queue filter", () => {
+    for (const status of ["Solved", "Client Approved", "Closed"]) {
+      const done = ticket({ status, sla_deadline: "2026-09-08T11:00:00Z" });
+      expect(formatSlaLabel(done, now)).toBe("");
+      expect(slaKind(done, now)).toBe("muted");
+    }
+  });
+
   it("joins priority, category, SLA, and progress", () => {
     expect(formatTicketMeta(ticket({ sla_deadline: "2026-09-08T15:00:00Z" }), now)).toBe(
       "High · Hardware/Printer · 3h left · 1/3",

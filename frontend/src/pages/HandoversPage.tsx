@@ -13,6 +13,7 @@ import {
   forceAssignTargets,
   handoverAssignedTickets,
   handoverTargets,
+  reloadHandoversAfterConflict,
   requestHandoverFromList,
 } from "../tickets/handover";
 import type { Handover, HandoverAdminAction, HandoverResponse, Ticket, User } from "../types/api";
@@ -117,6 +118,24 @@ export function HandoversPage() {
     }
   }
 
+  // Applies fresh lists after a 409 and reports whether handover id is still
+  // pending in them.
+  async function refreshAfterConflict(err: unknown, id: string): Promise<boolean> {
+    const fresh = await reloadHandoversAfterConflict(
+      err,
+      client.listPendingHandovers,
+      senior ? client.listAllHandovers : undefined,
+    );
+    if (!fresh) {
+      return true;
+    }
+    setMine(fresh.mine);
+    if (fresh.all !== undefined) {
+      setAll(fresh.all);
+    }
+    return [...fresh.mine, ...(fresh.all ?? [])].some((item) => item.id === id);
+  }
+
   async function loadStaffUsers() {
     if (staffUsers !== null) {
       return;
@@ -147,6 +166,7 @@ export function HandoversPage() {
       drop(id);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong.");
+      await refreshAfterConflict(err, id);
     } finally {
       setBusyId(null);
     }
@@ -163,6 +183,7 @@ export function HandoversPage() {
       drop(id);
     } catch (err) {
       setAllError(err instanceof ApiError ? err.message : "Something went wrong.");
+      await refreshAfterConflict(err, id);
     } finally {
       setBusyId(null);
     }
@@ -178,7 +199,16 @@ export function HandoversPage() {
       await client.resolveHandover(id, "reassign", targetUserId);
       drop(id);
     } catch (err) {
-      setReassignError(err instanceof ApiError ? err.message : "Something went wrong.");
+      const message = err instanceof ApiError ? err.message : "Something went wrong.";
+      if (await refreshAfterConflict(err, id)) {
+        setReassignError(message);
+      } else {
+        // The row is gone, and the reassign form with it: show the reason
+        // above the list instead.
+        setReassignId(null);
+        setReassignError("");
+        setAllError(message);
+      }
     } finally {
       setBusyId(null);
     }

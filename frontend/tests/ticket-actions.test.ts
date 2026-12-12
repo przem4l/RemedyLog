@@ -52,6 +52,18 @@ describe("ticketActions", () => {
     ).not.toContain("handover");
   });
 
+  it("never offers Resolve or Handover to a non-staff assignee", () => {
+    // A ticket can still name a user demoted to client; the API answers 403
+    // for both actions (RequireRole junior).
+    const ids = ticketActions(ticket({ assigned_to: "client-2" }), {
+      id: "client-2",
+      role: "client",
+    });
+    const all = [ids.primary, ...ids.overflow].map((action) => action?.id);
+    expect(all).not.toContain("resolve");
+    expect(all).not.toContain("handover");
+  });
+
   it("offers Approve only to the owner of a Solved ticket", () => {
     const solved = ticket({ status: "Solved", assigned_to: "junior-1" });
     const owner = ticketActions(solved, { id: "client-1", role: "client" });

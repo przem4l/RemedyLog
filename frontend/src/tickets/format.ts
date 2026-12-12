@@ -13,7 +13,17 @@ export function statusProgress(status: string): string {
   }
 }
 
+/** Resolved or closed work has no running SLA; the queue "breached" filter skips it too. */
+function slaStopped(ticket: Ticket): boolean {
+  return (
+    ticket.status === "Solved" || ticket.status === "Client Approved" || ticket.status === "Closed"
+  );
+}
+
 export function slaKind(ticket: Ticket, now = new Date()): "muted" | "accent" | "danger" | "warn" {
+  if (slaStopped(ticket)) {
+    return "muted";
+  }
   if (ticket.is_suspended) {
     return "warn";
   }
@@ -27,6 +37,9 @@ export function slaKind(ticket: Ticket, now = new Date()): "muted" | "accent" | 
 }
 
 export function formatSlaLabel(ticket: Ticket, now = new Date()): string {
+  if (slaStopped(ticket)) {
+    return "";
+  }
   if (ticket.is_suspended) {
     return "Paused";
   }

@@ -51,7 +51,7 @@ export function ticketActions(
   if (staff && active && mine && ticket.is_suspended) {
     available.push({ id: "resume", label: "Resume" });
   }
-  if (active && mine && !ticket.is_suspended) {
+  if (staff && active && mine && !ticket.is_suspended) {
     available.push({ id: "resolve", label: "Resolve" });
     available.push({ id: "handover", label: "Handover" });
   }
