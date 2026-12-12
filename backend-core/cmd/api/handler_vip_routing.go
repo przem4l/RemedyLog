@@ -37,9 +37,13 @@ func (cfg *apiConfig) handlerVIPRoutingCreate(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	_, err = cfg.DB.GetUserById(ctx, params.TechnicianID)
+	technician, err := cfg.DB.GetUserById(ctx, params.TechnicianID)
 	if err != nil {
 		cfg.respondNotFoundOrInternal(w, r, "Technician user not found", err)
+		return
+	}
+	if !isStaffRole(technician.Role) {
+		cfg.respondWithError(w, r, http.StatusBadRequest, msgAssigneeNotStaff, nil)
 		return
 	}
 
@@ -49,7 +53,7 @@ func (cfg *apiConfig) handlerVIPRoutingCreate(w http.ResponseWriter, r *http.Req
 	})
 	if err != nil {
 		var pqErr *pq.Error
-		if errors.As(err, &pqErr) && pqErr.Code == "23505" {
+		if errors.As(err, &pqErr) && pqErr.Code == pqUniqueViolation {
 			cfg.respondWithError(w, r, http.StatusConflict, "VIP routing already exists for this client", err)
 			return
 		}

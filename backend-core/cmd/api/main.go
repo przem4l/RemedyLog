@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -35,18 +36,24 @@ type dbPinger interface {
 }
 
 type apiConfig struct {
-	DB                         database.Querier
-	MLClient                   mlclient.MLClient
-	sqlDB                      dbPinger
-	runTx                      txRunner
-	Logger                     *slog.Logger
-	JWTSecret                  string
-	Env                        string
-	CorsOrigin                 string
-	PublicURL                  string
-	Mailer                     mailSender
-	Blobs                      blob.Store
-	authLimiter                *authRateLimiter
+	DB          database.Querier
+	MLClient    mlclient.MLClient
+	sqlDB       dbPinger
+	runTx       txRunner
+	Logger      *slog.Logger
+	JWTSecret   string
+	Env         string
+	CorsOrigin  string
+	PublicURL   string
+	Mailer      mailSender
+	Blobs       blob.Store
+	authLimiter *authRateLimiter
+	// runBackground runs work off the request path; nil means a plain
+	// goroutine. Tests set it to wait for the work deterministically.
+	runBackground func(fn func())
+	// background tracks jobs started by goBackground so shutdown can wait
+	// for them before closing the database.
+	background                 sync.WaitGroup
 	ActiveTicketsGauge         prometheus.Gauge
 	HTTPRequestsTotal          *prometheus.CounterVec
 	HTTPRequestDurationSeconds *prometheus.HistogramVec
@@ -294,12 +301,27 @@ func run() error {
 		logger.Info("Shutting down gracefully...")
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if err := server.Shutdown(shutdownCtx); err != nil {
-			return fmt.Errorf("server forced to shutdown: %w", err)
+		if err := cfg.shutdown(shutdownCtx, server); err != nil {
+			return err
 		}
 		logger.Info("Server stopped cleanly")
 	}
 
+	return nil
+}
+
+// shutdown stops server and then waits for background jobs (forgot-password
+// token write and mail), which use the database that closes when run returns.
+// When Shutdown fails, handlers may still be running and starting jobs, and
+// waiting on the WaitGroup while Add can still be called breaks its
+// contract, so the error is returned without waiting.
+func (cfg *apiConfig) shutdown(ctx context.Context, server interface{ Shutdown(context.Context) error }) error {
+	if err := server.Shutdown(ctx); err != nil {
+		return fmt.Errorf("server forced to shutdown: %w", err)
+	}
+	if err := cfg.waitBackground(ctx); err != nil {
+		cfg.Logger.Warn("Background jobs still running at shutdown deadline", "error", err)
+	}
 	return nil
 }
 
@@ -380,9 +402,9 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 	mux.HandleFunc("POST /api/tickets/{id}/attachments", cfg.middlewareAuth(cfg.handlerAttachmentsCreate))
 	mux.HandleFunc("GET /api/tickets/{id}/attachments", cfg.middlewareAuth(cfg.handlerAttachmentsGet))
 	mux.HandleFunc("GET /api/attachments/{id}/file", cfg.middlewareAuth(cfg.handlerAttachmentFile))
-	mux.HandleFunc("POST /api/tickets/{id}/handover", cfg.middlewareAuth(cfg.handlerHandoversCreate))
+	mux.HandleFunc("POST /api/tickets/{id}/handover", cfg.middlewareRequireRole("junior", cfg.handlerHandoversCreate))
 	mux.HandleFunc("PUT /api/tickets/{id}/resume", cfg.middlewareRequireRole("junior", cfg.handlerTicketsResume))
-	mux.HandleFunc("PUT /api/tickets/{id}/resolve", cfg.middlewareAuth(cfg.handlerTicketsResolve))
+	mux.HandleFunc("PUT /api/tickets/{id}/resolve", cfg.middlewareRequireRole("junior", cfg.handlerTicketsResolve))
 	mux.HandleFunc("PUT /api/tickets/{id}/client_approve", cfg.middlewareAuth(cfg.handlerTicketsClientApprove))
 	mux.HandleFunc("PUT /api/tickets/{id}/close", cfg.middlewareRequireRole("senior", cfg.handlerTicketsClose))
 	mux.HandleFunc("DELETE /api/tickets/{id}", cfg.middlewareAuth(cfg.handlerTicketsDelete))

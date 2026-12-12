@@ -69,6 +69,12 @@ func getRoleLevel(role string) int {
 	}
 }
 
+// isStaffRole reports whether role may hold tickets: junior, mid, senior, or
+// admin. It uses the same levels as middlewareRequireRole("junior", ...).
+func isStaffRole(role string) bool {
+	return getRoleLevel(role) >= roleLevelJunior
+}
+
 func (cfg *apiConfig) middlewareRequireRole(requiredRole string, handler authedHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cfg.middlewareAuth(func(w http.ResponseWriter, r *http.Request, user database.User) {
@@ -110,6 +116,46 @@ func canDeleteTicket(user database.User, ticket database.Ticket) bool {
 	}
 	return getRoleLevel(user.Role) >= roleLevelSenior
 }
+
+// ticketVisible reports whether user may see ticket at all, by the same rule
+// GET /api/tickets/{id} uses: a trashed ticket only for its owner or senior+,
+// a live ticket for staff or for the owner or assignee.
+func ticketVisible(user database.User, ticket database.Ticket) bool {
+	if ticket.DeletedAt.Valid && !canDeleteTicket(user, ticket) {
+		return false
+	}
+	return hasTicketAccess(user, ticket)
+}
+
+// loadVisibleTicket loads a ticket for a state-changing action. A missing
+// ticket and a ticket the caller cannot see get the same 404, so the action
+// endpoints do not reveal existence or state. Handlers check permission (403)
+// and then state (409) on the returned row, in that order.
+func (cfg *apiConfig) loadVisibleTicket(w http.ResponseWriter, r *http.Request, ctx context.Context, user database.User, ticketID uuid.UUID) (database.Ticket, bool) {
+	ticket, err := cfg.DB.GetTicketById(ctx, ticketID)
+	if err != nil {
+		cfg.respondNotFoundOrInternal(w, r, msgTicketNotFound, err)
+		return database.Ticket{}, false
+	}
+	if !ticketVisible(user, ticket) {
+		cfg.respondWithError(w, r, http.StatusNotFound, msgTicketNotFound, sql.ErrNoRows)
+		return database.Ticket{}, false
+	}
+	return ticket, true
+}
+
+const (
+	msgTicketNotFound    = "Ticket not found"
+	msgTicketInTrash     = "Restore the ticket from trash first"
+	msgTicketChanged     = "Ticket changed meanwhile. Reload and try again."
+	msgTicketTerminal    = "Ticket is already resolved or closed"
+	msgNotTicketAssignee = "You are not the assignee of this ticket"
+)
+
+// errTicketChanged means a compare-and-set inside a transaction missed
+// because the ticket changed after it was read; handlers answer 409
+// msgTicketChanged.
+var errTicketChanged = errors.New("ticket changed meanwhile")
 
 func (cfg *apiConfig) loadTicketWithAccess(w http.ResponseWriter, r *http.Request, ctx context.Context, user database.User, ticketID uuid.UUID) (database.Ticket, bool) {
 	ticket, err := cfg.DB.GetTicketById(ctx, ticketID)

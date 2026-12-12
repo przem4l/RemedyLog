@@ -38,6 +38,16 @@ func (cfg *apiConfig) handlerRoutingRulesCreate(w http.ResponseWriter, r *http.R
 		}
 	}
 
+	assignee, err := cfg.DB.GetUserById(ctx, params.AssignedTo)
+	if err != nil {
+		cfg.respondNotFoundOrInternal(w, r, "Assignee not found", err)
+		return
+	}
+	if !isStaffRole(assignee.Role) {
+		cfg.respondWithError(w, r, http.StatusBadRequest, msgAssigneeNotStaff, nil)
+		return
+	}
+
 	rule, err := cfg.DB.CreateRoutingRule(ctx, database.CreateRoutingRuleParams{
 		ID:          uuid.New(),
 		Category:    params.Category,

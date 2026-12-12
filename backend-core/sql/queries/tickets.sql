@@ -33,7 +33,7 @@ WHERE user_id = $1 AND deleted_at IS NULL
       sla_deadline IS NOT NULL
       AND sla_deadline < NOW()
       AND is_suspended = FALSE
-      AND status <> 'Closed'
+      AND status NOT IN ('Solved', 'Client Approved', 'Closed')
     )
   )
   AND (sqlc.arg(status)::text = '' OR status = sqlc.arg(status))
@@ -81,7 +81,7 @@ WHERE deleted_at IS NULL
       sla_deadline IS NOT NULL
       AND sla_deadline < NOW()
       AND is_suspended = FALSE
-      AND status <> 'Closed'
+      AND status NOT IN ('Solved', 'Client Approved', 'Closed')
     )
   )
   AND (sqlc.arg(status)::text = '' OR status = sqlc.arg(status))
@@ -134,7 +134,7 @@ WHERE deleted_at IS NULL
       sla_deadline IS NOT NULL
       AND sla_deadline < NOW()
       AND is_suspended = FALSE
-      AND status <> 'Closed'
+      AND status NOT IN ('Solved', 'Client Approved', 'Closed')
     )
   )
   AND (sqlc.arg(status)::text = '' OR status = sqlc.arg(status))
@@ -257,58 +257,73 @@ WHERE id = $1 AND assigned_to = $2 AND is_suspended = FALSE
 RETURNING *;
 
 -- name: ResumeTicket :one
+-- expected_suspended_at is the suspended_at the new sla_deadline was computed
+-- from; a concurrent change to it makes the update match no row.
 UPDATE tickets
 SET is_suspended = FALSE,
-    sla_deadline = $3,
+    sla_deadline = sqlc.arg('sla_deadline'),
     suspended_at = NULL,
     updated_at = NOW()
-WHERE id = $1 AND assigned_to = $2 AND is_suspended = TRUE AND deleted_at IS NULL
+WHERE id = sqlc.arg('id') AND assigned_to = sqlc.arg('assigned_to') AND is_suspended = TRUE
+  AND suspended_at IS NOT DISTINCT FROM sqlc.narg('expected_suspended_at')::timestamptz
+  AND deleted_at IS NULL
 RETURNING *;
 
 -- name: UnassignTicketOwner :one
-UPDATE tickets 
-SET assigned_to = NULL, 
+-- expected_suspended_at: see ResumeTicket.
+UPDATE tickets
+SET assigned_to = NULL,
     is_suspended = FALSE,
-    sla_deadline = $3,
+    sla_deadline = sqlc.arg('sla_deadline'),
     suspended_at = NULL,
-    updated_at = NOW() 
-WHERE id = $1 AND assigned_to = $2
+    updated_at = NOW()
+WHERE id = sqlc.arg('id') AND assigned_to = sqlc.arg('assigned_to')
+  AND suspended_at IS NOT DISTINCT FROM sqlc.narg('expected_suspended_at')::timestamptz
   AND status NOT IN ('Solved', 'Client Approved', 'Closed')
   AND deleted_at IS NULL
 RETURNING *;
 
 -- name: UnassignTicketAdmin :one
-UPDATE tickets 
-SET assigned_to = NULL, 
+-- expected_suspended_at: see ResumeTicket.
+UPDATE tickets
+SET assigned_to = NULL,
     is_suspended = FALSE,
-    sla_deadline = $2,
+    sla_deadline = sqlc.arg('sla_deadline'),
     suspended_at = NULL,
-    updated_at = NOW() 
-WHERE id = $1
+    updated_at = NOW()
+WHERE id = sqlc.arg('id')
+  AND assigned_to IS NOT NULL
+  AND suspended_at IS NOT DISTINCT FROM sqlc.narg('expected_suspended_at')::timestamptz
   AND status NOT IN ('Solved', 'Client Approved', 'Closed')
   AND deleted_at IS NULL
 RETURNING *;
 
 -- name: ForceAssignTicket :one
-UPDATE tickets 
-SET assigned_to = $1, 
-    is_suspended = FALSE,
-    sla_deadline = $3,
-    suspended_at = NULL,
-    updated_at = NOW() 
-WHERE id = $2
-  AND status NOT IN ('Solved', 'Client Approved', 'Closed')
-  AND deleted_at IS NULL
-RETURNING *;
-
--- name: TransferAssignedTicket :one
+-- expected_suspended_at: see ResumeTicket.
 UPDATE tickets
 SET assigned_to = sqlc.arg('assigned_to'),
     is_suspended = FALSE,
     sla_deadline = sqlc.arg('sla_deadline'),
     suspended_at = NULL,
     updated_at = NOW()
-WHERE id = sqlc.arg('id') AND assigned_to = sqlc.arg('from_user') AND deleted_at IS NULL
+WHERE id = sqlc.arg('id')
+  AND suspended_at IS NOT DISTINCT FROM sqlc.narg('expected_suspended_at')::timestamptz
+  AND status NOT IN ('Solved', 'Client Approved', 'Closed')
+  AND deleted_at IS NULL
+RETURNING *;
+
+-- name: TransferAssignedTicket :one
+-- expected_suspended_at: see ResumeTicket.
+UPDATE tickets
+SET assigned_to = sqlc.arg('assigned_to'),
+    is_suspended = FALSE,
+    sla_deadline = sqlc.arg('sla_deadline'),
+    suspended_at = NULL,
+    updated_at = NOW()
+WHERE id = sqlc.arg('id') AND assigned_to = sqlc.arg('from_user')
+  AND suspended_at IS NOT DISTINCT FROM sqlc.narg('expected_suspended_at')::timestamptz
+  AND status NOT IN ('Solved', 'Client Approved', 'Closed')
+  AND deleted_at IS NULL
 RETURNING *;
 
 -- name: GetActiveTicketsCount :one
@@ -381,4 +396,5 @@ SELECT * FROM tickets
 WHERE deleted_at IS NOT NULL AND deleted_at < $1;
 
 -- name: DeleteTicket :execrows
-DELETE FROM tickets WHERE id = $1;
+-- Hard delete only removes a ticket that is already in the trash.
+DELETE FROM tickets WHERE id = $1 AND deleted_at IS NOT NULL;

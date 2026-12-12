@@ -52,6 +52,11 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
+	if !validTicketCategory(params.Category, dbSubcategory.String, dbSubcategory.Valid) {
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Unknown category or subcategory", nil)
+		return
+	}
+
 	priority := params.Priority
 	if priority == "" {
 		priority = ticketPriorityLow
@@ -102,12 +107,11 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 				return txErr
 			}
 			if txErr := cfg.lockAndCheckUserLimit(ctx, q, tech); txErr != nil {
-				var limitErr *UserLimitError
-				if !errors.As(txErr, &limitErr) {
+				if !isAssignmentRefusal(txErr) {
 					return txErr
 				}
 				if cfg.Logger != nil {
-					cfg.Logger.Warn("auto-route skipped: assignee at capacity", "assignee_id", assigneeID, "ticket_title", params.Title)
+					cfg.Logger.Warn("auto-route skipped: assignee at capacity or not staff", "assignee_id", assigneeID, "reason", txErr.Error())
 				}
 				createParams.AssignedTo = uuid.NullUUID{}
 			}
@@ -163,8 +167,12 @@ func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	if _, err := cfg.DB.GetTicketById(ctx, ticketID); err != nil {
-		cfg.respondNotFoundOrInternal(w, r, "Couldn't find ticket", err)
+	existing, ok := cfg.loadVisibleTicket(w, r, ctx, user, ticketID)
+	if !ok {
+		return
+	}
+	if existing.DeletedAt.Valid {
+		cfg.respondWithError(w, r, http.StatusConflict, msgTicketInTrash, nil)
 		return
 	}
 
@@ -185,7 +193,7 @@ func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Reques
 			cfg.respondWithError(w, r, http.StatusForbidden, "Ticket is already assigned. Use handover or force-assign.", err)
 			return
 		}
-		cfg.respondUserLimit(w, r, err, http.StatusForbidden, "Couldn't assign ticket")
+		cfg.respondUserLimit(w, r, err, "Couldn't assign ticket")
 		return
 	}
 
@@ -193,6 +201,21 @@ func (cfg *apiConfig) handlerTicketsAssign(w http.ResponseWriter, r *http.Reques
 	cfg.notifyAssigned(ctx, ticket, user.ID)
 
 	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
+}
+
+func isAssignee(user database.User, ticket database.Ticket) bool {
+	return ticket.AssignedTo.Valid && ticket.AssignedTo.UUID == user.ID
+}
+
+// respondTransitionError maps a failed compare-and-set transition. The
+// handler has already checked permission and state on the row it loaded, so
+// no matching row means the ticket changed in between: 409.
+func (cfg *apiConfig) respondTransitionError(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, sql.ErrNoRows) {
+		cfg.respondWithError(w, r, http.StatusConflict, msgTicketChanged, err)
+		return
+	}
+	cfg.respondWithError(w, r, http.StatusInternalServerError, "Something went wrong on our end", err)
 }
 
 func (cfg *apiConfig) handlerTicketsSuspend(w http.ResponseWriter, r *http.Request, user database.User) {
@@ -204,8 +227,22 @@ func (cfg *apiConfig) handlerTicketsSuspend(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	if _, err := cfg.DB.GetTicketById(ctx, ticketID); err != nil {
-		cfg.respondNotFoundOrInternal(w, r, "Couldn't find ticket", err)
+	existing, ok := cfg.loadVisibleTicket(w, r, ctx, user, ticketID)
+	if !ok {
+		return
+	}
+	switch {
+	case !isAssignee(user, existing):
+		cfg.respondWithError(w, r, http.StatusForbidden, msgNotTicketAssignee, nil)
+		return
+	case existing.DeletedAt.Valid:
+		cfg.respondWithError(w, r, http.StatusConflict, msgTicketInTrash, nil)
+		return
+	case isTerminalTicketStatus(existing.Status):
+		cfg.respondWithError(w, r, http.StatusConflict, msgTicketTerminal, nil)
+		return
+	case existing.IsSuspended:
+		cfg.respondWithError(w, r, http.StatusConflict, "Ticket is already suspended", nil)
 		return
 	}
 
@@ -214,7 +251,7 @@ func (cfg *apiConfig) handlerTicketsSuspend(w http.ResponseWriter, r *http.Reque
 		AssignedTo: uuid.NullUUID{UUID: user.ID, Valid: true},
 	})
 	if err != nil {
-		cfg.respondForbiddenOrInternal(w, r, "Cannot suspend this ticket. You might not be the assignee", err)
+		cfg.respondTransitionError(w, r, err)
 		return
 	}
 
@@ -232,34 +269,51 @@ func (cfg *apiConfig) handlerTicketsUnassign(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	newDeadline, err := cfg.extendSLAIfSuspended(ctx, cfg.DB, ticketID, time.Now())
+	existing, ok := cfg.loadVisibleTicket(w, r, ctx, user, ticketID)
+	if !ok {
+		return
+	}
+	senior := getRoleLevel(user.Role) >= roleLevelSenior
+	switch {
+	case !senior && !isAssignee(user, existing):
+		cfg.respondWithError(w, r, http.StatusForbidden, msgNotTicketAssignee, nil)
+		return
+	case existing.DeletedAt.Valid:
+		cfg.respondWithError(w, r, http.StatusConflict, msgTicketInTrash, nil)
+		return
+	case isTerminalTicketStatus(existing.Status):
+		cfg.respondWithError(w, r, http.StatusConflict, msgTicketTerminal, nil)
+		return
+	case !existing.AssignedTo.Valid:
+		cfg.respondWithError(w, r, http.StatusConflict, "Ticket is not assigned", nil)
+		return
+	}
+
+	// The deadline is computed from the suspended_at read above; the update
+	// only applies if suspended_at is still that value.
+	newDeadline, err := cfg.deadlineAfterSuspend(ctx, existing, time.Now())
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			cfg.respondWithError(w, r, http.StatusNotFound, "Ticket not found", err)
-			return
-		}
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't recalculate SLA deadline", err)
 		return
 	}
 
 	var ticket database.Ticket
-	var dbErr error
-
-	if getRoleLevel(user.Role) >= getRoleLevel("senior") {
-		ticket, dbErr = cfg.DB.UnassignTicketAdmin(ctx, database.UnassignTicketAdminParams{
-			ID:          ticketID,
-			SlaDeadline: newDeadline,
+	if senior {
+		ticket, err = cfg.DB.UnassignTicketAdmin(ctx, database.UnassignTicketAdminParams{
+			ID:                  ticketID,
+			SlaDeadline:         newDeadline,
+			ExpectedSuspendedAt: existing.SuspendedAt,
 		})
 	} else {
-		ticket, dbErr = cfg.DB.UnassignTicketOwner(ctx, database.UnassignTicketOwnerParams{
-			ID:          ticketID,
-			AssignedTo:  uuid.NullUUID{UUID: user.ID, Valid: true},
-			SlaDeadline: newDeadline,
+		ticket, err = cfg.DB.UnassignTicketOwner(ctx, database.UnassignTicketOwnerParams{
+			ID:                  ticketID,
+			AssignedTo:          uuid.NullUUID{UUID: user.ID, Valid: true},
+			SlaDeadline:         newDeadline,
+			ExpectedSuspendedAt: existing.SuspendedAt,
 		})
 	}
-
-	if dbErr != nil {
-		cfg.respondForbiddenOrInternal(w, r, "Cannot unassign. You might not be the assignee.", dbErr)
+	if err != nil {
+		cfg.respondTransitionError(w, r, err)
 		return
 	}
 
@@ -286,9 +340,26 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	existing, ok := cfg.loadVisibleTicket(w, r, ctx, user, ticketID)
+	if !ok {
+		return
+	}
+	if existing.DeletedAt.Valid {
+		cfg.respondWithError(w, r, http.StatusConflict, msgTicketInTrash, nil)
+		return
+	}
+	if isTerminalTicketStatus(existing.Status) {
+		cfg.respondWithError(w, r, http.StatusConflict, msgTicketTerminal, nil)
+		return
+	}
+
 	targetUser, err := cfg.DB.GetUserById(ctx, params.AssignedTo)
 	if err != nil {
 		cfg.respondNotFoundOrInternal(w, r, "Target user not found", err)
+		return
+	}
+	if !isStaffRole(targetUser.Role) {
+		cfg.respondWithError(w, r, http.StatusBadRequest, msgAssigneeNotStaff, nil)
 		return
 	}
 
@@ -297,24 +368,35 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 		if txErr := cfg.lockAndCheckUserLimit(ctx, q, targetUser); txErr != nil {
 			return txErr
 		}
-		newDeadline, txErr := cfg.extendSLAIfSuspended(ctx, q, ticketID, time.Now())
+		// Read after the lock; the update only applies if suspended_at is
+		// still the value the deadline was computed from.
+		current, txErr := q.GetTicketById(ctx, ticketID)
+		if txErr != nil {
+			return txErr
+		}
+		newDeadline, txErr := cfg.deadlineAfterSuspend(ctx, current, time.Now())
 		if txErr != nil {
 			return txErr
 		}
 		var assignErr error
 		ticket, assignErr = q.ForceAssignTicket(ctx, database.ForceAssignTicketParams{
-			AssignedTo:  uuid.NullUUID{UUID: params.AssignedTo, Valid: true},
-			ID:          ticketID,
-			SlaDeadline: newDeadline,
+			AssignedTo:          uuid.NullUUID{UUID: params.AssignedTo, Valid: true},
+			ID:                  ticketID,
+			SlaDeadline:         newDeadline,
+			ExpectedSuspendedAt: current.SuspendedAt,
 		})
 		return assignErr
 	})
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			cfg.respondWithError(w, r, http.StatusNotFound, "Ticket not found", err)
+			cfg.respondWithError(w, r, http.StatusConflict, msgTicketChanged, err)
 			return
 		}
-		cfg.respondUserLimit(w, r, err, http.StatusForbidden, "Couldn't assign ticket")
+		if errors.Is(err, errLockedUserMissing) {
+			cfg.respondWithError(w, r, http.StatusNotFound, "Target user not found", err)
+			return
+		}
+		cfg.respondUserLimit(w, r, err, "Couldn't assign ticket")
 		return
 	}
 
@@ -333,23 +415,38 @@ func (cfg *apiConfig) handlerTicketsResume(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	newDeadline, err := cfg.extendSLAIfSuspended(ctx, cfg.DB, ticketID, time.Now())
+	existing, ok := cfg.loadVisibleTicket(w, r, ctx, user, ticketID)
+	if !ok {
+		return
+	}
+	switch {
+	case !isAssignee(user, existing):
+		cfg.respondWithError(w, r, http.StatusForbidden, msgNotTicketAssignee, nil)
+		return
+	case existing.DeletedAt.Valid:
+		cfg.respondWithError(w, r, http.StatusConflict, msgTicketInTrash, nil)
+		return
+	case !existing.IsSuspended:
+		cfg.respondWithError(w, r, http.StatusConflict, "Ticket is not suspended", nil)
+		return
+	}
+
+	// The deadline is computed from the suspended_at read above; the update
+	// only applies if suspended_at is still that value.
+	newDeadline, err := cfg.deadlineAfterSuspend(ctx, existing, time.Now())
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			cfg.respondWithError(w, r, http.StatusNotFound, "Ticket not found", err)
-			return
-		}
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't recalculate SLA deadline", err)
 		return
 	}
 
 	ticket, err := cfg.DB.ResumeTicket(ctx, database.ResumeTicketParams{
-		ID:          ticketID,
-		AssignedTo:  uuid.NullUUID{UUID: user.ID, Valid: true},
-		SlaDeadline: newDeadline,
+		ID:                  ticketID,
+		AssignedTo:          uuid.NullUUID{UUID: user.ID, Valid: true},
+		SlaDeadline:         newDeadline,
+		ExpectedSuspendedAt: existing.SuspendedAt,
 	})
 	if err != nil {
-		cfg.respondForbiddenOrInternal(w, r, "Cannot resume this ticket. It might not be suspended or you are not the assignee", err)
+		cfg.respondTransitionError(w, r, err)
 		return
 	}
 
@@ -377,9 +474,13 @@ func (cfg *apiConfig) handlerTicketsSuggestCategory(w http.ResponseWriter, r *ht
 		return
 	}
 
-	mlResponse, err := cfg.MLClient.CategorizeTicket(ctx, params.Title, params.Description)
+	// The ML service rejects longer input with 422; truncate to its limits.
+	title := truncateRunes(params.Title, mlTitleMaxRunes)
+	description := truncateRunes(params.Description, mlDescriptionMaxRunes)
+
+	mlResponse, err := cfg.MLClient.CategorizeTicket(ctx, title, description)
 	if err != nil {
-		cfg.respondWithError(w, r, http.StatusInternalServerError, "ML prediction failed", err)
+		cfg.respondWithError(w, r, http.StatusServiceUnavailable, "Category suggestion is unavailable", err)
 		return
 	}
 
@@ -395,12 +496,21 @@ func (cfg *apiConfig) handlerTicketsResolve(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	existing, err := cfg.DB.GetTicketById(ctx, ticketID)
-	if err != nil {
-		cfg.respondNotFoundOrInternal(w, r, "Couldn't get ticket", err)
+	existing, ok := cfg.loadVisibleTicket(w, r, ctx, user, ticketID)
+	if !ok {
 		return
 	}
-	if existing.IsSuspended {
+	switch {
+	case !isAssignee(user, existing):
+		cfg.respondWithError(w, r, http.StatusForbidden, msgNotTicketAssignee, nil)
+		return
+	case existing.DeletedAt.Valid:
+		cfg.respondWithError(w, r, http.StatusConflict, msgTicketInTrash, nil)
+		return
+	case isTerminalTicketStatus(existing.Status):
+		cfg.respondWithError(w, r, http.StatusConflict, msgTicketTerminal, nil)
+		return
+	case existing.IsSuspended:
 		cfg.respondWithError(w, r, http.StatusConflict, "Resume the ticket before resolving", nil)
 		return
 	}
@@ -410,7 +520,7 @@ func (cfg *apiConfig) handlerTicketsResolve(w http.ResponseWriter, r *http.Reque
 		AssignedTo: uuid.NullUUID{UUID: user.ID, Valid: true},
 	})
 	if err != nil {
-		cfg.respondForbiddenOrInternal(w, r, "Cannot resolve this ticket. It might be closed or you are not the assignee", err)
+		cfg.respondTransitionError(w, r, err)
 		return
 	}
 
@@ -431,8 +541,19 @@ func (cfg *apiConfig) handlerTicketsClientApprove(w http.ResponseWriter, r *http
 		return
 	}
 
-	if _, err := cfg.DB.GetTicketById(ctx, ticketID); err != nil {
-		cfg.respondNotFoundOrInternal(w, r, "Couldn't find ticket", err)
+	existing, ok := cfg.loadVisibleTicket(w, r, ctx, user, ticketID)
+	if !ok {
+		return
+	}
+	switch {
+	case existing.UserID != user.ID:
+		cfg.respondWithError(w, r, http.StatusForbidden, "Only the ticket owner can approve it", nil)
+		return
+	case existing.DeletedAt.Valid:
+		cfg.respondWithError(w, r, http.StatusConflict, msgTicketInTrash, nil)
+		return
+	case existing.Status != ticketStatusSolved:
+		cfg.respondWithError(w, r, http.StatusConflict, "Only a solved ticket can be approved", nil)
 		return
 	}
 
@@ -441,7 +562,7 @@ func (cfg *apiConfig) handlerTicketsClientApprove(w http.ResponseWriter, r *http
 		UserID: user.ID,
 	})
 	if err != nil {
-		cfg.respondForbiddenOrInternal(w, r, "Cannot approve this ticket. You might not be the owner or it is not solved.", err)
+		cfg.respondTransitionError(w, r, err)
 		return
 	}
 
@@ -459,13 +580,22 @@ func (cfg *apiConfig) handlerTicketsClose(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	existing, ok := cfg.loadVisibleTicket(w, r, ctx, user, ticketID)
+	if !ok {
+		return
+	}
+	if existing.DeletedAt.Valid {
+		cfg.respondWithError(w, r, http.StatusConflict, msgTicketInTrash, nil)
+		return
+	}
+	if existing.Status != ticketStatusClientApproved {
+		cfg.respondWithError(w, r, http.StatusConflict, "Ticket must be Client Approved before closing", nil)
+		return
+	}
+
 	ticket, err := cfg.DB.CloseTicket(ctx, ticketID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			cfg.respondWithError(w, r, http.StatusConflict, "Ticket must be Client Approved before closing", err)
-			return
-		}
-		cfg.respondWithError(w, r, http.StatusInternalServerError, "Cannot close this ticket.", err)
+		cfg.respondTransitionError(w, r, err)
 		return
 	}
 

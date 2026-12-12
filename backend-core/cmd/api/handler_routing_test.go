@@ -35,6 +35,7 @@ func TestHandlerRoutingRulesCreate(t *testing.T) {
 				"assigned_to": techID.String(),
 			},
 			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetUserById(gomock.Any(), techID).Return(database.User{ID: techID, Role: "junior"}, nil).Times(1)
 				db.EXPECT().CreateRoutingRule(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx interface{}, arg database.CreateRoutingRuleParams) (database.RoutingRule, error) {
 					return database.RoutingRule{
 						ID:          arg.ID,
@@ -67,6 +68,7 @@ func TestHandlerRoutingRulesCreate(t *testing.T) {
 				"assigned_to": techID.String(),
 			},
 			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetUserById(gomock.Any(), techID).Return(database.User{ID: techID, Role: "junior"}, nil).Times(1)
 				db.EXPECT().CreateRoutingRule(gomock.Any(), gomock.Any()).Return(database.RoutingRule{}, errors.New("db error")).Times(1)
 			},
 			expectedCode:  http.StatusInternalServerError,
