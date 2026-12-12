@@ -101,6 +101,7 @@ func TestE2EFlow(t *testing.T) {
 
 	cfg := &apiConfig{
 		DB:        database.New(db),
+		runTx:     sqlTxRunner(db),
 		MLClient:  mockML,
 		Logger:    slog.New(slog.NewJSONHandler(os.Stdout, nil)),
 		JWTSecret: "test-secret",

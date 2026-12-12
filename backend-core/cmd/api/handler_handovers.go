@@ -12,27 +12,6 @@ import (
 	"github.com/przem4l/remedylog/internal/database"
 )
 
-type txBeginner interface {
-	BeginTx(ctx context.Context, opts *sql.TxOptions) (*sql.Tx, error)
-}
-
-func (cfg *apiConfig) withTx(ctx context.Context, fn func(database.Querier) error) error {
-	beginner, ok := cfg.sqlDB.(txBeginner)
-	if !ok {
-		return fn(cfg.DB)
-	}
-	tx, err := beginner.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	err = fn(database.New(tx))
-	if err != nil {
-		_ = tx.Rollback()
-		return err
-	}
-	return tx.Commit()
-}
-
 func (cfg *apiConfig) handlerHandoversCreate(w http.ResponseWriter, r *http.Request, user database.User) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
@@ -145,7 +124,7 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 		cfg.respondNotFoundOrInternal(w, r, "Handover not found", err)
 		return
 	}
-	if handover.ToUser != user.ID || handover.Status != "Pending" {
+	if handover.ToUser != user.ID || handover.Status != handoverStatusPending {
 		cfg.respondWithError(w, r, http.StatusForbidden, "Cannot respond to this handover", nil)
 		return
 	}
@@ -153,12 +132,12 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 	var updatedHandover database.TicketHandover
 
 	switch params.Status {
-	case "Accepted":
+	case handoverStatusAccepted:
 		err := cfg.withTx(ctx, func(q database.Querier) error {
 			var txErr error
 			updatedHandover, txErr = q.UpdateHandoverStatus(ctx, database.UpdateHandoverStatusParams{
 				ID:     handoverID,
-				Status: "Accepted",
+				Status: handoverStatusAccepted,
 			})
 			if errors.Is(txErr, sql.ErrNoRows) {
 				return errHandoverNotPending
@@ -175,10 +154,10 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 
 		cfg.audit(ctx, handover.TicketID, user.ID, "TICKET_HANDOVER_ACCEPTED")
 		cfg.notifyAssignedID(ctx, handover.TicketID, user.ID, user.ID)
-	case "Rejected":
+	case handoverStatusRejected:
 		updatedHandover, err = cfg.DB.UpdateHandoverStatus(ctx, database.UpdateHandoverStatusParams{
 			ID:     handoverID,
-			Status: "Rejected",
+			Status: handoverStatusRejected,
 		})
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
@@ -234,7 +213,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 		cfg.respondNotFoundOrInternal(w, r, "Handover not found", err)
 		return
 	}
-	if handover.Status != "Pending" {
+	if handover.Status != handoverStatusPending {
 		cfg.respondWithError(w, r, http.StatusConflict, errHandoverNotPending.Error(), nil)
 		return
 	}
@@ -244,7 +223,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 	switch params.Action {
 	case "cancel":
 		updatedHandover, err = cfg.DB.UpdateHandoverStatusAdmin(ctx, database.UpdateHandoverStatusAdminParams{
-			Status: "Cancelled",
+			Status: handoverStatusCancelled,
 			ID:     handoverID,
 		})
 		if err != nil {
@@ -263,7 +242,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 		err := cfg.withTx(ctx, func(q database.Querier) error {
 			var txErr error
 			updatedHandover, txErr = q.UpdateHandoverStatusAdmin(ctx, database.UpdateHandoverStatusAdminParams{
-				Status: "Accepted",
+				Status: handoverStatusAccepted,
 				ID:     handoverID,
 			})
 			if errors.Is(txErr, sql.ErrNoRows) {
@@ -292,7 +271,7 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 		err := cfg.withTx(ctx, func(q database.Querier) error {
 			var txErr error
 			updatedHandover, txErr = q.UpdateHandoverStatusAdmin(ctx, database.UpdateHandoverStatusAdminParams{
-				Status: "Cancelled",
+				Status: handoverStatusCancelled,
 				ID:     handoverID,
 			})
 			if errors.Is(txErr, sql.ErrNoRows) {
@@ -322,15 +301,6 @@ var (
 	errHandoverNotPending        = errors.New("handover is not pending")
 	errUserNotFound              = errors.New("user not found")
 )
-
-func isTerminalTicketStatus(status string) bool {
-	switch status {
-	case "Solved", "Client Approved", "Closed":
-		return true
-	default:
-		return false
-	}
-}
 
 func (cfg *apiConfig) forceAssignHandoverTicket(ctx context.Context, q database.Querier, ticketID, fromUser, assignee uuid.UUID) error {
 	assigneeUser, err := q.GetUserById(ctx, assignee)
