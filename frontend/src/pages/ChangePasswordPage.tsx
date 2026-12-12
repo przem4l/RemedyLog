@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 
 import { useAuth } from "../auth/AuthProvider";
+import { BrandWordmark } from "../components/BrandWordmark";
 import {
   isPasswordValid,
   passwordRequirementsMessage,
@@ -49,7 +50,9 @@ export function ChangePasswordPage() {
   return (
     <main className="page page-auth">
       <div className="auth-stack">
-        <p className="auth-mark">RemedyLog</p>
+        <p className="auth-mark">
+          <BrandWordmark />
+        </p>
         <h1 className="auth-title">Update password</h1>
         <form onSubmit={(event) => void onSubmit(event)}>
           {error ? <p className="error">{error}</p> : null}

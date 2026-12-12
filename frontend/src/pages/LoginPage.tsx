@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from "react-router";
 
 import { ApiError, PasswordChangeRequiredError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
+import { BrandWordmark } from "../components/BrandWordmark";
 
 export function LoginPage() {
   const { user, ready, signIn } = useAuth();
@@ -46,7 +47,9 @@ export function LoginPage() {
   return (
     <main className="page page-auth">
       <div className="auth-stack">
-        <p className="auth-mark">RemedyLog</p>
+        <p className="auth-mark">
+          <BrandWordmark />
+        </p>
         <h1 className="auth-title">Sign in</h1>
         <form onSubmit={(event) => void onSubmit(event)}>
           {error ? <p className="error">{error}</p> : null}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router";
 
+import { BrandWordmark } from "./BrandWordmark";
 import { dockItems, type DockItem } from "../rbac";
 
 function Icon({ name }: { name: string }) {
@@ -150,7 +151,9 @@ export function Dock({ role }: { role: string }) {
         />
       ) : null}
       <nav id="app-dock" className={open ? "dock open" : "dock"} aria-label="Main">
-        <p className="dock-brand">RemedyLog</p>
+        <p className="dock-brand">
+          <BrandWordmark />
+        </p>
         {primary.map((item) => (
           <DockLink key={item.id} item={item} />
         ))}

@@ -21,6 +21,21 @@ AGENTS.md
 .cursor/
 skills/
 
+# Local agent tooling (copied from rynekpc; never commit)
+CLAUDE.md
+CODEX.md
+.agents/
+.claude/
+.codex/
+.cursorrules
+.antigravityrules
+skills-lock.json
+graphify-out/
+.graphify-venv/
+/DESIGN.md
+/PRODUCT.md
+.impeccable/
+
 /backend-core/backend-core
 /backend-core/cmd/api/api
 /backend-core/api

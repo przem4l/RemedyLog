@@ -1,11 +1,9 @@
-<h1 align="center">RemedyLog</h1>
+<p align="center"><img src="docs/images/readme-banner.svg" alt="RemedyLog: tickets that know where they belong" width="100%"></p>
 
 <p align="center">
   <a href="https://github.com/przem4l/remedylog/actions/workflows/ci.yaml"><img alt="CI" src="https://github.com/przem4l/remedylog/actions/workflows/ci.yaml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
 </p>
-
-<p align="center"><strong>Tickets that know where they belong.</strong></p>
 
 RemedyLog is an ITSM helpdesk: a Go API, a small Python classifier (TF-IDF + Naive Bayes, not an LLM), and a React console that route tickets, enforce business-hours SLAs, and keep technician workload under a hard cap.
 

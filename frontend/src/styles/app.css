@@ -22,7 +22,14 @@
 }
 
 .auth-mark {
-  margin: 0 0 0.35rem;
+  margin: 0 0 1.25rem;
+}
+
+.brand-wordmark {
+  display: block;
+  width: auto;
+  height: 28px;
+  color: var(--text);
 }
 
 .auth-title {
@@ -120,8 +127,12 @@
 }
 
 .dock-brand {
-  margin: 0 0 10px;
+  margin: 4px 0 14px;
   padding: 0 10px;
+}
+
+.dock-brand .brand-wordmark {
+  height: 20px;
 }
 
 .dock-spacer {
