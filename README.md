@@ -250,6 +250,7 @@ kubectl cp "remedylog/${POD}:${FILE}" ./remedylog.sql
 | `service-ml/tests/` | API, training, classification, and held-out accuracy tests |
 | `grafana/`, `prometheus.yml` | Provisioned dashboard, datasource, and scrape configuration |
 | `k8s/` | Deployment, storage, networking, migration, and backup manifests |
+| `docs/` | [`architecture.md`](docs/architecture.md) (components, deployment, flows, trade-offs) and [`design.md`](docs/design.md) (invariants) |
 
 ## Scope and limitations
 

@@ -51,7 +51,7 @@ sequenceDiagram
   end
 ```
 
-Code: `backend-core/cmd/api/handler_handovers.go` (`withTx`), `backend-core/cmd/api/limits.go` (`lockAndCheckUserLimit`), `backend-core/sql/queries/users.sql`. Callers: claim/force-assign and auto-route in `handler_tickets.go`; handover accept / admin accept / reassign in `handler_handovers.go` (`forceAssignHandoverTicket`).
+Code: `backend-core/cmd/api/tx.go` (`withTx`; fails closed with `errTxUnavailable` when no transaction runner is configured), `backend-core/cmd/api/limits.go` (`lockAndCheckUserLimit`), `backend-core/sql/queries/users.sql`. Callers: claim/force-assign and auto-route create in `handler_tickets.go` (assignee chosen by `selectAutoAssignee` in `ticket_routing.go`); handover accept / admin accept / reassign in `handler_handovers.go` (`forceAssignHandoverTicket`).
 
 ## Refresh rotation and reuse
 
