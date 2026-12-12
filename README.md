@@ -96,14 +96,14 @@ The console uses a dark layout with role-aware navigation.
 | **Category suggest** | `scikit-learn` TF-IDF + Multinomial Naive Bayes on 1227 labeled helpdesk rows — a classifier, not an LLM. Suggests category/subcategory before create; the client can accept or override. Weak scores fall back to `"Other"`. Tests keep a held-out set (phrases absent from `data.csv`) at ≥65% category accuracy. |
 | **Auto-routing & VIP** | Category/subcategory rules assign a technician. VIP client→technician mappings win, still subject to workload limits. |
 | **SLA** | Deadlines from `sla_settings` counted in business hours (default Mon–Fri 09:00–17:00, `Europe/Warsaw`). Suspend pauses the clock; resume keeps **remaining** business time. |
-| **Workload & RBAC** | Five roles (`client`, `junior`, `mid`, `senior`, `admin`) with concurrent-ticket caps (defaults junior 3, mid 5, senior 10, admin 999). Assign/VIP/auto-route/handover accept check the cap in a transaction. |
+| **Workload & RBAC** | Five roles (`client`, `junior`, `mid`, `senior`, `admin`) with concurrent-ticket caps (defaults junior 3, mid 5, senior 10, admin 999). Assign, force-assign, VIP/auto-route, handover accept, and restore from trash check the cap in a transaction; a cap refusal is 409. Only staff (junior+) can be assignees. |
 | **Handovers** | Formal transfer: request → accept/reject, with senior+ admin resolve. |
 | **Lifecycle** | `Open` → `Solved` → `Client Approved` → `Closed`. Analytics treats assigned `Open` as in progress. The creator or senior+ can move a ticket to trash (30 days, then purge) or restore it. |
 | **Audit** | Immutable `audit_logs` per ticket action. |
-| **Auth** | JWT access (1h, memory) + rotating refresh tokens (60d, `sessionStorage`). Reload keeps the session; closing the tab signs you out. Rate-limited login, refresh, revoke, change-password, and forgot-password. `GET /api/password-policy` is public; the SPA checklist uses that JSON. |
+| **Auth** | JWT access (1h, memory) + rotating refresh tokens (60d, `sessionStorage`; the database stores only their SHA-256). Reload keeps the session; closing the tab signs you out. Rate-limited login, refresh, revoke, change-password, and forgot-password. `GET /api/password-policy` is public; the SPA checklist uses that JSON. |
 | **Ticket mail** | After a successful write (not inside the cap+assign lock): create that auto-assigns (VIP/rule), claim, force-assign, and accepted handover mail the **new assignee**; a comment mails the other party (client ↔ assignee). The actor never gets mail for their own action. SMTP failure is logged; the ticket still saves. No `SMTP_HOST`: the API still starts and sends nothing. Compose: open **[http://localhost:8025](http://localhost:8025)**. There is no mail on suspend, trash, or close. |
 | **Attachments** | JPEG/PNG/WEBP, size from `MAX_UPLOAD_SIZE_BYTES`. Default store is the local folder `./uploads`. Set `S3_BUCKET` (plus endpoint/keys) and bytes go to an S3-compatible bucket instead — same UI. Compose default `up` stays on the folder. Optional SeaweedFS: `docker compose --profile seaweed -f docker-compose.yml -f docker-compose.seaweed.yml up --build -d` (S3 at `http://localhost:8333`). |
-| **Forgot password** | Same 200 for every email (no enumeration). Tokens are SHA-256, 1h TTL, one unused token per user. The JSON never includes `reset_token`. Locally Compose sends a plaintext mail through Mailpit; open **[http://localhost:8025](http://localhost:8025)** and follow `/reset-password?token=…`. SMTP errors still return that 200 (logged only). Production (`k8s` ConfigMap `ENV: production`) has no Mailpit; without `SMTP_HOST` the API still starts and still never returns the token. |
+| **Forgot password** | Same 200 for every email (no enumeration). Tokens are SHA-256, 1h TTL, one unused token per user. The JSON never includes `reset_token`. Locally Compose sends a plaintext mail through Mailpit; open **[http://localhost:8025](http://localhost:8025)** and follow `/reset-password?token=…`. The token write and the mail run after the response, so known and unknown emails answer the same way; SMTP errors are logged only. Production (`k8s` ConfigMap `ENV: production`) has no Mailpit; without `SMTP_HOST` the API still starts and still never returns the token. |
 
 SLA remaining time on resume, the assign cap transaction, and refresh-token reuse are spelled out in [`docs/design.md`](docs/design.md) — do not “simplify” those paths without reading it.
 
@@ -184,6 +184,8 @@ kubectl delete job db-migrate -n remedylog --ignore-not-found
 kubectl apply -f k8s/migrate-job.yaml
 kubectl wait --for=condition=complete job/db-migrate -n remedylog --timeout=120s
 ```
+
+Migration `023` renames `refresh_tokens.token` to `token_hash`, so old API pods break once it runs and new ones break before it. For that upgrade, scale the backend Deployment to 0, run the Job, then apply the new backend image. Rolling `023` back deletes every refresh token, which signs everyone out.
 
 Image tags in the Deployments and migrate Job are the SemVer in [`VERSION`](VERSION) (`0.11.0` now). Bump `VERSION` and these four files together:
 
