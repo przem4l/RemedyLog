@@ -302,7 +302,7 @@ func TestHandlerHandoversRespond(t *testing.T) {
 
 			db := database.NewMockQuerier(ctrl)
 			tc.setupMocks(db)
-			cfg := &apiConfig{DB: db, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
+			cfg := &apiConfig{DB: db, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), runTx: passthroughTx(db)}
 
 			bodyBytes, _ := json.Marshal(tc.reqBody)
 			req := httptest.NewRequest("POST", "/api/handovers/"+handoverID.String()+"/respond", bytes.NewReader(bodyBytes))
@@ -329,7 +329,7 @@ func TestHandlerHandoversAdminReassignPreservesSLA(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	db := database.NewMockQuerier(ctrl)
-	cfg := &apiConfig{DB: db, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
+	cfg := &apiConfig{DB: db, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), runTx: passthroughTx(db)}
 
 	db.EXPECT().GetHandover(gomock.Any(), handoverID).Return(database.TicketHandover{
 		ID:       handoverID,

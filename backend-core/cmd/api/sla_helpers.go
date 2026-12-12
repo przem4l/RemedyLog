@@ -70,14 +70,14 @@ func (cfg *apiConfig) extendSLAIfSuspended(ctx context.Context, q database.Queri
 
 func canonicalSLAPriority(priority string) string {
 	switch priority {
-	case "low", "Low":
-		return "Low"
-	case "medium", "Medium":
-		return "Medium"
-	case "high", "High":
-		return "High"
-	case "critical", "Critical":
-		return "Critical"
+	case "low", ticketPriorityLow:
+		return ticketPriorityLow
+	case "medium", ticketPriorityMedium:
+		return ticketPriorityMedium
+	case "high", ticketPriorityHigh:
+		return ticketPriorityHigh
+	case "critical", ticketPriorityCritical:
+		return ticketPriorityCritical
 	default:
 		return ""
 	}

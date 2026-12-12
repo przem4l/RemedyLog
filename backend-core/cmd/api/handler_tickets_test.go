@@ -221,6 +221,7 @@ func TestHandlerTicketsCreate(t *testing.T) {
 				DB:       testDB,
 				MLClient: mockML,
 				Logger:   slog.New(slog.NewJSONHandler(io.Discard, nil)),
+				runTx:    passthroughTx(testDB),
 			}
 
 			var bodyBytes []byte
@@ -241,6 +242,397 @@ func TestHandlerTicketsCreate(t *testing.T) {
 
 			tc.checkResponse(t, rec)
 		})
+	}
+}
+
+// TestHandlerTicketsCreateAutoRouting pins the current auto-routing order in
+// handlerTicketsCreate: VIP first, then routing rules in returned order, with an
+// unlocked cap pre-check and a locked re-check inside the transaction.
+func TestHandlerTicketsCreateAutoRouting(t *testing.T) {
+	client := database.User{ID: uuid.New(), Role: "client"}
+	newTech := func(role string) database.User { return database.User{ID: uuid.New(), Role: role} }
+
+	capCheck := func(db *database.MockQuerier, u database.User, limit int32, active int64) []any {
+		return []any{
+			db.EXPECT().GetRoleLimitByRole(gomock.Any(), u.Role).Return(database.RoleSetting{RoleName: u.Role, MaxConcurrentTickets: limit}, nil),
+			db.EXPECT().GetActiveTicketsCount(gomock.Any(), uuid.NullUUID{UUID: u.ID, Valid: true}).Return(active, nil),
+		}
+	}
+	preCheck := func(db *database.MockQuerier, u database.User, limit int32, active int64) []any {
+		calls := []any{db.EXPECT().GetUserById(gomock.Any(), u.ID).Return(u, nil)}
+		return append(calls, capCheck(db, u, limit, active)...)
+	}
+	lockedCheck := func(db *database.MockQuerier, u database.User, limit int32, active int64) []any {
+		calls := []any{
+			db.EXPECT().GetUserById(gomock.Any(), u.ID).Return(u, nil),
+			db.EXPECT().LockUserForUpdate(gomock.Any(), u.ID).Return(u, nil),
+		}
+		return append(calls, capCheck(db, u, limit, active)...)
+	}
+	noVIP := func(db *database.MockQuerier) any {
+		return db.EXPECT().GetVIPRoutingForClient(gomock.Any(), client.ID).Return(database.VipRouting{}, sql.ErrNoRows)
+	}
+	vipFor := func(db *database.MockQuerier, tech database.User) any {
+		return db.EXPECT().GetVIPRoutingForClient(gomock.Any(), client.ID).Return(database.VipRouting{ClientID: client.ID, TechnicianID: tech.ID}, nil)
+	}
+	rules := func(db *database.MockQuerier, rr ...database.RoutingRule) any {
+		return db.EXPECT().GetAllRoutingRules(gomock.Any()).Return(rr, nil)
+	}
+	rule := func(category, subcategory string, assignee database.User) database.RoutingRule {
+		r := database.RoutingRule{ID: uuid.New(), Category: category, AssignedTo: assignee.ID}
+		if subcategory != "" {
+			r.Subcategory = sql.NullString{String: subcategory, Valid: true}
+		}
+		return r
+	}
+	assigned := func(u database.User) uuid.NullUUID { return uuid.NullUUID{UUID: u.ID, Valid: true} }
+
+	vipTech := newTech("mid")
+	ruleA := newTech("junior")
+	ruleB := newTech("senior")
+	other := newTech("mid")
+	subTech := newTech("senior")
+
+	cases := []struct {
+		name       string
+		body       map[string]any
+		ordered    func(db, txDB *database.MockQuerier) []any
+		wantAssign uuid.NullUUID
+		wantTx     bool
+		wantAudits int
+	}{
+		{
+			name: "(a) VIP technician under cap is assigned and rules are not read",
+			body: map[string]any{"title": "T", "description": "D", "category": "Hardware"},
+			ordered: func(db, txDB *database.MockQuerier) []any {
+				calls := []any{vipFor(db, vipTech)}
+				calls = append(calls, preCheck(db, vipTech, 5, 4)...)
+				return append(calls, lockedCheck(txDB, vipTech, 5, 4)...)
+			},
+			wantAssign: assigned(vipTech),
+			wantTx:     true,
+			wantAudits: 2,
+		},
+		{
+			name: "(b) VIP technician at cap falls through to routing rules",
+			body: map[string]any{"title": "T", "description": "D", "category": "Hardware"},
+			ordered: func(db, txDB *database.MockQuerier) []any {
+				calls := []any{vipFor(db, vipTech)}
+				calls = append(calls, preCheck(db, vipTech, 5, 5)...)
+				calls = append(calls, rules(db, rule("Hardware", "", ruleB)))
+				calls = append(calls, preCheck(db, ruleB, 10, 0)...)
+				return append(calls, lockedCheck(txDB, ruleB, 10, 0)...)
+			},
+			wantAssign: assigned(ruleB),
+			wantTx:     true,
+			wantAudits: 2,
+		},
+		{
+			name: "VIP technician missing falls through to routing rules",
+			body: map[string]any{"title": "T", "description": "D", "category": "Hardware"},
+			ordered: func(db, txDB *database.MockQuerier) []any {
+				calls := []any{
+					vipFor(db, vipTech),
+					db.EXPECT().GetUserById(gomock.Any(), vipTech.ID).Return(database.User{}, sql.ErrNoRows),
+					rules(db, rule("Hardware", "", ruleB)),
+				}
+				calls = append(calls, preCheck(db, ruleB, 10, 0)...)
+				return append(calls, lockedCheck(txDB, ruleB, 10, 0)...)
+			},
+			wantAssign: assigned(ruleB),
+			wantTx:     true,
+			wantAudits: 2,
+		},
+		{
+			name: "(c) first matching rule assignee at cap uses the next matching rule",
+			body: map[string]any{"title": "T", "description": "D", "category": "Hardware"},
+			ordered: func(db, txDB *database.MockQuerier) []any {
+				calls := []any{noVIP(db), rules(db, rule("Hardware", "", ruleA), rule("Hardware", "", ruleB))}
+				calls = append(calls, preCheck(db, ruleA, 3, 3)...)
+				calls = append(calls, preCheck(db, ruleB, 10, 2)...)
+				return append(calls, lockedCheck(txDB, ruleB, 10, 2)...)
+			},
+			wantAssign: assigned(ruleB),
+			wantTx:     true,
+			wantAudits: 2,
+		},
+		{
+			name: "(d) missing rule assignee is skipped",
+			body: map[string]any{"title": "T", "description": "D", "category": "Hardware"},
+			ordered: func(db, txDB *database.MockQuerier) []any {
+				calls := []any{
+					noVIP(db),
+					rules(db, rule("Hardware", "", ruleA), rule("Hardware", "", ruleB)),
+					db.EXPECT().GetUserById(gomock.Any(), ruleA.ID).Return(database.User{}, sql.ErrNoRows),
+				}
+				calls = append(calls, preCheck(db, ruleB, 10, 0)...)
+				return append(calls, lockedCheck(txDB, ruleB, 10, 0)...)
+			},
+			wantAssign: assigned(ruleB),
+			wantTx:     true,
+			wantAudits: 2,
+		},
+		{
+			name: "(e1) category-only rule listed before the subcategory rule wins",
+			body: map[string]any{"title": "T", "description": "D", "category": "Hardware", "subcategory": "  Printer  "},
+			ordered: func(db, txDB *database.MockQuerier) []any {
+				calls := []any{noVIP(db), rules(db,
+					rule("Hardware", "Scanner", other),
+					rule("Software", "", other),
+					rule("Hardware", "", ruleB),
+					rule("Hardware", "Printer", subTech),
+				)}
+				calls = append(calls, preCheck(db, ruleB, 10, 0)...)
+				return append(calls, lockedCheck(txDB, ruleB, 10, 0)...)
+			},
+			wantAssign: assigned(ruleB),
+			wantTx:     true,
+			wantAudits: 2,
+		},
+		{
+			name: "(e2) subcategory rule listed before the category-only rule wins",
+			body: map[string]any{"title": "T", "description": "D", "category": "Hardware", "subcategory": "Printer"},
+			ordered: func(db, txDB *database.MockQuerier) []any {
+				calls := []any{noVIP(db), rules(db,
+					rule("Hardware", "Printer", subTech),
+					rule("Hardware", "", ruleB),
+				)}
+				calls = append(calls, preCheck(db, subTech, 10, 0)...)
+				return append(calls, lockedCheck(txDB, subTech, 10, 0)...)
+			},
+			wantAssign: assigned(subTech),
+			wantTx:     true,
+			wantAudits: 2,
+		},
+		{
+			name: "(e3) subcategory rule does not match a request without subcategory",
+			body: map[string]any{"title": "T", "description": "D", "category": "Hardware"},
+			ordered: func(db, txDB *database.MockQuerier) []any {
+				return []any{noVIP(db), rules(db, rule("Hardware", "Printer", subTech))}
+			},
+			wantAssign: uuid.NullUUID{},
+			wantTx:     false,
+			wantAudits: 1,
+		},
+		{
+			name: "(f) locked re-check at cap creates the ticket unassigned",
+			body: map[string]any{"title": "T", "description": "D", "category": "Hardware"},
+			ordered: func(db, txDB *database.MockQuerier) []any {
+				calls := []any{noVIP(db), rules(db, rule("Hardware", "", ruleB))}
+				calls = append(calls, preCheck(db, ruleB, 10, 9)...)
+				return append(calls, lockedCheck(txDB, ruleB, 10, 10)...)
+			},
+			wantAssign: uuid.NullUUID{},
+			wantTx:     true,
+			wantAudits: 1,
+		},
+		{
+			name: "(g) no match creates the ticket unassigned without a transaction",
+			body: map[string]any{"title": "T", "description": "D", "category": "Network"},
+			ordered: func(db, txDB *database.MockQuerier) []any {
+				return []any{noVIP(db), rules(db, rule("Hardware", "", ruleB), rule("Software", "", ruleA))}
+			},
+			wantAssign: uuid.NullUUID{},
+			wantTx:     false,
+			wantAudits: 1,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			db := database.NewMockQuerier(ctrl)
+
+			db.EXPECT().GetSLAHours(gomock.Any(), "Low").Return(int32(24), nil).Times(1)
+			expectDefaultBusinessHours(db)
+			db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(tc.wantAudits)
+
+			// The locked re-check and CreateTicket must reach the transaction's
+			// Querier (txDB), not cfg.DB. Without a runner withTx fails closed,
+			// so an unexpected transaction turns into a 500.
+			cfg := &apiConfig{DB: db, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
+			createDB := db
+			var txDB *database.MockQuerier
+			txCalls := 0
+			wantTxCalls := 0
+			if tc.wantTx {
+				txDB = database.NewMockQuerier(ctrl)
+				createDB = txDB
+				cfg.runTx = countingTx(txDB, &txCalls)
+				wantTxCalls = 1
+			}
+
+			calls := tc.ordered(db, txDB)
+			calls = append(calls, createDB.EXPECT().CreateTicket(gomock.Any(), gomock.Any()).DoAndReturn(
+				func(_ context.Context, arg database.CreateTicketParams) (database.Ticket, error) {
+					if arg.AssignedTo != tc.wantAssign {
+						t.Errorf("CreateTicket AssignedTo = %+v, want %+v", arg.AssignedTo, tc.wantAssign)
+					}
+					return database.Ticket{ID: uuid.New(), Title: arg.Title, UserID: arg.UserID, AssignedTo: arg.AssignedTo}, nil
+				}))
+			gomock.InOrder(calls...)
+
+			body, _ := json.Marshal(tc.body)
+			rec := httptest.NewRecorder()
+			cfg.handlerTicketsCreate(rec, httptest.NewRequest(http.MethodPost, "/api/tickets", bytes.NewReader(body)), client)
+
+			if rec.Code != http.StatusCreated {
+				t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusCreated, rec.Body.String())
+			}
+			if txCalls != wantTxCalls {
+				t.Errorf("transaction runs = %d, want %d", txCalls, wantTxCalls)
+			}
+			var got Ticket
+			if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			switch {
+			case tc.wantAssign.Valid && (got.AssignedTo == nil || *got.AssignedTo != tc.wantAssign.UUID):
+				t.Errorf("response assigned_to = %v, want %v", got.AssignedTo, tc.wantAssign.UUID)
+			case !tc.wantAssign.Valid && got.AssignedTo != nil:
+				t.Errorf("response assigned_to = %v, want unassigned", *got.AssignedTo)
+			}
+		})
+	}
+}
+
+// TestHandlerTicketsCreateAutoRoutingErrors pins the HTTP mapping of auto-routing
+// lookup failures in handlerTicketsCreate.
+func TestHandlerTicketsCreateAutoRoutingErrors(t *testing.T) {
+	client := database.User{ID: uuid.New(), Role: "client"}
+	tech := database.User{ID: uuid.New(), Role: "mid"}
+	boom := errors.New("boom")
+	hardwareRule := []database.RoutingRule{{ID: uuid.New(), Category: "Hardware", AssignedTo: tech.ID}}
+	vip := database.VipRouting{ClientID: client.ID, TechnicianID: tech.ID}
+
+	cases := []struct {
+		name        string
+		ordered     func(db, txDB *database.MockQuerier) []any
+		wantMsg     string
+		wantTxCalls int
+	}{
+		{
+			name: "VIP routing lookup fails",
+			ordered: func(db, txDB *database.MockQuerier) []any {
+				return []any{db.EXPECT().GetVIPRoutingForClient(gomock.Any(), client.ID).Return(database.VipRouting{}, boom)}
+			},
+			wantMsg: "Couldn't load VIP routing",
+		},
+		{
+			name: "VIP technician lookup fails",
+			ordered: func(db, txDB *database.MockQuerier) []any {
+				return []any{
+					db.EXPECT().GetVIPRoutingForClient(gomock.Any(), client.ID).Return(vip, nil),
+					db.EXPECT().GetUserById(gomock.Any(), tech.ID).Return(database.User{}, boom),
+				}
+			},
+			wantMsg: "Couldn't load VIP technician",
+		},
+		{
+			name: "VIP technician workload check fails",
+			ordered: func(db, txDB *database.MockQuerier) []any {
+				return []any{
+					db.EXPECT().GetVIPRoutingForClient(gomock.Any(), client.ID).Return(vip, nil),
+					db.EXPECT().GetUserById(gomock.Any(), tech.ID).Return(tech, nil),
+					db.EXPECT().GetRoleLimitByRole(gomock.Any(), tech.Role).Return(database.RoleSetting{}, boom),
+				}
+			},
+			wantMsg: "Couldn't check VIP technician workload",
+		},
+		{
+			name: "routing rules lookup fails",
+			ordered: func(db, txDB *database.MockQuerier) []any {
+				return []any{
+					db.EXPECT().GetVIPRoutingForClient(gomock.Any(), client.ID).Return(database.VipRouting{}, sql.ErrNoRows),
+					db.EXPECT().GetAllRoutingRules(gomock.Any()).Return(nil, boom),
+				}
+			},
+			wantMsg: "Couldn't load routing rules",
+		},
+		{
+			name: "routing assignee lookup fails",
+			ordered: func(db, txDB *database.MockQuerier) []any {
+				return []any{
+					db.EXPECT().GetVIPRoutingForClient(gomock.Any(), client.ID).Return(database.VipRouting{}, sql.ErrNoRows),
+					db.EXPECT().GetAllRoutingRules(gomock.Any()).Return(hardwareRule, nil),
+					db.EXPECT().GetUserById(gomock.Any(), tech.ID).Return(database.User{}, boom),
+				}
+			},
+			wantMsg: "Couldn't load routing assignee",
+		},
+		{
+			name: "routing assignee workload check fails",
+			ordered: func(db, txDB *database.MockQuerier) []any {
+				return []any{
+					db.EXPECT().GetVIPRoutingForClient(gomock.Any(), client.ID).Return(database.VipRouting{}, sql.ErrNoRows),
+					db.EXPECT().GetAllRoutingRules(gomock.Any()).Return(hardwareRule, nil),
+					db.EXPECT().GetUserById(gomock.Any(), tech.ID).Return(tech, nil),
+					db.EXPECT().GetRoleLimitByRole(gomock.Any(), tech.Role).Return(database.RoleSetting{MaxConcurrentTickets: 5}, nil),
+					db.EXPECT().GetActiveTicketsCount(gomock.Any(), uuid.NullUUID{UUID: tech.ID, Valid: true}).Return(int64(0), boom),
+				}
+			},
+			wantMsg: "Couldn't check routing assignee workload",
+		},
+		{
+			name: "locked re-check fails inside the transaction",
+			ordered: func(db, txDB *database.MockQuerier) []any {
+				return []any{
+					db.EXPECT().GetVIPRoutingForClient(gomock.Any(), client.ID).Return(database.VipRouting{}, sql.ErrNoRows),
+					db.EXPECT().GetAllRoutingRules(gomock.Any()).Return(hardwareRule, nil),
+					db.EXPECT().GetUserById(gomock.Any(), tech.ID).Return(tech, nil),
+					db.EXPECT().GetRoleLimitByRole(gomock.Any(), tech.Role).Return(database.RoleSetting{MaxConcurrentTickets: 5}, nil),
+					db.EXPECT().GetActiveTicketsCount(gomock.Any(), uuid.NullUUID{UUID: tech.ID, Valid: true}).Return(int64(0), nil),
+					txDB.EXPECT().GetUserById(gomock.Any(), tech.ID).Return(tech, nil),
+					txDB.EXPECT().LockUserForUpdate(gomock.Any(), tech.ID).Return(database.User{}, boom),
+				}
+			},
+			wantMsg:     "Couldn't create ticket",
+			wantTxCalls: 1,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			db := database.NewMockQuerier(ctrl)
+			db.EXPECT().GetSLAHours(gomock.Any(), "Low").Return(int32(24), nil).Times(1)
+			expectDefaultBusinessHours(db)
+			// Locked re-check calls are expected on txDB only, so a re-check
+			// against cfg.DB or outside the runner fails the mock.
+			txDB := database.NewMockQuerier(ctrl)
+			gomock.InOrder(tc.ordered(db, txDB)...)
+			txCalls := 0
+			cfg := &apiConfig{DB: db, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), runTx: countingTx(txDB, &txCalls)}
+
+			body, _ := json.Marshal(map[string]any{"title": "T", "description": "D", "category": "Hardware"})
+			rec := httptest.NewRecorder()
+			cfg.handlerTicketsCreate(rec, httptest.NewRequest(http.MethodPost, "/api/tickets", bytes.NewReader(body)), client)
+
+			if rec.Code != http.StatusInternalServerError {
+				t.Fatalf("status = %d, want %d", rec.Code, http.StatusInternalServerError)
+			}
+			var got struct {
+				Error string `json:"error"`
+			}
+			if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			if got.Error != tc.wantMsg {
+				t.Errorf("error = %q, want %q", got.Error, tc.wantMsg)
+			}
+			if txCalls != tc.wantTxCalls {
+				t.Errorf("transaction runs = %d, want %d", txCalls, tc.wantTxCalls)
+			}
+		})
+	}
+}
+
+// countingTx counts runner invocations and runs fn against txDB, a mock
+// distinct from cfg.DB, so tests can tell transactional calls apart.
+func countingTx(txDB database.Querier, calls *int) txRunner {
+	return func(_ context.Context, fn func(database.Querier) error) error {
+		*calls++
+		return fn(txDB)
 	}
 }
 
@@ -1268,7 +1660,7 @@ func TestHandlerUpdateSLA(t *testing.T) {
 
 			testDB := database.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
-			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
+			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), runTx: passthroughTx(testDB)}
 
 			var bodyBytes []byte
 			if str, ok := tc.reqBody.(string); ok {
@@ -1405,7 +1797,7 @@ func TestHandlerTicketsForceAssign(t *testing.T) {
 
 			testDB := database.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
-			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
+			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), runTx: passthroughTx(testDB)}
 
 			var bodyBytes []byte
 			if str, ok := tc.reqBody.(string); ok {
@@ -1587,7 +1979,7 @@ func TestHandlerTicketsAssign(t *testing.T) {
 
 			testDB := database.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
-			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
+			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), runTx: passthroughTx(testDB)}
 
 			req := httptest.NewRequest("PUT", "/api/tickets/"+ticketID.String()+"/assign", nil)
 			req.SetPathValue("id", ticketID.String())
@@ -1619,7 +2011,7 @@ func TestHandlerTicketsAssignTicketMail(t *testing.T) {
 	}, nil).Times(1)
 	db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
 
-	cfg := &apiConfig{DB: db, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), Mailer: mailer}
+	cfg := &apiConfig{DB: db, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), Mailer: mailer, runTx: passthroughTx(db)}
 	req := httptest.NewRequest("PUT", "/api/tickets/"+ticketID.String()+"/assign", nil)
 	req.SetPathValue("id", ticketID.String())
 	rec := httptest.NewRecorder()
@@ -1656,7 +2048,7 @@ func TestHandlerTicketsForceAssignTicketMail(t *testing.T) {
 	}, nil).Times(1)
 	db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
 
-	cfg := &apiConfig{DB: db, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), Mailer: mailer, CorsOrigin: "http://localhost:8081"}
+	cfg := &apiConfig{DB: db, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), Mailer: mailer, CorsOrigin: "http://localhost:8081", runTx: passthroughTx(db)}
 	body, _ := json.Marshal(map[string]interface{}{"assigned_to": target.ID})
 	req := httptest.NewRequest("PUT", "/api/tickets/"+ticketID.String()+"/force_assign", bytes.NewReader(body))
 	req.SetPathValue("id", ticketID.String())

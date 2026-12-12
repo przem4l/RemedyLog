@@ -102,7 +102,7 @@ func TestHandlerUpdateSLASetting(t *testing.T) {
 
 			testDB := database.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
-			cfg := &apiConfig{DB: testDB}
+			cfg := &apiConfig{DB: testDB, runTx: passthroughTx(testDB)}
 
 			bodyBytes, _ := json.Marshal(tc.reqBody)
 			req := httptest.NewRequest("PUT", "/api/sla/"+tc.priorityParam, bytes.NewReader(bodyBytes))

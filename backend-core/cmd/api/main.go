@@ -38,6 +38,7 @@ type apiConfig struct {
 	DB                         database.Querier
 	MLClient                   mlclient.MLClient
 	sqlDB                      dbPinger
+	runTx                      txRunner
 	Logger                     *slog.Logger
 	JWTSecret                  string
 	Env                        string
@@ -59,6 +60,10 @@ func main() {
 }
 
 func run() error {
+	// Load .env before reading ENV or initializing tracing; log the result
+	// once the logger exists.
+	dotenvErr := godotenv.Load(".env", "../.env")
+
 	sensitiveKeys := []string{"password", "key", "api_key", "apikey", "secret", "pin", "creditcardno", "old_password", "new_password", "user", "token", "refresh_token", "access_token", "authorization", "reset_token"}
 
 	opts := &slog.HandlerOptions{
@@ -127,6 +132,10 @@ func run() error {
 	)
 	slog.SetDefault(logger)
 
+	if dotenvErr != nil {
+		logger.Warn(".env file not found, relying on environment variables")
+	}
+
 	shutdownTracing, err := initTracing(context.Background())
 	if err != nil {
 		logger.Warn("Failed to initialize OpenTelemetry tracing", "error", err)
@@ -138,10 +147,6 @@ func run() error {
 				logger.Warn("Failed to shutdown tracing provider", "error", err)
 			}
 		}()
-	}
-
-	if err := godotenv.Load(".env", "../.env"); err != nil {
-		logger.Warn(".env file not found, relying on environment variables")
 	}
 
 	port := os.Getenv("PORT")
@@ -165,14 +170,11 @@ func run() error {
 	}
 
 	corsOrigin := os.Getenv("CORS_ORIGIN")
-	if corsOrigin == "" {
-		if env == "production" {
-			return fmt.Errorf("CORS_ORIGIN must be set explicitly in production")
-		}
-		corsOrigin = "*"
+	if err := validateCORSOrigin(env, corsOrigin); err != nil {
+		return err
 	}
-	if env == "production" && corsOrigin == "*" {
-		return fmt.Errorf("CORS_ORIGIN=* is not allowed in production")
+	if corsOrigin == "" {
+		corsOrigin = "*"
 	}
 	publicURL := strings.TrimSpace(os.Getenv("PUBLIC_URL"))
 
@@ -222,6 +224,7 @@ func run() error {
 		DB:                         dbQueries,
 		MLClient:                   mlClient,
 		sqlDB:                      db,
+		runTx:                      sqlTxRunner(db),
 		Logger:                     logger,
 		JWTSecret:                  jwtSecret,
 		Env:                        env,
@@ -306,6 +309,19 @@ func validateJWTSecret(env, secret string) error {
 	}
 	if env == "production" && len(secret) < 32 {
 		return fmt.Errorf("JWT_SECRET must be at least 32 bytes in production")
+	}
+	return nil
+}
+
+func validateCORSOrigin(env, origin string) error {
+	if env != "production" {
+		return nil
+	}
+	if origin == "" {
+		return fmt.Errorf("CORS_ORIGIN must be set explicitly in production")
+	}
+	if origin == "*" {
+		return fmt.Errorf("CORS_ORIGIN=* is not allowed in production")
 	}
 	return nil
 }
