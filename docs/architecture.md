@@ -165,11 +165,11 @@ All files are `package main` and share `apiConfig` (`main.go`), which holds `DB 
 | Startup and routing | `main.go` | `run`, `validateJWTSecret`, `validateCORSOrigin`, `SetupRouter`, `handlerReadiness` |
 | Transactions | `tx.go` | `txRunner`, `sqlTxRunner`, `withTx`, `errTxUnavailable` |
 | Middleware | `middleware_auth.go`, `middleware_cors.go`, `middleware_logger.go`, `middleware_metrics.go`, `middleware_rate_limit.go` | `middlewareAuth`, `middlewareRequireRole`, ticket predicates, `middlewareRequestID`, `middlewareLogger`, `middlewareMetrics`, `middlewareAuthRateLimit` |
-| Auth and users | `handler_auth.go`, `handler_user.go`, `bootstrap.go` | login, refresh, revoke, change/forgot/reset password, `issueTokens`, user CRUD, `bootstrapAdmin` |
+| Auth and users | `handler_auth.go`, `handler_user.go`, `bootstrap.go` | login, refresh, revoke, change/forgot/reset password, `issueTokens`/`issueTokensWith`, `goBackground` (forgot-password work after the response), user CRUD, `bootstrapAdmin` |
 | Ticket create and lifecycle | `handler_tickets.go` | create, get, assign, unassign, suspend, resume, force-assign, resolve, client approve, close, suggest category |
 | Ticket list | `handler_tickets_list.go` | `handlerTicketsGet`, `parseTicketListQuery` (search, queue filter, sort, facets, paging) |
 | Trash | `handler_tickets_trash.go`, `trash_purge.go` | trash, trash list, restore, permanent delete, `hardDeleteTicket`, `runTrashPurgeLoop` (hourly, 30-day retention) |
-| Ticket domain helpers | `ticket_status.go`, `ticket_routing.go`, `limits.go`, `sla_helpers.go` | status/priority/handover constants, `isTerminalTicketStatus`, `selectAutoAssignee`, `checkUserLimit`, `lockAndCheckUserLimit`, `computeSLADeadline`, `extendSLAIfSuspended` |
+| Ticket domain helpers | `ticket_status.go`, `ticket_routing.go`, `ticket_catalog.go`, `limits.go`, `sla_helpers.go` | status/priority/handover constants, `isTerminalTicketStatus`, `selectAutoAssignee`, the category/subcategory catalog checked on create, `checkUserLimit`, `lockAndCheckUserLimit` (staff role and cap on the locked row), `computeSLADeadline`, `deadlineAfterSuspend` |
 | Handovers | `handler_handovers.go` | create, pending, respond, admin resolve (cancel, accept, reassign), `forceAssignHandoverTicket` |
 | Thread | `handler_comments.go`, `handler_attachments.go`, `handler_audit_logs.go` | comments, image attachments through `blob.Store`, audit log read |
 | Settings | `handler_settings.go`, `handler_sla.go`, `handler_role_limits.go`, `handler_routing.go`, `handler_vip_routing.go` | global and business-hours settings, SLA hours (recomputes deadlines of unassigned active tickets in one tx), role caps, routing rules, VIP mappings |
@@ -179,11 +179,11 @@ All files are `package main` and share `apiConfig` (`main.go`), which holds `DB 
 | Transport helpers | `json.go`, `models.go` | `respondWithError` (`{"error": msg}`), `decodeJSONBody` (1 MiB, unknown fields rejected), DTOs and converters |
 | Demo data | `seed.go` | `seedDemo`, a no-op with a warning when `ENV=production` |
 
-Handler tests use `database.MockQuerier` and `passthroughTx` (`tx_test.go`), and the auto-routing tests use `countingTx` (`handler_tickets_test.go`), which runs `fn` against a separate tx `Querier` and counts the calls; `e2e_test.go` runs against Postgres via Testcontainers with `runTx: sqlTxRunner(db)`.
+Handler tests use `database.MockQuerier` and `passthroughTx` (`tx_test.go`). Tests that prove a transaction boundary use `countingTx` (`handler_tickets_test.go`), which runs `fn` against a separate tx `Querier` and counts the calls. `e2e_test.go` and the `*_pg_test.go` files run against Postgres via Testcontainers with `runTx: sqlTxRunner(db)`; `pg_env_test.go` wires the full router with real JWTs, and the lock-race tests hold a user row lock from a second transaction. `internal/database/guards_integration_test.go` executes the `WHERE` guards of the state-machine queries.
 
 ### 4.3 Startup and request pipeline
 
-`run()` in `main.go`, in order: load `.env` then `../.env` with `godotenv.Load`, which stops at the first missing file (so `../.env` is read only when `./.env` exists), read `ENV`, build the logger, init tracing, require `PORT`, `DB_URL`, `ML_URL`, validate `JWT_SECRET` and `CORS_ORIGIN`, build the SMTP mailer if `SMTP_HOST` is set, open and ping Postgres (max 25 open conns), build the blob store, set `runTx: sqlTxRunner(db)`, seed the active-tickets gauge, run `seedDemo` if `SEED_DEMO` is truthy, run `bootstrapAdmin`, start the HTTP server and `runTrashPurgeLoop`, and shut down on SIGINT/SIGTERM with a 5 s deadline.
+`run()` in `main.go`, in order: load `.env` then `../.env` with `godotenv.Load`, which stops at the first missing file (so `../.env` is read only when `./.env` exists), read `ENV`, build the logger, init tracing, require `PORT`, `DB_URL`, `ML_URL`, validate `JWT_SECRET` and `CORS_ORIGIN`, build the SMTP mailer if `SMTP_HOST` is set, open and ping Postgres (max 25 open conns), build the blob store, set `runTx: sqlTxRunner(db)`, seed the active-tickets gauge, run `seedDemo` if `SEED_DEMO` is truthy, run `bootstrapAdmin`, start the HTTP server and `runTrashPurgeLoop`, and shut down on SIGINT/SIGTERM with a 5 s deadline. After a clean `server.Shutdown` it waits, within the same deadline, for background jobs started by `goBackground` before the database closes.
 
 Middleware order, outermost first, from the return of `SetupRouter`:
 
@@ -204,9 +204,9 @@ Server timeouts: read header 10 s, read 30 s, write 30 s, idle 120 s. Handlers u
 | Element | Implementation |
 | --- | --- |
 | Access token | HS256 JWT, `sub` = user ID, 1 h (`issueTokens`). `middlewareAuth` validates it and loads the user row on every request |
-| Refresh token | Opaque random string stored in `refresh_tokens`, 60 days. `/api/refresh` claims it with a compare-and-set and issues a new pair; a revoked token presented again revokes all of the user's tokens. See [`design.md`](design.md#refresh-rotation-and-reuse) |
+| Refresh token | Opaque random string, 60 days; only its SHA-256 hex is stored (`refresh_tokens.token_hash`). `/api/refresh` claims it with a compare-and-set and stores the new one in the same transaction; a revoked token presented again revokes all of the user's tokens. Database errors are 500, not 401. See [`design.md`](design.md#refresh-rotation-and-reuse) |
 | Rate limit | `middlewareAuthRateLimit` on login, refresh, revoke, change-password, forgot-password, reset-password: 0.2 req/s, burst 5, per `RemoteAddr` host, per process |
-| Password reset | Token stored as SHA-256; `/forgot-password` always returns the same 200 and never returns the token |
+| Password reset | Token stored as SHA-256; `/forgot-password` always returns the same 200 and never returns the token. For a known email the token write and the mail run after the response (`goBackground`), so known and unknown emails take the same response path. Reset and first-login change write the password, revoke sessions, and store the new refresh token in one transaction |
 | Roles | `getRoleLevel`: client 10, junior 20, mid 30, senior 40, admin 50; unknown role 0 |
 | Route gate | `middlewareRequireRole(min, h)` = `middlewareAuth` plus `level >= getRoleLevel(min)`, else 403 |
 | Production guards | `ENV=production`: `JWT_SECRET` at least 32 bytes, `CORS_ORIGIN` set and not `*`, `SEED_DEMO` ignored with a warning |
@@ -218,6 +218,8 @@ Ticket predicates (`middleware_auth.go`):
 | `hasTicketAccess` | Level >= junior and ticket not trashed, or `canWorkTicket` | `loadTicketWithAccess`: get ticket, read comments/attachments/audit log |
 | `canWorkTicket` | Level >= senior, or creator, or assignee | `loadActiveTicketWithAccess`: post comment, upload attachment |
 | `canDeleteTicket` | Creator, or level >= senior | trash, restore, permanent delete; trashed ticket visible only if true (else 404) |
+| `ticketVisible` | `hasTicketAccess`, and for a trashed ticket also `canDeleteTicket` | `loadVisibleTicket`: every lifecycle, trash, and handover-create handler answers 404 for an invisible ticket exactly as for a missing one, then 403 for a visible ticket the caller may not change, then 409 for a failed state precondition |
+| `isStaffRole` | Level >= junior | assignee validation (routing and VIP rules, force-assign, handover target) and the locked-row check in `lockAndCheckUserLimit` |
 
 | Action | client | junior / mid | senior | admin |
 | --- | --- | --- | --- | --- |
@@ -225,9 +227,9 @@ Ticket predicates (`middleware_auth.go`):
 | Comment, attach | own | own or assigned | any | any |
 | Claim (`assign`) an unassigned ticket, to self | no (route needs junior) | yes | yes | yes |
 | Suspend, resume (SQL: `assigned_to` = caller) | no (route needs junior) | own assigned only | own assigned only | own assigned only |
-| Unassign | no (route needs junior) | own assigned only (`UnassignTicketOwner`) | any (`UnassignTicketAdmin`) | any |
+| Unassign | no (route needs junior) | own assigned only (`UnassignTicketOwner`) | any assigned (`UnassignTicketAdmin`) | any assigned |
 | Force-assign, close (close needs `Client Approved`) | no | no | yes | yes |
-| Resolve (SQL: `assigned_to` = caller) | assignee only | assignee only | assignee only | assignee only |
+| Resolve, request handover (`assigned_to` = caller) | no (route needs junior) | assignee only | assignee only | assignee only |
 | Client approve (SQL: `user_id` = caller) | creator only | creator only | creator only | creator only |
 | Trash, restore, permanent delete | own | own | any | any |
 | Analytics overview, settings, SLA, routing rules write | no | no | yes | yes |
@@ -237,7 +239,7 @@ The SPA mirrors these rules (`frontend/src/rbac.ts`, `tickets/access.ts`, `ticke
 
 ## 5. Data model
 
-Source: `sql/schema/001`-`022` (Goose). Selected columns only.
+Source: `sql/schema/001`-`023` (Goose). Selected columns only.
 
 ```mermaid
 erDiagram
@@ -285,7 +287,7 @@ erDiagram
     text reason
   }
   refresh_tokens {
-    text token PK
+    text token_hash PK
     uuid user_id FK
     timestamp expires_at
     timestamp revoked_at
@@ -362,18 +364,18 @@ stateDiagram-v2
 | `CreateTicket` | none | `status='Open'`, optional `assigned_to` |
 | `AssignTicket` | `assigned_to IS NULL` | sets assignee (claim) |
 | `SuspendTicket` | `assigned_to = actor`, not suspended, non-terminal | `is_suspended`, `suspended_at = NOW()` |
-| `ResumeTicket` | `assigned_to = actor`, suspended | clears suspension, writes new `sla_deadline` |
-| `UnassignTicketOwner` | `assigned_to = actor`, non-terminal | clears assignee and suspension, writes `sla_deadline` |
-| `UnassignTicketAdmin` | non-terminal | same, senior+ |
-| `ForceAssignTicket` | non-terminal | sets assignee, clears suspension, writes `sla_deadline` |
-| `TransferAssignedTicket` | `assigned_to = from_user` | handover accept, admin accept, admin reassign |
+| `ResumeTicket` | `assigned_to = actor`, suspended, `suspended_at` unchanged since read | clears suspension, writes new `sla_deadline` |
+| `UnassignTicketOwner` | `assigned_to = actor`, non-terminal, `suspended_at` unchanged | clears assignee and suspension, writes `sla_deadline` |
+| `UnassignTicketAdmin` | `assigned_to IS NOT NULL`, non-terminal, `suspended_at` unchanged | same, senior+; also restore-unassigned |
+| `ForceAssignTicket` | non-terminal, `suspended_at` unchanged | sets assignee, clears suspension, writes `sla_deadline` |
+| `TransferAssignedTicket` | `assigned_to = from_user`, non-terminal, `suspended_at` unchanged | handover accept, admin accept, admin reassign |
 | `ResolveTicket` | `assigned_to = actor`, non-terminal, not suspended | `status='Solved'` |
 | `ClientApproveTicket` | `user_id = actor`, `status='Solved'` | `status='Client Approved'` |
 | `CloseTicket` | `status='Client Approved'` | `status='Closed'` (route requires senior) |
 
-"Non-terminal" means `status NOT IN ('Solved','Client Approved','Closed')`, the same set as `isTerminalTicketStatus`. Every assignment write runs under `lockAndCheckUserLimit` in a transaction (claim, force-assign, auto-route create, handover accept/admin accept/reassign). Resume, unassign, force-assign, and handover transfer recompute `sla_deadline` with `extendSLAIfSuspended`.
+"Non-terminal" means `status NOT IN ('Solved','Client Approved','Closed')`, the same set as `isTerminalTicketStatus`. Every assignment write runs under `lockAndCheckUserLimit` in a transaction (claim, force-assign, auto-route create, handover accept/admin accept/reassign, restore). Resume, unassign, force-assign, and handover transfer recompute `sla_deadline` with `deadlineAfterSuspend` from a row read after the lock, and pass that row's `suspended_at` as `expected_suspended_at`, so a concurrent suspend or resume makes the update match no row (409). A handover whose ticket became terminal, or whose target is no longer staff, is cancelled in the same transaction and answered 409; a cap refusal rolls back and leaves it Pending.
 
-Trash is orthogonal to status. `SoftDeleteTicket` sets `deleted_at` and `deleted_by` (`WHERE deleted_at IS NULL`); `RestoreTicket` clears them (`WHERE deleted_at IS NOT NULL`); status, assignee, and SLA fields are untouched. `DeleteTicket` hard-deletes (permanent delete from trash, or `purgeExpiredTrash` for tickets trashed more than 30 days ago) and cascades to comments, attachments rows, handovers, and audit logs; attachment blobs are deleted afterwards.
+Trash is orthogonal to status. `SoftDeleteTicket` sets `deleted_at` and `deleted_by` (`WHERE deleted_at IS NULL`); status, assignee, and SLA fields are untouched. A trashed ticket keeps `assigned_to` but does not count toward the assignee's cap, so restore (`restoreTicketTx`) locks the assignee first: under cap, `RestoreTicket` clears the trash fields; at cap, no longer staff, or deleted, the ticket comes back unassigned through `UnassignTicketAdmin`. `DeleteTicket` (`WHERE deleted_at IS NOT NULL`) hard-deletes (permanent delete from trash, or `purgeExpiredTrash` for tickets trashed more than 30 days ago) and cascades to comments, attachments rows, handovers, and audit logs; attachment blobs are deleted afterwards.
 
 ## 7. Key flows
 
@@ -395,15 +397,18 @@ sequenceDiagram
     API-->>SPA: 200 token, refresh_token, user
   end
   SPA->>API: POST /api/refresh, Bearer R1
-  API->>DB: ClaimRefreshToken R1
+  API->>DB: BEGIN, ClaimRefreshToken sha256 R1
   alt row claimed
-    API->>DB: CreateRefreshToken R2
+    API->>DB: CreateRefreshToken sha256 R2, COMMIT
     API-->>SPA: 200 token, R2
   else no row, R1 already revoked
-    API->>DB: RevokeAllRefreshTokensForUser
+    API->>DB: ROLLBACK, RevokeAllRefreshTokensForUser
     API-->>SPA: 401
   else no row, expired or unknown
     API-->>SPA: 401
+  else database error
+    API->>DB: ROLLBACK
+    API-->>SPA: 500, SPA keeps the session
   end
 ```
 
@@ -420,20 +425,22 @@ sequenceDiagram
   participant ML
   participant DB
   SPA->>API: POST /api/tickets/suggest-category, debounced 600 ms
+  Note over API: title cut to 255, description to 4000 characters
   API->>ML: POST /api/ml/categorize, 5 s timeout
   alt ML error or non-200
-    API-->>SPA: 500, SPA ignores it
+    API-->>SPA: 503, SPA ignores it
   else ok
     API-->>SPA: category, subcategory, confidences
   end
   SPA->>API: POST /api/tickets with the category the user chose
+  Note over API: category and subcategory must be in ticketCatalog, else 400
   API->>DB: GetSLAHours, business hours settings
   Note over API: deadline = AddBusinessDuration
   API->>DB: selectAutoAssignee: VIP mapping, then routing rules, unlocked cap pre-check
   alt assignee found
     API->>DB: BEGIN
-    API->>DB: GetUserById, LockUserForUpdate, re-check cap
-    alt at cap now
+    API->>DB: GetUserById, LockUserForUpdate, re-check role and cap
+    alt at cap or not staff now
       API->>DB: CreateTicket unassigned
     else under cap
       API->>DB: CreateTicket assigned
@@ -447,7 +454,7 @@ sequenceDiagram
   API-->>SPA: 201
 ```
 
-`selectAutoAssignee` (`ticket_routing.go`) tries the client's VIP technician first. If the technician is missing or at cap, it walks `GetAllRoutingRules` and takes the first rule whose category matches and whose subcategory is NULL or equal. Missing rule assignees are skipped; users at cap are skipped. Any other lookup error becomes a 500 through `respondAutoRouteError`.
+`selectAutoAssignee` (`ticket_routing.go`) tries the client's VIP technician first. If the technician is missing, not staff, or at cap, it walks `GetAllRoutingRules` (ordered: category+subcategory rules before category-only rules, then by `created_at, id`) and takes the first rule whose category matches and whose subcategory is NULL or equal. Missing, non-staff, and at-cap assignees are skipped. Any other lookup error becomes a 500 through `respondAutoRouteError`.
 
 ### 7.3 Claim with the cap transaction
 
@@ -457,13 +464,13 @@ sequenceDiagram
   participant H as handlerTicketsAssign
   participant DB
   SPA->>H: PUT /api/tickets/ID/assign
-  H->>DB: GetTicketById, 404 if missing
+  H->>DB: GetTicketById, 404 if missing or invisible, 409 if trashed
   H->>DB: BEGIN via withTx
   H->>DB: LockUserForUpdate actor
   H->>DB: GetRoleLimitByRole, GetActiveTicketsCount
   alt active count at or above cap
     H->>DB: ROLLBACK
-    H-->>SPA: 403 limit message
+    H-->>SPA: 409 limit message
   else under cap
     H->>DB: AssignTicket WHERE assigned_to IS NULL
     alt no row
@@ -477,7 +484,7 @@ sequenceDiagram
   end
 ```
 
-Force-assign follows the same pattern with the target user locked and `ForceAssignTicket`; a cap failure is 403. Handover accept uses `forceAssignHandoverTicket`; a cap failure there is 400. Invariant: [`design.md`](design.md#cap--assign-in-one-transaction).
+Force-assign follows the same pattern with the target user locked and `ForceAssignTicket`. Handover accept uses `forceAssignHandoverTicket`. A cap failure is 409 on every path. Invariant: [`design.md`](design.md#cap--assign-in-one-transaction).
 
 ### 7.4 SLA pause and resume
 
@@ -492,10 +499,10 @@ sequenceDiagram
   H->>DB: GetBusinessHoursSettings
   H->>S: ExtendDeadlineAfterPause old deadline, suspended_at, now
   S-->>H: now plus remaining business time
-  H->>DB: ResumeTicket with new sla_deadline
+  H->>DB: ResumeTicket with new sla_deadline WHERE suspended_at = read value
 ```
 
-The same helper (`extendSLAIfSuspended`) runs on unassign, force-assign, and handover transfer. Invariant: [`design.md`](design.md#sla-remaining-business-time).
+The same helper (`deadlineAfterSuspend`) runs on unassign, force-assign, handover transfer, and restore-unassigned, each with the same `suspended_at` compare-and-set. Invariant: [`design.md`](design.md#sla-remaining-business-time).
 
 ## 8. Frontend structure
 
@@ -542,10 +549,10 @@ Source: `service-ml/app/main.py`, `model.py`, `internal/mlclient/client.go`.
 | Model | TF-IDF + Multinomial Naive Bayes trained from `app/data/data.csv` into `model.pkl` |
 | Thresholds | Category confidence < 0.40 returns `Other`; subcategory confidence < 0.15 omits the subcategory |
 | Go client | `http.Client` timeout 5 s, handler context 5 s, no retries; non-200 is an error; forwards `X-Request-ID` and trace context |
-| Go error mapping | Any ML error returns 500 `ML prediction failed` from `/api/tickets/suggest-category` |
-| Isolation | Only the suggest handler calls `MLClient`. Ticket create accepts any non-empty category and never waits on ML. The SPA swallows suggestion errors |
+| Go error mapping | Any ML error (unreachable, timeout, non-200) returns 503 from `/api/tickets/suggest-category` |
+| Isolation | Only the suggest handler calls `MLClient`. Ticket create validates the category against `ticketCatalog` (the same pairs as `frontend/src/tickets/catalog.ts` and the ML labels) and never waits on ML. The SPA swallows suggestion errors |
 
-The Go suggest handler does not cap lengths; the SPA clips the description to 4000 characters before calling it.
+The Go suggest handler cuts the title to 255 and the description to 4000 characters (rune-safe) before calling ML, matching the pydantic limits, so long input never turns into a 422.
 
 ## 10. Observability
 
@@ -565,7 +572,7 @@ The Go suggest handler does not cap lengths; the SPA clips the description to 40
 | --- | --- | --- |
 | Single `package main` for the API (`cmd/api`) | One binary; handlers share `apiConfig` without exported types; domain rules are isolated as functions (`ticket_status.go`, `ticket_routing.go`, `limits.go`, `tx.go`) | Nothing can import ticket logic from another binary. Revisit when a second binary exists (for example a purge or mail-outbox worker); extract only the ticket domain then |
 | sqlc instead of an ORM | SQL is reviewed as SQL; the state machine guards are visible in `tickets.sql`; generated `Querier` is the mock seam | Five list queries repeat the same filter block with different visibility predicates; status literals are repeated across queries |
-| State machine as SQL compare-and-set | Each transition is one atomic `UPDATE ... WHERE`, race-free without row locks; zero rows maps to 403/404/409 | Guards are spread over many queries; handler tests with mocks never execute them; only e2e and integration tests do |
+| State machine as SQL compare-and-set | Each transition is one atomic `UPDATE ... WHERE`, race-free without row locks; handlers check visibility (404) and permission (403) first, so zero rows after that is 409 | Guards are spread over many queries; mock handler tests never execute them, so `guards_integration_test.go` and the `*_pg_test.go` files run them on Postgres |
 | Business-hours SLA | Matches helpdesk expectations; pause keeps remaining business time | More code than wall-clock arithmetic (`internal/sla`); settings are read on each deadline computation |
 | Cap check and assignment under `SELECT ... FOR UPDATE` in one tx | Concurrent claims for the same technician serialize on the user row, so the cap cannot be exceeded | Lock contention per technician; every assignment path must use `lockAndCheckUserLimit` |
 | Fail-closed `withTx` | `withTx` returns `errTxUnavailable` when `runTx` is nil instead of running in autocommit, where `FOR UPDATE` would release immediately | Every test config that reaches `withTx` must set a runner explicitly |
@@ -573,7 +580,7 @@ The Go suggest handler does not cap lengths; the SPA clips the description to 40
 | SeaweedFS S3, not MinIO, behind `blob.Store` | `DirStore` for local work, `S3Store` for any S3-compatible endpoint; switching is configuration (`S3_BUCKET`) | Two backends to test; the Kubernetes manifests still mount the local uploads PVC |
 | stdlib `http.ServeMux` | Go 1.22+ method and path patterns cover every route; no router dependency | Middleware is composed by hand per route |
 | Plain CSS and React, no UI kit or data library, dark only | Small dependency surface; one fetch module; behavior is in pure, tested helpers | Hand-written components and per-page loading state; no cache or request dedup beyond the refresh single-flight |
-| Refresh tokens in Postgres | API pods are stateless; rotation and reuse detection are one `UPDATE` each; revoke-all is a query | A database round trip per refresh; tokens are stored in plaintext |
+| Refresh tokens in Postgres, stored as SHA-256 | API pods are stateless; rotation and reuse detection are one `UPDATE` each; revoke-all is a query; a database read leak does not expose usable tokens | A database round trip per refresh. Migration `023` renames the column, so the API image and the migration must ship together; on Kubernetes scale the API to zero, run `db-migrate`, then roll out the new image. Rolling `023` back deletes every refresh token |
 | Audit and mail after commit, best-effort | A failed audit insert or SMTP send never rolls back or blocks a ticket change; mail is not sent while holding the user lock | Audit is not guaranteed (logged on failure) and is deleted with the ticket; mail has no retry or outbox |
 
 ## 12. Known gaps
@@ -582,15 +589,13 @@ These are properties of the current code, not intended behavior.
 
 | Gap | Where | Effect |
 | --- | --- | --- |
-| Restore does not re-check the assignee cap | `cmd/api/handler_tickets_trash.go` (`handlerTicketsRestore`), `RestoreTicket` | A trashed ticket keeps `assigned_to` but stops counting in `GetActiveTicketsCount`. If the assignee claims more work and the ticket is restored, they exceed the cap |
-| `TransferAssignedTicket` has no terminal-status guard | `sql/queries/tickets.sql`, `forceAssignHandoverTicket` in `handler_handovers.go` | Handover create rejects terminal tickets, but a Pending handover accepted after the ticket was resolved reassigns a Solved, Client Approved, or Closed ticket |
-| Assignee role is not validated as staff | `handler_routing.go`, `handler_vip_routing.go`, `handlerTicketsForceAssign`, `handlerHandoversCreate`, `limits.go` | `role_settings` has no `client` row, so `checkUserLimit` fails with a wrapped `sql.ErrNoRows` for a client assignee. Create with a matching VIP or rule returns 500; handover create and accept return 500; force-assign returns 404 "Ticket not found". Only the SPA filters assignees to junior+ |
-| Queue "breached" differs from analytics | `sql/queries/tickets.sql` (list queries) vs `GetAssigneeSlaStats` in `analytics_routing.sql` | Queue: `sla_deadline < NOW()`, not suspended, `status <> 'Closed'` (Solved and Client Approved count). Analytics: `<= NOW()`, non-terminal only |
-| Refresh returns 401 on database errors | `handlerRefresh` in `handler_auth.go` | A failed `ClaimRefreshToken`, `GetRefreshToken`, or `GetUserById` is reported as 401, and the SPA then clears the session |
+| Ticket reads answer 403 for a foreign ticket | `loadTicketWithAccess` in `middleware_auth.go` (`GET /api/tickets/{id}`, comments, attachments, audit log) | A client can tell that a ticket ID exists. The action endpoints already answer 404 |
+| `suspended_at` guard misses a full suspend-and-resume | `ResumeTicket`, `UnassignTicket*`, `ForceAssignTicket`, `TransferAssignedTicket` | A suspend and a resume that both finish between the read and the update leave `suspended_at` NULL again, so the update applies a deadline computed before that pause |
+| A pause entirely outside business hours can move the deadline earlier | `ExtendDeadlineAfterPause` in `internal/sla` | With no business time between the pause and the old deadline, the new deadline is the resume time, so wall-clock comparisons show the ticket as breached sooner |
+| A missing `role_settings` row for a staff role is reported as a conflict | `handlerTicketsAssign` (403), `handlerTicketsForceAssign` (409) | Both treat the wrapped `sql.ErrNoRows` from `checkUserLimit` as a lost race instead of a 500 |
 | Rate limiter keyed by `RemoteAddr` | `middleware_rate_limit.go` (`clientIP`) | Behind a gateway every client shares the proxy's address, so login and refresh share one 12/min bucket per pod; the limiter map is never pruned |
 | RWO uploads PVC with 2 backend replicas | `k8s/backend-deployment.yaml`, `backend-uploads-pvc.yaml`, `backend-hpa.yaml` | The volume is mounted even when S3 is configured; on a multi-node cluster the second pod may not schedule or mount it |
 | Liveness and readiness both ping the database | `k8s/backend-deployment.yaml`, `handlerReadiness` | A database outage fails liveness and restarts every API pod |
 | Trash purge runs in every replica | `go cfg.runTrashPurgeLoop(ctx)` in `main.go`, `trash_purge.go` | Replicas race on the same rows; the loser logs an error. Hourly ticks use `context.Background()` |
 | Active-tickets gauge is per pod | `main.go`, `Inc`/`Dec` in ticket and trash handlers | Each pod starts from the database count and then tracks only its own requests; values diverge across replicas |
 | SMTP without auth or required TLS | `mailer.go` (`smtp.SendMail(addr, nil, ...)`) | No credentials; TLS only if the server offers STARTTLS; no implicit TLS. The send goroutine is not cancelled when the request context ends |
-| `GetAllRoutingRules` has no `ORDER BY` | `sql/queries/analytics_routing.sql` | When a category-only rule and a category+subcategory rule both match, which one wins depends on row order returned by Postgres |
