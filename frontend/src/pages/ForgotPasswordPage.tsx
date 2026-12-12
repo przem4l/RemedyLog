@@ -3,6 +3,7 @@ import { Link, Navigate } from "react-router";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
+import { BrandWordmark } from "../components/BrandWordmark";
 
 export function ForgotPasswordPage() {
   const { user, ready, client } = useAuth();
@@ -42,7 +43,9 @@ export function ForgotPasswordPage() {
   return (
     <main className="page page-auth">
       <div className="auth-stack">
-        <p className="auth-mark">RemedyLog</p>
+        <p className="auth-mark">
+          <BrandWordmark />
+        </p>
         <h1 className="auth-title">Forgot password</h1>
         <form onSubmit={(event) => void onSubmit(event)}>
           {error ? <p className="error">{error}</p> : null}
