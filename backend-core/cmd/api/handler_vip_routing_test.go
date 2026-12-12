@@ -69,7 +69,7 @@ func TestHandlerVIPRoutingCreate(t *testing.T) {
 			reqBody: map[string]string{"client_id": clientID.String(), "technician_id": techID.String()},
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().GetUserById(gomock.Any(), clientID).Return(database.User{ID: clientID}, nil).Times(1)
-				db.EXPECT().GetUserById(gomock.Any(), techID).Return(database.User{ID: techID}, nil).Times(1)
+				db.EXPECT().GetUserById(gomock.Any(), techID).Return(database.User{ID: techID, Role: "mid"}, nil).Times(1)
 				db.EXPECT().CreateVIPRouting(gomock.Any(), database.CreateVIPRoutingParams{
 					ClientID:     clientID,
 					TechnicianID: techID,
@@ -83,7 +83,7 @@ func TestHandlerVIPRoutingCreate(t *testing.T) {
 			reqBody: map[string]string{"client_id": clientID.String(), "technician_id": techID.String()},
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().GetUserById(gomock.Any(), clientID).Return(database.User{ID: clientID}, nil).Times(1)
-				db.EXPECT().GetUserById(gomock.Any(), techID).Return(database.User{ID: techID}, nil).Times(1)
+				db.EXPECT().GetUserById(gomock.Any(), techID).Return(database.User{ID: techID, Role: "mid"}, nil).Times(1)
 				db.EXPECT().CreateVIPRouting(gomock.Any(), database.CreateVIPRoutingParams{
 					ClientID:     clientID,
 					TechnicianID: techID,

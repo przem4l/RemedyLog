@@ -265,10 +265,9 @@ func TestHandlerUsersUpdateRole(t *testing.T) {
 			idParam: targetID.String(),
 			body:    map[string]string{"role": "junior"},
 			setupMocks: func(db *database.MockQuerier) {
-				db.EXPECT().UpdateUserRole(gomock.Any(), database.UpdateUserRoleParams{
-					Role: "junior",
-					ID:   targetID,
-				}).Return(database.User{}, sql.ErrNoRows).Times(1)
+				// The role change locks the user row first; a missing row
+				// ends there.
+				db.EXPECT().LockUserForUpdate(gomock.Any(), targetID).Return(database.User{}, sql.ErrNoRows).Times(1)
 			},
 			expectedCode: http.StatusNotFound,
 		},
@@ -278,6 +277,7 @@ func TestHandlerUsersUpdateRole(t *testing.T) {
 			idParam: targetID.String(),
 			body:    map[string]string{"role": "junior"},
 			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().LockUserForUpdate(gomock.Any(), targetID).Return(database.User{ID: targetID, Role: "client"}, nil).Times(1)
 				db.EXPECT().UpdateUserRole(gomock.Any(), database.UpdateUserRoleParams{
 					Role: "junior",
 					ID:   targetID,
@@ -307,7 +307,7 @@ func TestHandlerUsersUpdateRole(t *testing.T) {
 
 			testDB := database.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
-			cfg := &apiConfig{DB: testDB}
+			cfg := &apiConfig{DB: testDB, runTx: passthroughTx(testDB)}
 
 			bodyBytes, _ := json.Marshal(tc.body)
 			req := httptest.NewRequest(http.MethodPut, "/api/users/"+tc.idParam+"/role", bytes.NewReader(bodyBytes))

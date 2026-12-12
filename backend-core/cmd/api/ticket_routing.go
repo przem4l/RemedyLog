@@ -22,7 +22,9 @@ func (e *autoRouteError) Error() string { return e.msg + ": " + e.err.Error() }
 func (e *autoRouteError) Unwrap() error { return e.err }
 
 // selectAutoAssignee picks the assignee for a new ticket: the client's VIP
-// technician first, then the first matching routing rule in returned order.
+// technician first, then the first matching routing rule in returned order
+// (GetAllRoutingRules lists category+subcategory rules before category-only
+// ones). A candidate who is not staff or is at cap is skipped.
 // Workload checks here are unlocked pre-checks; the caller must re-check
 // under LockUserForUpdate inside the create transaction.
 func (cfg *apiConfig) selectAutoAssignee(ctx context.Context, q database.Querier, clientID uuid.UUID, category string, subcategory sql.NullString) (uuid.NullUUID, error) {
@@ -35,7 +37,9 @@ func (cfg *apiConfig) selectAutoAssignee(ctx context.Context, q database.Querier
 		if errUser != nil && !errors.Is(errUser, sql.ErrNoRows) {
 			return uuid.NullUUID{}, &autoRouteError{msg: "Couldn't load VIP technician", err: errUser}
 		}
-		if errUser == nil {
+		// A VIP technician who is no longer staff is "no candidate", like one
+		// at cap: fall through to the routing rules.
+		if errUser == nil && isStaffRole(vipUser.Role) {
 			if errLimit := cfg.checkUserLimit(ctx, q, vipUser); errLimit != nil {
 				var limitErr *UserLimitError
 				if !errors.As(errLimit, &limitErr) {
@@ -62,6 +66,9 @@ func (cfg *apiConfig) selectAutoAssignee(ctx context.Context, q database.Querier
 					continue
 				}
 				return uuid.NullUUID{}, &autoRouteError{msg: "Couldn't load routing assignee", err: err}
+			}
+			if !isStaffRole(targetUser.Role) {
+				continue
 			}
 			if errLimit := cfg.checkUserLimit(ctx, q, targetUser); errLimit != nil {
 				var limitErr *UserLimitError

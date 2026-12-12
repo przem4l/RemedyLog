@@ -44,6 +44,13 @@ func TestWithTxFailsClosed(t *testing.T) {
 // openTxTestDB starts a throwaway Postgres with the schema applied.
 func openTxTestDB(t *testing.T) *sql.DB {
 	t.Helper()
+	return openTxTestDBThrough(t, "")
+}
+
+// openTxTestDBThrough is openTxTestDB that applies only the migrations whose
+// file name sorts at or before last ("" applies all of them).
+func openTxTestDBThrough(t *testing.T, last string) *sql.DB {
+	t.Helper()
 	ctx := context.Background()
 	container, err := postgres.Run(ctx,
 		"postgres:15-alpine",
@@ -76,6 +83,9 @@ func openTxTestDB(t *testing.T) *sql.DB {
 	err = filepath.WalkDir("../../sql/schema", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".sql") {
 			return err
+		}
+		if last != "" && d.Name() > last {
+			return nil
 		}
 		content, err := os.ReadFile(path) // #nosec G304 -- fixed schema directory in tests
 		if err != nil {

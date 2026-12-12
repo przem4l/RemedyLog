@@ -59,18 +59,18 @@ func (mr *MockQuerierMockRecorder) AssignTicket(ctx, arg any) *gomock.Call {
 }
 
 // ClaimRefreshToken mocks base method.
-func (m *MockQuerier) ClaimRefreshToken(ctx context.Context, token string) (RefreshToken, error) {
+func (m *MockQuerier) ClaimRefreshToken(ctx context.Context, tokenHash string) (RefreshToken, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ClaimRefreshToken", ctx, token)
+	ret := m.ctrl.Call(m, "ClaimRefreshToken", ctx, tokenHash)
 	ret0, _ := ret[0].(RefreshToken)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // ClaimRefreshToken indicates an expected call of ClaimRefreshToken.
-func (mr *MockQuerierMockRecorder) ClaimRefreshToken(ctx, token any) *gomock.Call {
+func (mr *MockQuerierMockRecorder) ClaimRefreshToken(ctx, tokenHash any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ClaimRefreshToken", reflect.TypeOf((*MockQuerier)(nil).ClaimRefreshToken), ctx, token)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ClaimRefreshToken", reflect.TypeOf((*MockQuerier)(nil).ClaimRefreshToken), ctx, tokenHash)
 }
 
 // ClientApproveTicket mocks base method.
@@ -748,18 +748,18 @@ func (mr *MockQuerierMockRecorder) GetPendingHandoversForUser(ctx, toUser any) *
 }
 
 // GetRefreshToken mocks base method.
-func (m *MockQuerier) GetRefreshToken(ctx context.Context, token string) (RefreshToken, error) {
+func (m *MockQuerier) GetRefreshToken(ctx context.Context, tokenHash string) (RefreshToken, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetRefreshToken", ctx, token)
+	ret := m.ctrl.Call(m, "GetRefreshToken", ctx, tokenHash)
 	ret0, _ := ret[0].(RefreshToken)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // GetRefreshToken indicates an expected call of GetRefreshToken.
-func (mr *MockQuerierMockRecorder) GetRefreshToken(ctx, token any) *gomock.Call {
+func (mr *MockQuerierMockRecorder) GetRefreshToken(ctx, tokenHash any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetRefreshToken", reflect.TypeOf((*MockQuerier)(nil).GetRefreshToken), ctx, token)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetRefreshToken", reflect.TypeOf((*MockQuerier)(nil).GetRefreshToken), ctx, tokenHash)
 }
 
 // GetRoleLimitByRole mocks base method.
@@ -1062,17 +1062,17 @@ func (mr *MockQuerierMockRecorder) RevokeAllRefreshTokensForUser(ctx, userID any
 }
 
 // RevokeRefreshToken mocks base method.
-func (m *MockQuerier) RevokeRefreshToken(ctx context.Context, token string) error {
+func (m *MockQuerier) RevokeRefreshToken(ctx context.Context, tokenHash string) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "RevokeRefreshToken", ctx, token)
+	ret := m.ctrl.Call(m, "RevokeRefreshToken", ctx, tokenHash)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // RevokeRefreshToken indicates an expected call of RevokeRefreshToken.
-func (mr *MockQuerierMockRecorder) RevokeRefreshToken(ctx, token any) *gomock.Call {
+func (mr *MockQuerierMockRecorder) RevokeRefreshToken(ctx, tokenHash any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RevokeRefreshToken", reflect.TypeOf((*MockQuerier)(nil).RevokeRefreshToken), ctx, token)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RevokeRefreshToken", reflect.TypeOf((*MockQuerier)(nil).RevokeRefreshToken), ctx, tokenHash)
 }
 
 // SoftDeleteTicket mocks base method.

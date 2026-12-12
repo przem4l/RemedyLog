@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -46,18 +47,52 @@ func (cfg *apiConfig) checkUserLimit(ctx context.Context, q database.Querier, us
 	return nil
 }
 
+// errAssigneeNotStaff means the would-be assignee is not junior or above.
+var errAssigneeNotStaff = errors.New("assignee must be a staff member")
+
+// errLockedUserMissing means LockUserForUpdate found no user row. It does not
+// wrap sql.ErrNoRows, so callers cannot confuse it with other missing rows
+// such as role_settings.
+var errLockedUserMissing = errors.New("user to lock does not exist")
+
+// lockAndCheckUserLimit locks the user row and checks, against the locked row,
+// that the user is staff and under the role cap. The locked row is the source
+// of truth for the role, so a concurrent demotion cannot slip an assignment
+// through.
 func (cfg *apiConfig) lockAndCheckUserLimit(ctx context.Context, q database.Querier, user database.User) error {
-	if _, err := q.LockUserForUpdate(ctx, user.ID); err != nil {
+	locked, err := q.LockUserForUpdate(ctx, user.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errLockedUserMissing
+	}
+	if err != nil {
 		return fmt.Errorf("couldn't lock user: %w", err)
 	}
-	return cfg.checkUserLimit(ctx, q, user)
+	if !isStaffRole(locked.Role) {
+		return errAssigneeNotStaff
+	}
+	return cfg.checkUserLimit(ctx, q, locked)
 }
 
-func (cfg *apiConfig) respondUserLimit(w http.ResponseWriter, r *http.Request, err error, limitCode int, fallback string) {
+// isAssignmentRefusal reports whether err means "this user cannot take the
+// ticket now" (at cap or not staff) rather than a failure.
+func isAssignmentRefusal(err error) bool {
 	var limitErr *UserLimitError
-	if errors.As(err, &limitErr) {
-		cfg.respondWithError(w, r, limitCode, err.Error(), err)
-		return
-	}
-	cfg.respondWithError(w, r, http.StatusInternalServerError, fallback, err)
+	return errors.As(err, &limitErr) || errors.Is(err, errAssigneeNotStaff)
 }
+
+// respondUserLimit maps an assignment error: cap exceeded -> 409, assignee not
+// staff -> 409 (the role changed after the request was validated), anything
+// else -> 500 with fallback.
+func (cfg *apiConfig) respondUserLimit(w http.ResponseWriter, r *http.Request, err error, fallback string) {
+	var limitErr *UserLimitError
+	switch {
+	case errors.As(err, &limitErr):
+		cfg.respondWithError(w, r, http.StatusConflict, err.Error(), err)
+	case errors.Is(err, errAssigneeNotStaff):
+		cfg.respondWithError(w, r, http.StatusConflict, msgAssigneeNotStaff, err)
+	default:
+		cfg.respondWithError(w, r, http.StatusInternalServerError, fallback, err)
+	}
+}
+
+const msgAssigneeNotStaff = "Assignee must be a staff member"

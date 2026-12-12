@@ -14,7 +14,7 @@ import (
 
 type Querier interface {
 	AssignTicket(ctx context.Context, arg AssignTicketParams) (Ticket, error)
-	ClaimRefreshToken(ctx context.Context, token string) (RefreshToken, error)
+	ClaimRefreshToken(ctx context.Context, tokenHash string) (RefreshToken, error)
 	ClientApproveTicket(ctx context.Context, arg ClientApproveTicketParams) (Ticket, error)
 	CloseTicket(ctx context.Context, id uuid.UUID) (Ticket, error)
 	ConsumePasswordResetToken(ctx context.Context, tokenHash string) (PasswordResetToken, error)
@@ -26,21 +26,27 @@ type Querier interface {
 	CreateComment(ctx context.Context, arg CreateCommentParams) (TicketComment, error)
 	CreateHandover(ctx context.Context, arg CreateHandoverParams) (TicketHandover, error)
 	CreatePasswordResetToken(ctx context.Context, arg CreatePasswordResetTokenParams) (PasswordResetToken, error)
+	// Refresh tokens are stored as auth.HashOpaqueToken(raw); every query takes
+	// the hash, never the raw bearer value.
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
 	CreateRoutingRule(ctx context.Context, arg CreateRoutingRuleParams) (RoutingRule, error)
 	CreateTicket(ctx context.Context, arg CreateTicketParams) (Ticket, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	CreateVIPRouting(ctx context.Context, arg CreateVIPRoutingParams) (VipRouting, error)
 	DeleteRoutingRule(ctx context.Context, id uuid.UUID) (int64, error)
+	// Hard delete only removes a ticket that is already in the trash.
 	DeleteTicket(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteUnusedPasswordResetTokensForUser(ctx context.Context, userID uuid.UUID) error
 	DeleteVIPRouting(ctx context.Context, id uuid.UUID) (int64, error)
+	// expected_suspended_at: see ResumeTicket.
 	ForceAssignTicket(ctx context.Context, arg ForceAssignTicketParams) (Ticket, error)
 	GetActiveTicketsCount(ctx context.Context, assignedTo uuid.NullUUID) (int64, error)
 	GetAllDeletedTickets(ctx context.Context, arg GetAllDeletedTicketsParams) ([]Ticket, error)
 	GetAllGlobalSettings(ctx context.Context) ([]GlobalSetting, error)
 	GetAllPendingHandovers(ctx context.Context) ([]TicketHandover, error)
 	GetAllRoleLimits(ctx context.Context) ([]RoleSetting, error)
+	// selectAutoAssignee takes the first matching rule, so a category+subcategory
+	// rule must come before the category-only rule of the same category.
 	GetAllRoutingRules(ctx context.Context) ([]RoutingRule, error)
 	GetAllSLASettings(ctx context.Context) ([]SlaSetting, error)
 	GetAllTickets(ctx context.Context, arg GetAllTicketsParams) ([]Ticket, error)
@@ -60,7 +66,7 @@ type Querier interface {
 	GetOldestInboxTickets(ctx context.Context) ([]GetOldestInboxTicketsRow, error)
 	GetOldestTicketCreatedAt(ctx context.Context, assigneeID uuid.NullUUID) (time.Time, error)
 	GetPendingHandoversForUser(ctx context.Context, toUser uuid.UUID) ([]TicketHandover, error)
-	GetRefreshToken(ctx context.Context, token string) (RefreshToken, error)
+	GetRefreshToken(ctx context.Context, tokenHash string) (RefreshToken, error)
 	GetRoleLimitByRole(ctx context.Context, roleName string) (RoleSetting, error)
 	GetSLABreachRate(ctx context.Context) (GetSLABreachRateRow, error)
 	GetSLAHours(ctx context.Context, priorityLevel string) (int32, error)
@@ -79,13 +85,18 @@ type Querier interface {
 	LockUserForUpdate(ctx context.Context, id uuid.UUID) (User, error)
 	ResolveTicket(ctx context.Context, arg ResolveTicketParams) (Ticket, error)
 	RestoreTicket(ctx context.Context, id uuid.UUID) (Ticket, error)
+	// expected_suspended_at is the suspended_at the new sla_deadline was computed
+	// from; a concurrent change to it makes the update match no row.
 	ResumeTicket(ctx context.Context, arg ResumeTicketParams) (Ticket, error)
 	RevokeAllRefreshTokensForUser(ctx context.Context, userID uuid.UUID) error
-	RevokeRefreshToken(ctx context.Context, token string) error
+	RevokeRefreshToken(ctx context.Context, tokenHash string) error
 	SoftDeleteTicket(ctx context.Context, arg SoftDeleteTicketParams) (Ticket, error)
 	SuspendTicket(ctx context.Context, arg SuspendTicketParams) (Ticket, error)
+	// expected_suspended_at: see ResumeTicket.
 	TransferAssignedTicket(ctx context.Context, arg TransferAssignedTicketParams) (Ticket, error)
+	// expected_suspended_at: see ResumeTicket.
 	UnassignTicketAdmin(ctx context.Context, arg UnassignTicketAdminParams) (Ticket, error)
+	// expected_suspended_at: see ResumeTicket.
 	UnassignTicketOwner(ctx context.Context, arg UnassignTicketOwnerParams) (Ticket, error)
 	UpdateGlobalSetting(ctx context.Context, arg UpdateGlobalSettingParams) (GlobalSetting, error)
 	UpdateHandoverStatus(ctx context.Context, arg UpdateHandoverStatusParams) (TicketHandover, error)

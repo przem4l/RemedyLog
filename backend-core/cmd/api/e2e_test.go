@@ -90,7 +90,7 @@ func TestE2EFlow(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	mockML := mlclient.NewMockMLClient(ctrl)
-	subcat := "System Crash"
+	subcat := "Word" // must be in ticketCatalog["Software"]: create rejects unknown subcategories
 	subConf := 0.55
 	mockML.EXPECT().CategorizeTicket(gomock.Any(), gomock.Any(), gomock.Any()).Return(mlclient.CategorizeResponse{
 		Category:              "Software",

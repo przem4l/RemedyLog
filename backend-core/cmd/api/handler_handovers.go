@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -31,12 +32,11 @@ func (cfg *apiConfig) handlerHandoversCreate(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	ticket, err := cfg.DB.GetTicketById(ctx, ticketID)
-	if err != nil {
-		cfg.respondNotFoundOrInternal(w, r, "Ticket not found", err)
+	ticket, ok := cfg.loadVisibleTicket(w, r, ctx, user, ticketID)
+	if !ok {
 		return
 	}
-	if !ticket.AssignedTo.Valid || ticket.AssignedTo.UUID != user.ID {
+	if !isAssignee(user, ticket) {
 		cfg.respondWithError(w, r, http.StatusForbidden, "You do not own this ticket", nil)
 		return
 	}
@@ -58,9 +58,13 @@ func (cfg *apiConfig) handlerHandoversCreate(w http.ResponseWriter, r *http.Requ
 		cfg.respondNotFoundOrInternal(w, r, "Target user not found", err)
 		return
 	}
+	if !isStaffRole(targetUser.Role) {
+		cfg.respondWithError(w, r, http.StatusBadRequest, msgAssigneeNotStaff, nil)
+		return
+	}
 
 	if err := cfg.checkUserLimit(ctx, cfg.DB, targetUser); err != nil {
-		cfg.respondUserLimit(w, r, err, http.StatusBadRequest, "Couldn't check user workload limit")
+		cfg.respondUserLimit(w, r, err, "Couldn't check user workload limit")
 		return
 	}
 
@@ -78,7 +82,7 @@ func (cfg *apiConfig) handlerHandoversCreate(w http.ResponseWriter, r *http.Requ
 	})
 	if err != nil {
 		var pqErr *pq.Error
-		if errors.As(err, &pqErr) && pqErr.Code == "23505" {
+		if errors.As(err, &pqErr) && pqErr.Code == pqUniqueViolation {
 			cfg.respondWithError(w, r, http.StatusConflict, "A pending handover already exists for this ticket", err)
 			return
 		}
@@ -133,22 +137,22 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 
 	switch params.Status {
 	case handoverStatusAccepted:
+		var void error
 		err := cfg.withTx(ctx, func(q database.Querier) error {
+			setStatus := func(status string) (database.TicketHandover, error) {
+				return q.UpdateHandoverStatus(ctx, database.UpdateHandoverStatusParams{ID: handoverID, Status: status})
+			}
 			var txErr error
-			updatedHandover, txErr = q.UpdateHandoverStatus(ctx, database.UpdateHandoverStatusParams{
-				ID:     handoverID,
-				Status: handoverStatusAccepted,
-			})
-			if errors.Is(txErr, sql.ErrNoRows) {
-				return errHandoverNotPending
-			}
-			if txErr != nil {
-				return txErr
-			}
-			return cfg.forceAssignHandoverTicket(ctx, q, handover.TicketID, handover.FromUser, user.ID)
+			updatedHandover, void, txErr = cfg.settleHandoverTx(ctx, q, handover, user.ID, handoverStatusAccepted, setStatus)
+			return txErr
 		})
 		if err != nil {
 			cfg.respondHandoverTxError(w, r, err, "Couldn't accept handover")
+			return
+		}
+		if void != nil {
+			cfg.audit(ctx, handover.TicketID, user.ID, "HANDOVER_CANCELLED")
+			cfg.respondHandoverVoid(w, r, void)
 			return
 		}
 
@@ -239,22 +243,19 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 		cfg.respondWithJSON(w, http.StatusOK, databaseHandoverToHandover(updatedHandover))
 
 	case "accept":
+		var void error
 		err := cfg.withTx(ctx, func(q database.Querier) error {
 			var txErr error
-			updatedHandover, txErr = q.UpdateHandoverStatusAdmin(ctx, database.UpdateHandoverStatusAdminParams{
-				Status: handoverStatusAccepted,
-				ID:     handoverID,
-			})
-			if errors.Is(txErr, sql.ErrNoRows) {
-				return errHandoverNotPending
-			}
-			if txErr != nil {
-				return txErr
-			}
-			return cfg.forceAssignHandoverTicket(ctx, q, handover.TicketID, handover.FromUser, handover.ToUser)
+			updatedHandover, void, txErr = cfg.settleHandoverTx(ctx, q, handover, handover.ToUser, handoverStatusAccepted, adminSetHandoverStatus(ctx, q, handoverID))
+			return txErr
 		})
 		if err != nil {
 			cfg.respondHandoverTxError(w, r, err, "Couldn't accept handover")
+			return
+		}
+		if void != nil {
+			cfg.audit(ctx, handover.TicketID, user.ID, "HANDOVER_CANCELLED")
+			cfg.respondHandoverVoid(w, r, void)
 			return
 		}
 
@@ -268,22 +269,29 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 			return
 		}
 
-		err := cfg.withTx(ctx, func(q database.Querier) error {
+		target, err := cfg.DB.GetUserById(ctx, *params.TargetUserID)
+		if err != nil {
+			cfg.respondNotFoundOrInternal(w, r, errUserNotFound.Error(), err)
+			return
+		}
+		if !isStaffRole(target.Role) {
+			cfg.respondWithError(w, r, http.StatusBadRequest, msgAssigneeNotStaff, nil)
+			return
+		}
+
+		var void error
+		err = cfg.withTx(ctx, func(q database.Querier) error {
 			var txErr error
-			updatedHandover, txErr = q.UpdateHandoverStatusAdmin(ctx, database.UpdateHandoverStatusAdminParams{
-				Status: handoverStatusCancelled,
-				ID:     handoverID,
-			})
-			if errors.Is(txErr, sql.ErrNoRows) {
-				return errHandoverNotPending
-			}
-			if txErr != nil {
-				return txErr
-			}
-			return cfg.forceAssignHandoverTicket(ctx, q, handover.TicketID, handover.FromUser, *params.TargetUserID)
+			updatedHandover, void, txErr = cfg.settleHandoverTx(ctx, q, handover, target.ID, handoverStatusCancelled, adminSetHandoverStatus(ctx, q, handoverID))
+			return txErr
 		})
 		if err != nil {
 			cfg.respondHandoverTxError(w, r, err, "Couldn't reassign handover")
+			return
+		}
+		if void != nil {
+			cfg.audit(ctx, handover.TicketID, user.ID, "HANDOVER_CANCELLED")
+			cfg.respondHandoverVoid(w, r, void)
 			return
 		}
 
@@ -299,32 +307,113 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 var (
 	errHandoverAssignmentChanged = errors.New("ticket is no longer assigned to the handover sender")
 	errHandoverNotPending        = errors.New("handover is not pending")
+	errHandoverTicketTerminal    = errors.New("ticket is already resolved or closed")
 	errUserNotFound              = errors.New("user not found")
 )
 
-func (cfg *apiConfig) forceAssignHandoverTicket(ctx context.Context, q database.Querier, ticketID, fromUser, assignee uuid.UUID) error {
-	assigneeUser, err := q.GetUserById(ctx, assignee)
+// isHandoverVoid reports whether transferring h to assignee failed in a way
+// that means h can never complete: the ticket is resolved or closed, or h's
+// own target is not staff. Such a handover is cancelled rather than left
+// Pending. A non-staff ad-hoc reassign target does not void h; that request
+// just fails.
+func isHandoverVoid(err error, h database.TicketHandover, assignee uuid.UUID) bool {
+	if errors.Is(err, errHandoverTicketTerminal) {
+		return true
+	}
+	return errors.Is(err, errAssigneeNotStaff) && assignee == h.ToUser
+}
+
+func adminSetHandoverStatus(ctx context.Context, q database.Querier, handoverID uuid.UUID) func(string) (database.TicketHandover, error) {
+	return func(status string) (database.TicketHandover, error) {
+		return q.UpdateHandoverStatusAdmin(ctx, database.UpdateHandoverStatusAdminParams{ID: handoverID, Status: status})
+	}
+}
+
+// settleHandoverTx runs inside a transaction. It transfers the ticket to
+// assignee and then moves the Pending handover to finalStatus with setStatus
+// (a compare-and-set on Pending). If the transfer can never happen (see
+// isHandoverVoid), it cancels the handover instead and returns the reason as
+// void with a nil error, so the caller commits the cancellation and answers
+// 409. Any other error rolls the transaction back.
+func (cfg *apiConfig) settleHandoverTx(ctx context.Context, q database.Querier, h database.TicketHandover, assignee uuid.UUID, finalStatus string, setStatus func(string) (database.TicketHandover, error)) (database.TicketHandover, error, error) {
+	transferErr := cfg.forceAssignHandoverTicket(ctx, q, h.TicketID, h.FromUser, assignee)
+	if transferErr != nil && !isHandoverVoid(transferErr, h, assignee) {
+		return database.TicketHandover{}, nil, transferErr
+	}
+	status := finalStatus
+	if transferErr != nil {
+		status = handoverStatusCancelled
+	}
+	updated, err := setStatus(status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return database.TicketHandover{}, nil, errHandoverNotPending
+	}
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return errUserNotFound
-		}
+		return database.TicketHandover{}, nil, err
+	}
+	return updated, transferErr, nil
+}
+
+func (cfg *apiConfig) respondHandoverVoid(w http.ResponseWriter, r *http.Request, void error) {
+	msg := "Ticket is already resolved or closed. The handover was cancelled."
+	if errors.Is(void, errAssigneeNotStaff) {
+		msg = msgAssigneeNotStaff + ". The handover was cancelled."
+	}
+	cfg.respondWithError(w, r, http.StatusConflict, msg, void)
+}
+
+// forceAssignHandoverTicket moves the ticket from fromUser to assignee inside
+// the caller's transaction, under the assignee's row lock.
+func (cfg *apiConfig) forceAssignHandoverTicket(ctx context.Context, q database.Querier, ticketID, fromUser, assignee uuid.UUID) error {
+	// Early terminal check, so a resolved ticket voids the handover even when
+	// the assignee is at cap.
+	early, err := q.GetTicketById(ctx, ticketID)
+	if err != nil {
 		return err
 	}
-	if err := cfg.lockAndCheckUserLimit(ctx, q, assigneeUser); err != nil {
+	if isTerminalTicketStatus(early.Status) {
+		return errHandoverTicketTerminal
+	}
+	// The role comes from the locked row; a missing row is errLockedUserMissing.
+	if err := cfg.lockAndCheckUserLimit(ctx, q, database.User{ID: assignee}); err != nil {
 		return err
 	}
-	newDeadline, err := cfg.extendSLAIfSuspended(ctx, q, ticketID, time.Now())
+	// Read again after the lock: the request may have waited on it while the
+	// ticket was suspended or resumed. The deadline comes from this row, and
+	// the transfer only applies if suspended_at is still the value read here.
+	ticket, err := q.GetTicketById(ctx, ticketID)
+	if err != nil {
+		return err
+	}
+	if isTerminalTicketStatus(ticket.Status) {
+		return errHandoverTicketTerminal
+	}
+	newDeadline, err := cfg.deadlineAfterSuspend(ctx, ticket, time.Now())
 	if err != nil {
 		return err
 	}
 	_, err = q.TransferAssignedTicket(ctx, database.TransferAssignedTicketParams{
-		AssignedTo:  uuid.NullUUID{UUID: assignee, Valid: true},
-		ID:          ticketID,
-		SlaDeadline: newDeadline,
-		FromUser:    uuid.NullUUID{UUID: fromUser, Valid: true},
+		AssignedTo:          uuid.NullUUID{UUID: assignee, Valid: true},
+		ID:                  ticketID,
+		SlaDeadline:         newDeadline,
+		FromUser:            uuid.NullUUID{UUID: fromUser, Valid: true},
+		ExpectedSuspendedAt: ticket.SuspendedAt,
 	})
 	if errors.Is(err, sql.ErrNoRows) {
-		return errHandoverAssignmentChanged
+		// Tell apart the guards that can fire after the read above.
+		current, getErr := q.GetTicketById(ctx, ticketID)
+		switch {
+		case errors.Is(getErr, sql.ErrNoRows):
+			return errHandoverAssignmentChanged
+		case getErr != nil:
+			return fmt.Errorf("couldn't re-read ticket after transfer miss: %w", getErr)
+		case isTerminalTicketStatus(current.Status):
+			return errHandoverTicketTerminal
+		case current.DeletedAt.Valid || !current.AssignedTo.Valid || current.AssignedTo.UUID != fromUser:
+			return errHandoverAssignmentChanged
+		default:
+			return errTicketChanged
+		}
 	}
 	return err
 }
@@ -332,10 +421,10 @@ func (cfg *apiConfig) forceAssignHandoverTicket(ctx context.Context, q database.
 func (cfg *apiConfig) respondHandoverTxError(w http.ResponseWriter, r *http.Request, err error, fallback string) {
 	var limitErr *UserLimitError
 	if errors.As(err, &limitErr) {
-		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), err)
+		cfg.respondWithError(w, r, http.StatusConflict, err.Error(), err)
 		return
 	}
-	if errors.Is(err, errUserNotFound) {
+	if errors.Is(err, errLockedUserMissing) {
 		cfg.respondWithError(w, r, http.StatusNotFound, errUserNotFound.Error(), err)
 		return
 	}
@@ -345,6 +434,14 @@ func (cfg *apiConfig) respondHandoverTxError(w http.ResponseWriter, r *http.Requ
 	}
 	if errors.Is(err, errHandoverNotPending) {
 		cfg.respondWithError(w, r, http.StatusConflict, errHandoverNotPending.Error(), err)
+		return
+	}
+	if errors.Is(err, errAssigneeNotStaff) {
+		cfg.respondWithError(w, r, http.StatusConflict, msgAssigneeNotStaff, err)
+		return
+	}
+	if errors.Is(err, errTicketChanged) {
+		cfg.respondWithError(w, r, http.StatusConflict, msgTicketChanged, err)
 		return
 	}
 	cfg.respondWithError(w, r, http.StatusInternalServerError, fallback, err)

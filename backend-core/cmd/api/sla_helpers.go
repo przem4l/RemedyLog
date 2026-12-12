@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
 	"github.com/przem4l/remedylog/internal/sla"
 )
@@ -58,14 +57,6 @@ func (cfg *apiConfig) deadlineAfterSuspend(ctx context.Context, ticket database.
 		bh,
 	)
 	return sql.NullTime{Time: newDeadline, Valid: true}, nil
-}
-
-func (cfg *apiConfig) extendSLAIfSuspended(ctx context.Context, q database.Querier, ticketID uuid.UUID, resumedAt time.Time) (sql.NullTime, error) {
-	ticket, err := q.GetTicketById(ctx, ticketID)
-	if err != nil {
-		return sql.NullTime{}, err
-	}
-	return cfg.deadlineAfterSuspend(ctx, ticket, resumedAt)
 }
 
 func canonicalSLAPriority(priority string) string {

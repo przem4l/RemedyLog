@@ -20,7 +20,10 @@ VALUES ($1, $2, $3, $4)
 RETURNING *;
 
 -- name: GetAllRoutingRules :many
-SELECT * FROM routing_rules;
+-- selectAutoAssignee takes the first matching rule, so a category+subcategory
+-- rule must come before the category-only rule of the same category.
+SELECT * FROM routing_rules
+ORDER BY subcategory IS NULL, created_at, id;
 
 -- name: DeleteRoutingRule :execrows
 DELETE FROM routing_rules WHERE id = $1;

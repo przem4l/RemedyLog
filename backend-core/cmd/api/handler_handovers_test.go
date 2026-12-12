@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -86,7 +87,7 @@ func TestHandlerHandoversCreate(t *testing.T) {
 				}, nil).Times(1)
 				db.EXPECT().GetActiveTicketsCount(gomock.Any(), gomock.Any()).Return(int64(3), nil).Times(1)
 			},
-			expectedCode: http.StatusBadRequest,
+			expectedCode: http.StatusConflict, // cap exceeded is 409 on every assignment path
 		},
 		{
 			name: "Fails Closed When Role Limit Lookup Errors",
@@ -222,7 +223,6 @@ func TestHandlerHandoversRespond(t *testing.T) {
 					ID:     handoverID,
 					Status: "Accepted",
 				}).Return(database.TicketHandover{ID: handoverID, Status: "Accepted"}, nil).Times(1)
-				db.EXPECT().GetUserById(gomock.Any(), toUser.ID).Return(toUser, nil).Times(1)
 				db.EXPECT().LockUserForUpdate(gomock.Any(), toUser.ID).Return(toUser, nil).Times(1)
 				db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 3}, nil).Times(1)
 				db.EXPECT().GetActiveTicketsCount(gomock.Any(), gomock.Any()).Return(int64(0), nil).Times(1)
@@ -232,7 +232,7 @@ func TestHandlerHandoversRespond(t *testing.T) {
 					IsSuspended: true,
 					SuspendedAt: sql.NullTime{Time: time.Now().Add(-2 * time.Hour), Valid: true},
 					SlaDeadline: sql.NullTime{Time: deadline, Valid: true},
-				}, nil).Times(1)
+				}, nil).Times(2) // early terminal check, then again after the assignee lock
 				expectDefaultBusinessHours(db)
 				db.EXPECT().TransferAssignedTicket(gomock.Any(), gomock.Any()).DoAndReturn(
 					func(_ interface{}, arg database.TransferAssignedTicketParams) (database.Ticket, error) {
@@ -257,6 +257,19 @@ func TestHandlerHandoversRespond(t *testing.T) {
 			reqBody: map[string]string{"status": "Accepted"},
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().GetHandover(gomock.Any(), handoverID).Return(pending, nil).Times(1)
+				// The transfer runs first; the status compare-and-set then
+				// fails and the transaction rolls the transfer back.
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
+					ID:          ticketID,
+					Status:      "Open",
+					AssignedTo:  uuid.NullUUID{UUID: fromUserID, Valid: true},
+					SlaDeadline: sql.NullTime{Time: time.Now().Add(time.Hour), Valid: true},
+				}, nil).Times(2) // early terminal check, then again after the assignee lock
+				db.EXPECT().LockUserForUpdate(gomock.Any(), toUser.ID).Return(toUser, nil).Times(1)
+				db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 3}, nil).Times(1)
+				db.EXPECT().GetActiveTicketsCount(gomock.Any(), gomock.Any()).Return(int64(0), nil).Times(1)
+				expectDefaultBusinessHours(db)
+				db.EXPECT().TransferAssignedTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{ID: ticketID}, nil).Times(1)
 				db.EXPECT().UpdateHandoverStatus(gomock.Any(), gomock.Any()).Return(database.TicketHandover{}, sql.ErrNoRows).Times(1)
 			},
 			expectedCode: http.StatusConflict,
@@ -266,15 +279,17 @@ func TestHandlerHandoversRespond(t *testing.T) {
 			reqBody: map[string]string{"status": "Accepted"},
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().GetHandover(gomock.Any(), handoverID).Return(pending, nil).Times(1)
-				db.EXPECT().UpdateHandoverStatus(gomock.Any(), gomock.Any()).Return(database.TicketHandover{ID: handoverID, Status: "Accepted"}, nil).Times(1)
-				db.EXPECT().GetUserById(gomock.Any(), toUser.ID).Return(toUser, nil).Times(1)
 				db.EXPECT().LockUserForUpdate(gomock.Any(), toUser.ID).Return(toUser, nil).Times(1)
 				db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 3}, nil).Times(1)
 				db.EXPECT().GetActiveTicketsCount(gomock.Any(), gomock.Any()).Return(int64(0), nil).Times(1)
+				// Read before and after the assignee lock, and again to tell a
+				// resolved ticket from a changed assignee when the transfer
+				// matches no row.
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:          ticketID,
+					Status:      "Open",
 					SlaDeadline: sql.NullTime{Time: time.Now().Add(time.Hour), Valid: true},
-				}, nil).Times(1)
+				}, nil).Times(3)
 				expectDefaultBusinessHours(db)
 				db.EXPECT().TransferAssignedTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{}, sql.ErrNoRows).Times(1)
 			},
@@ -342,6 +357,8 @@ func TestHandlerHandoversAdminReassignPreservesSLA(t *testing.T) {
 		Status: "Cancelled",
 		ID:     handoverID,
 	}).Return(database.TicketHandover{ID: handoverID, Status: "Cancelled"}, nil).Times(1)
+	// Once to validate the target as staff; the transaction reads the role
+	// from the locked row.
 	db.EXPECT().GetUserById(gomock.Any(), targetUser.ID).Return(targetUser, nil).Times(1)
 	db.EXPECT().LockUserForUpdate(gomock.Any(), targetUser.ID).Return(targetUser, nil).Times(1)
 	db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 5}, nil).Times(1)
@@ -350,7 +367,7 @@ func TestHandlerHandoversAdminReassignPreservesSLA(t *testing.T) {
 		ID:          ticketID,
 		AssignedTo:  uuid.NullUUID{UUID: fromUserID, Valid: true},
 		SlaDeadline: sql.NullTime{Time: deadline, Valid: true},
-	}, nil).Times(1)
+	}, nil).Times(2) // early terminal check, then again after the assignee lock
 	expectDefaultBusinessHours(db)
 	db.EXPECT().TransferAssignedTicket(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ interface{}, arg database.TransferAssignedTicketParams) (database.Ticket, error) {
@@ -380,5 +397,146 @@ func TestHandlerHandoversAdminReassignPreservesSLA(t *testing.T) {
 
 	if rec.Code != http.StatusOK {
 		t.Errorf("Expected status %d, got %d. Body: %s", http.StatusOK, rec.Code, rec.Body.String())
+	}
+}
+
+// TestHandoverAcceptSuspensionChangedKeepsPending: when the transfer misses
+// only because suspended_at changed after the deadline was computed, the
+// accept answers 409 "changed meanwhile" and never touches the handover row,
+// so the rolled-back transaction leaves it Pending.
+func TestHandoverAcceptSuspensionChangedKeepsPending(t *testing.T) {
+	toUser := database.User{ID: uuid.New(), Role: "junior"}
+	fromUserID := uuid.New()
+	handoverID := uuid.New()
+	ticketID := uuid.New()
+	running := database.Ticket{
+		ID:          ticketID,
+		Status:      ticketStatusOpen,
+		AssignedTo:  uuid.NullUUID{UUID: fromUserID, Valid: true},
+		SlaDeadline: sql.NullTime{Time: time.Now().Add(time.Hour), Valid: true},
+	}
+	suspended := running
+	suspended.IsSuspended = true
+	suspended.SuspendedAt = sql.NullTime{Time: time.Now(), Valid: true}
+
+	ctrl := gomock.NewController(t)
+	db := database.NewMockQuerier(ctrl)
+	txDB := database.NewMockQuerier(ctrl)
+	expectDefaultBusinessHours(db)
+	db.EXPECT().GetHandover(gomock.Any(), handoverID).Return(database.TicketHandover{
+		ID: handoverID, TicketID: ticketID, FromUser: fromUserID, ToUser: toUser.ID, Status: handoverStatusPending,
+	}, nil)
+	txDB.EXPECT().LockUserForUpdate(gomock.Any(), toUser.ID).Return(toUser, nil)
+	txDB.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 3}, nil)
+	txDB.EXPECT().GetActiveTicketsCount(gomock.Any(), gomock.Any()).Return(int64(0), nil)
+	// Reads up to and including the transfer see a running ticket; the
+	// re-read after the miss sees it suspended by its owner meanwhile.
+	txDB.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(running, nil).MinTimes(1).MaxTimes(2)
+	txDB.EXPECT().TransferAssignedTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{}, sql.ErrNoRows)
+	txDB.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(suspended, nil)
+	txDB.EXPECT().UpdateHandoverStatus(gomock.Any(), gomock.Any()).Times(0)
+
+	txCalls := 0
+	cfg := &apiConfig{DB: db, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), runTx: countingTx(txDB, &txCalls)}
+	body, _ := json.Marshal(map[string]string{"status": handoverStatusAccepted})
+	req := httptest.NewRequest("POST", "/api/handovers/"+handoverID.String()+"/respond", bytes.NewReader(body))
+	req.SetPathValue("id", handoverID.String())
+	rec := httptest.NewRecorder()
+	cfg.handlerHandoversRespond(rec, req, toUser)
+
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), msgTicketChanged) {
+		t.Fatalf("got %d %s, want 409 %q", rec.Code, rec.Body.String(), msgTicketChanged)
+	}
+	if txCalls != 1 {
+		t.Fatalf("transaction runs = %d, want 1", txCalls)
+	}
+}
+
+// TestHandoverAcceptTxErrorMapping: the assignee row is read only by the
+// lock, so a target deleted meanwhile is 404 "user not found". When the
+// transfer misses, the diagnosis re-read tells a vanished ticket (409
+// assignment changed) from a database failure (500).
+func TestHandoverAcceptTxErrorMapping(t *testing.T) {
+	toUser := database.User{ID: uuid.New(), Role: "junior"}
+	fromUserID := uuid.New()
+	handoverID := uuid.New()
+	ticketID := uuid.New()
+	running := database.Ticket{
+		ID:          ticketID,
+		Status:      ticketStatusOpen,
+		AssignedTo:  uuid.NullUUID{UUID: fromUserID, Valid: true},
+		SlaDeadline: sql.NullTime{Time: time.Now().Add(time.Hour), Valid: true},
+	}
+	transferMiss := func(diagErr error) func(txDB *database.MockQuerier) {
+		return func(txDB *database.MockQuerier) {
+			gomock.InOrder(
+				txDB.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(running, nil),
+				txDB.EXPECT().LockUserForUpdate(gomock.Any(), toUser.ID).Return(toUser, nil),
+				txDB.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 3}, nil),
+				txDB.EXPECT().GetActiveTicketsCount(gomock.Any(), gomock.Any()).Return(int64(0), nil),
+				txDB.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(running, nil),
+				txDB.EXPECT().TransferAssignedTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{}, sql.ErrNoRows),
+				txDB.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{}, diagErr),
+			)
+		}
+	}
+
+	cases := []struct {
+		name     string
+		setup    func(txDB *database.MockQuerier)
+		wantCode int
+		wantBody string
+	}{
+		{
+			name: "assignee row gone at lock is 404",
+			setup: func(txDB *database.MockQuerier) {
+				gomock.InOrder(
+					txDB.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(running, nil),
+					txDB.EXPECT().LockUserForUpdate(gomock.Any(), toUser.ID).Return(database.User{}, sql.ErrNoRows),
+				)
+			},
+			wantCode: http.StatusNotFound,
+			wantBody: errUserNotFound.Error(),
+		},
+		{
+			name:     "ticket gone at diagnosis is assignment changed",
+			setup:    transferMiss(sql.ErrNoRows),
+			wantCode: http.StatusConflict,
+			wantBody: "no longer assigned to the handover sender",
+		},
+		{
+			name:     "database error at diagnosis is 500",
+			setup:    transferMiss(errors.New("connection reset")),
+			wantCode: http.StatusInternalServerError,
+			wantBody: "Couldn't accept handover",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			db := database.NewMockQuerier(ctrl)
+			txDB := database.NewMockQuerier(ctrl)
+			expectDefaultBusinessHours(db)
+			db.EXPECT().GetHandover(gomock.Any(), handoverID).Return(database.TicketHandover{
+				ID: handoverID, TicketID: ticketID, FromUser: fromUserID, ToUser: toUser.ID, Status: handoverStatusPending,
+			}, nil)
+			tc.setup(txDB)
+			txDB.EXPECT().UpdateHandoverStatus(gomock.Any(), gomock.Any()).Times(0)
+
+			txCalls := 0
+			cfg := &apiConfig{DB: db, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), runTx: countingTx(txDB, &txCalls)}
+			body, _ := json.Marshal(map[string]string{"status": handoverStatusAccepted})
+			req := httptest.NewRequest("POST", "/api/handovers/"+handoverID.String()+"/respond", bytes.NewReader(body))
+			req.SetPathValue("id", handoverID.String())
+			rec := httptest.NewRecorder()
+			cfg.handlerHandoversRespond(rec, req, toUser)
+
+			if rec.Code != tc.wantCode || !strings.Contains(rec.Body.String(), tc.wantBody) {
+				t.Fatalf("got %d %s, want %d containing %q", rec.Code, rec.Body.String(), tc.wantCode, tc.wantBody)
+			}
+			if txCalls != 1 {
+				t.Fatalf("transaction runs = %d, want 1", txCalls)
+			}
+		})
 	}
 }

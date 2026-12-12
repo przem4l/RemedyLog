@@ -171,8 +171,11 @@ func (q *Queries) DeleteRoutingRule(ctx context.Context, id uuid.UUID) (int64, e
 
 const getAllRoutingRules = `-- name: GetAllRoutingRules :many
 SELECT id, assigned_to, created_at, category, subcategory FROM routing_rules
+ORDER BY subcategory IS NULL, created_at, id
 `
 
+// selectAutoAssignee takes the first matching rule, so a category+subcategory
+// rule must come before the category-only rule of the same category.
 func (q *Queries) GetAllRoutingRules(ctx context.Context) ([]RoutingRule, error) {
 	rows, err := q.db.QueryContext(ctx, getAllRoutingRules)
 	if err != nil {
