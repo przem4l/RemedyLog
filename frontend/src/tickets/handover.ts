@@ -1,3 +1,4 @@
+import { ApiError } from "../api/client";
 import { can } from "../rbac";
 import type { Handover, Ticket, User } from "../types/api";
 
@@ -59,4 +60,27 @@ export async function requestHandoverFromList(input: {
     return { created: true, mine };
   }
   return { created: true, mine, all: await input.listAll() };
+}
+
+// After a 409 on a handover action the server may have cancelled the handover
+// (resolved ticket, demoted target) or left it Pending (ticket changed, cap).
+// Reload the lists so the page shows which. Returns null when err is not a 409
+// or the reload fails; the caller then keeps its current lists.
+export async function reloadHandoversAfterConflict(
+  err: unknown,
+  listPending: () => Promise<Handover[]>,
+  listAll?: () => Promise<Handover[]>,
+): Promise<{ mine: Handover[]; all?: Handover[] } | null> {
+  if (!(err instanceof ApiError) || err.status !== 409) {
+    return null;
+  }
+  try {
+    const mine = await listPending();
+    if (!listAll) {
+      return { mine };
+    }
+    return { mine, all: await listAll() };
+  } catch {
+    return null;
+  }
 }

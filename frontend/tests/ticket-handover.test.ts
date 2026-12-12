@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { ApiError } from "../src/api/client";
 import {
   defaultHandoverTicketId,
   forceAssignTargets,
   handoverAssignedTickets,
   handoverEligibleTickets,
   handoverTargets,
+  reloadHandoversAfterConflict,
   requestHandoverFromList,
 } from "../src/tickets/handover";
 import type { Handover, Ticket, User } from "../src/types/api";
@@ -160,5 +162,50 @@ describe("force assign targets", () => {
       "mid-1",
       "junior-1",
     ]);
+  });
+});
+
+describe("handover lists after a failed action", () => {
+  const pending: Handover = {
+    id: "h2",
+    ticket_id: "t2",
+    from_user: "me",
+    to_user: "mid-1",
+    status: "Pending",
+    reason: null,
+    created_at: "",
+    updated_at: "",
+  };
+
+  it("reloads both lists after a 409, so cancelled handovers disappear", async () => {
+    const listPending = vi.fn().mockResolvedValue([pending]);
+    const listAll = vi.fn().mockResolvedValue([pending]);
+    await expect(
+      reloadHandoversAfterConflict(new ApiError(409, "cancelled"), listPending, listAll),
+    ).resolves.toEqual({ mine: [pending], all: [pending] });
+    expect(listPending).toHaveBeenCalledOnce();
+    expect(listAll).toHaveBeenCalledOnce();
+  });
+
+  it("skips the all-pending list for viewers who cannot list it", async () => {
+    const listPending = vi.fn().mockResolvedValue([]);
+    await expect(
+      reloadHandoversAfterConflict(new ApiError(409, "changed"), listPending),
+    ).resolves.toEqual({ mine: [] });
+  });
+
+  it("leaves the lists alone for other errors or a failed reload", async () => {
+    const listPending = vi.fn().mockResolvedValue([]);
+    await expect(
+      reloadHandoversAfterConflict(new ApiError(500, "boom"), listPending),
+    ).resolves.toBeNull();
+    await expect(
+      reloadHandoversAfterConflict(new Error("network"), listPending),
+    ).resolves.toBeNull();
+    expect(listPending).not.toHaveBeenCalled();
+    const failing = vi.fn().mockRejectedValue(new ApiError(500, "down"));
+    await expect(
+      reloadHandoversAfterConflict(new ApiError(409, "changed"), failing),
+    ).resolves.toBeNull();
   });
 });
