@@ -259,13 +259,14 @@ func (cfg *apiConfig) handlerForgotPassword(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	email := strings.TrimSpace(params.Email)
-	if email == "" {
+	if strings.TrimSpace(params.Email) == "" {
 		cfg.respondWithError(w, r, http.StatusBadRequest, "Email is required", nil)
 		return
 	}
 
-	user, userFound, ok := cfg.loadUserForPasswordCheck(w, r, ctx, email)
+	// Any other value, even one no account can have (NUL, over-long), gets
+	// the same 200 as an unknown email.
+	user, userFound, ok := cfg.loadUserForPasswordCheck(w, r, ctx, params.Email)
 	if !ok {
 		return
 	}
@@ -460,7 +461,15 @@ func (cfg *apiConfig) issueTokensWith(ctx context.Context, q database.Querier, u
 	return accessToken, refreshToken, nil
 }
 
-func (cfg *apiConfig) loadUserForPasswordCheck(w http.ResponseWriter, r *http.Request, ctx context.Context, email string) (database.User, bool, bool) {
+// loadUserForPasswordCheck looks up the account for a typed email, trimmed
+// and matched case-insensitively. A value no account can have (see
+// lookupEmail) is reported as not found without a query, so callers answer
+// it exactly like an unknown email.
+func (cfg *apiConfig) loadUserForPasswordCheck(w http.ResponseWriter, r *http.Request, ctx context.Context, rawEmail string) (database.User, bool, bool) {
+	email, ok := lookupEmail(rawEmail)
+	if !ok {
+		return database.User{}, false, true
+	}
 	user, err := cfg.DB.GetUserByEmail(ctx, email)
 	if err == nil {
 		return user, true, true

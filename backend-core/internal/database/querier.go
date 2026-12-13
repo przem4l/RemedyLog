@@ -18,6 +18,7 @@ type Querier interface {
 	ClientApproveTicket(ctx context.Context, arg ClientApproveTicketParams) (Ticket, error)
 	CloseTicket(ctx context.Context, id uuid.UUID) (Ticket, error)
 	ConsumePasswordResetToken(ctx context.Context, tokenHash string) (PasswordResetToken, error)
+	CountAttachmentsForTicket(ctx context.Context, ticketID uuid.UUID) (int64, error)
 	CountTicketsCreatedInRange(ctx context.Context, arg CountTicketsCreatedInRangeParams) ([]CountTicketsCreatedInRangeRow, error)
 	CountTicketsResolvedInRange(ctx context.Context, arg CountTicketsResolvedInRangeParams) ([]CountTicketsResolvedInRangeRow, error)
 	CountUsers(ctx context.Context) (int64, error)
@@ -31,6 +32,8 @@ type Querier interface {
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
 	CreateRoutingRule(ctx context.Context, arg CreateRoutingRuleParams) (RoutingRule, error)
 	CreateTicket(ctx context.Context, arg CreateTicketParams) (Ticket, error)
+	// Inserts nothing (no row returned) when an account with the same email in
+	// any letter case already exists.
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	CreateVIPRouting(ctx context.Context, arg CreateVIPRoutingParams) (VipRouting, error)
 	DeleteRoutingRule(ctx context.Context, id uuid.UUID) (int64, error)
@@ -75,6 +78,8 @@ type Querier interface {
 	GetTicketById(ctx context.Context, id uuid.UUID) (Ticket, error)
 	GetTicketsForTechnician(ctx context.Context, arg GetTicketsForTechnicianParams) ([]Ticket, error)
 	GetTicketsForUser(ctx context.Context, arg GetTicketsForUserParams) ([]Ticket, error)
+	// Case-insensitive; new emails are stored lowercased. If legacy rows differ
+	// only by case, the oldest one wins.
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserById(ctx context.Context, id uuid.UUID) (User, error)
 	GetVIPRoutingForClient(ctx context.Context, clientID uuid.UUID) (VipRouting, error)
@@ -82,6 +87,9 @@ type Querier interface {
 	ListExpiredDeletedTickets(ctx context.Context, deletedAt sql.NullTime) ([]Ticket, error)
 	ListUnassignedActiveTicketsByPriority(ctx context.Context, priority string) ([]Ticket, error)
 	ListUsers(ctx context.Context) ([]User, error)
+	// Serializes attachment inserts on one ticket so the per-ticket cap holds
+	// under concurrent uploads.
+	LockTicketForAttachment(ctx context.Context, id uuid.UUID) (LockTicketForAttachmentRow, error)
 	LockUserForUpdate(ctx context.Context, id uuid.UUID) (User, error)
 	ResolveTicket(ctx context.Context, arg ResolveTicketParams) (Ticket, error)
 	RestoreTicket(ctx context.Context, id uuid.UUID) (Ticket, error)
@@ -92,6 +100,10 @@ type Querier interface {
 	RevokeRefreshToken(ctx context.Context, tokenHash string) error
 	SoftDeleteTicket(ctx context.Context, arg SoftDeleteTicketParams) (Ticket, error)
 	SuspendTicket(ctx context.Context, arg SuspendTicketParams) (Ticket, error)
+	// Analytics buckets with AT TIME ZONE, so business_timezone must be a zone
+	// this server's tzdata lists (the Debian image has no legacy links such as
+	// US/Eastern, and CET there is a fixed-offset abbreviation).
+	TimezoneExists(ctx context.Context, name string) (bool, error)
 	// expected_suspended_at: see ResumeTicket.
 	TransferAssignedTicket(ctx context.Context, arg TransferAssignedTicketParams) (Ticket, error)
 	// expected_suspended_at: see ResumeTicket.

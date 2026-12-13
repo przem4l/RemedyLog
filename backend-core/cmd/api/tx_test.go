@@ -41,6 +41,12 @@ func TestWithTxFailsClosed(t *testing.T) {
 	}
 }
 
+// testPostgresImage is the Postgres image docker-compose.yml and
+// k8s/db-statefulset.yaml run. The Debian image ships its own tzdata, so
+// pg_timezone_names matches production (no US/Eastern, no CET); the
+// Alpine variant knows the legacy links and would hide zone mismatches.
+const testPostgresImage = "postgres:15.18"
+
 // openTxTestDB starts a throwaway Postgres with the schema applied.
 func openTxTestDB(t *testing.T) *sql.DB {
 	t.Helper()
@@ -53,7 +59,7 @@ func openTxTestDBThrough(t *testing.T, last string) *sql.DB {
 	t.Helper()
 	ctx := context.Background()
 	container, err := postgres.Run(ctx,
-		"postgres:15-alpine",
+		testPostgresImage,
 		postgres.WithDatabase("testdb"),
 		postgres.WithUsername("user"),
 		postgres.WithPassword("password"),

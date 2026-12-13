@@ -30,7 +30,7 @@ func TestE2EFlow(t *testing.T) {
 	ctx := context.Background()
 
 	postgresContainer, err := postgres.Run(ctx,
-		"postgres:15-alpine",
+		testPostgresImage,
 		postgres.WithDatabase("testdb"),
 		postgres.WithUsername("user"),
 		postgres.WithPassword("password"),

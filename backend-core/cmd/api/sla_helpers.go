@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/przem4l/remedylog/internal/database"
@@ -25,7 +26,9 @@ func (cfg *apiConfig) businessHoursValues(ctx context.Context) (start, end, days
 	}
 	vals := make(map[string]string, 4)
 	for _, row := range rows {
-		vals[row.Key] = row.Value
+		// Values written before settings were stored trimmed may carry
+		// surrounding spaces.
+		vals[row.Key] = strings.TrimSpace(row.Value)
 	}
 	return vals[sla.SettingStart], vals[sla.SettingEnd], vals[sla.SettingDays], vals[sla.SettingTimezone], nil
 }

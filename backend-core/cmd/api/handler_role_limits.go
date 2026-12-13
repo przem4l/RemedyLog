@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -32,8 +35,8 @@ func (cfg *apiConfig) handlerRoleLimitsUpdate(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	if params.Limit < 1 {
-		cfg.respondWithError(w, r, http.StatusBadRequest, "Limit must be at least 1", nil)
+	if params.Limit < 1 || params.Limit > maxRoleLimit {
+		cfg.respondWithError(w, r, http.StatusBadRequest, fmt.Sprintf("Limit must be between 1 and %d", maxRoleLimit), nil)
 		return
 	}
 
@@ -42,6 +45,11 @@ func (cfg *apiConfig) handlerRoleLimitsUpdate(w http.ResponseWriter, r *http.Req
 		MaxConcurrentTickets: params.Limit,
 	})
 	if err != nil {
+		// Only staff roles have a role_settings row; a client has no cap.
+		if errors.Is(err, sql.ErrNoRows) {
+			cfg.respondWithError(w, r, http.StatusNotFound, "No ticket limit is configured for role "+roleName, err)
+			return
+		}
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't update role limit", err)
 		return
 	}

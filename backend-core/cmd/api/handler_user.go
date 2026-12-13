@@ -2,9 +2,9 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -39,8 +39,9 @@ func (cfg *apiConfig) handlerUsersCreate(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
-	if !strings.Contains(params.Email, "@") || !strings.Contains(params.Email, ".") {
-		cfg.respondWithError(w, r, http.StatusBadRequest, "Invalid email format", nil)
+	email, err := normalizeEmail(params.Email)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Invalid email format", err)
 		return
 	}
 
@@ -55,14 +56,16 @@ func (cfg *apiConfig) handlerUsersCreate(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
+	// CreateUser inserts nothing (sql.ErrNoRows) when an account with the
+	// same email in any letter case exists.
 	newUser, err := cfg.DB.CreateUser(ctx, database.CreateUserParams{
-		Email:          params.Email,
+		Email:          email,
 		HashedPassword: string(hashedPassword),
 		Role:           params.Role,
 	})
 	if err != nil {
 		var pqErr *pq.Error
-		if errors.As(err, &pqErr) && pqErr.Code == pqUniqueViolation {
+		if errors.Is(err, sql.ErrNoRows) || (errors.As(err, &pqErr) && pqErr.Code == pqUniqueViolation) {
 			cfg.respondWithError(w, r, http.StatusConflict, "A user with this email already exists", err)
 			return
 		}

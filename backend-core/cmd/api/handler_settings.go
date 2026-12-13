@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/przem4l/remedylog/internal/database"
 	"github.com/przem4l/remedylog/internal/sla"
@@ -47,12 +48,13 @@ func (cfg *apiConfig) handlerUpdateGlobalSetting(w http.ResponseWriter, r *http.
 		return
 	}
 
-	if params.Value == "" {
+	if strings.TrimSpace(params.Value) == "" {
 		cfg.respondWithError(w, r, http.StatusBadRequest, "Setting value is required", nil)
 		return
 	}
 
-	if err := cfg.validateGlobalSetting(ctx, key, params.Value); err != nil {
+	value, err := cfg.validateGlobalSetting(ctx, key, params.Value)
+	if err != nil {
 		if errors.Is(err, errUnknownSettingKey) {
 			cfg.respondWithError(w, r, http.StatusBadRequest, "Unknown setting key", err)
 			return
@@ -67,7 +69,7 @@ func (cfg *apiConfig) handlerUpdateGlobalSetting(w http.ResponseWriter, r *http.
 
 	setting, err := cfg.DB.UpdateGlobalSetting(ctx, database.UpdateGlobalSettingParams{
 		Key:   key,
-		Value: params.Value,
+		Value: value,
 	})
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't update setting", err)
@@ -90,22 +92,40 @@ func (cfg *apiConfig) handlerGetGlobalSettings(w http.ResponseWriter, r *http.Re
 	cfg.respondWithJSON(w, http.StatusOK, databaseGlobalSettingsToGlobalSettings(settings))
 }
 
-func (cfg *apiConfig) validateGlobalSetting(ctx context.Context, key, value string) error {
+// maxUploadSizeCap is the largest MAX_UPLOAD_SIZE_BYTES accepted (10 MiB).
+const maxUploadSizeCap = 10 << 20
+
+// validateGlobalSetting checks value for key and returns the normalized value
+// to store (trimmed; MAX_UPLOAD_SIZE_BYTES in canonical decimal form).
+func (cfg *apiConfig) validateGlobalSetting(ctx context.Context, key, value string) (string, error) {
 	if _, ok := allowedSettingKeys[key]; !ok {
-		return errUnknownSettingKey
+		return "", errUnknownSettingKey
+	}
+	if checkText(value, false) != nil {
+		return "", fmt.Errorf("%w: value contains invalid characters", errInvalidSettingValue)
+	}
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "", fmt.Errorf("%w: setting value is required", errInvalidSettingValue)
+	}
+	if utf8.RuneCountInString(value) > maxSettingValueRunes {
+		return "", fmt.Errorf("%w: value is too long (max %d characters)", errInvalidSettingValue, maxSettingValueRunes)
 	}
 
 	switch key {
 	case settingMaxUploadSizeBytes:
-		n, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
-		if err != nil || n <= 0 {
-			return fmt.Errorf("%w: MAX_UPLOAD_SIZE_BYTES must be a positive integer", errInvalidSettingValue)
+		n, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || n < 1 || n > maxUploadSizeCap {
+			return "", fmt.Errorf("%w: MAX_UPLOAD_SIZE_BYTES must be an integer between 1 and %d", errInvalidSettingValue, maxUploadSizeCap)
 		}
-		return nil
+		return strconv.FormatInt(n, 10), nil
 	case sla.SettingStart, sla.SettingEnd, sla.SettingDays, sla.SettingTimezone:
-		return cfg.validateBusinessHoursSetting(ctx, key, value)
+		if err := cfg.validateBusinessHoursSetting(ctx, key, value); err != nil {
+			return "", err
+		}
+		return value, nil
 	default:
-		return errUnknownSettingKey
+		return "", errUnknownSettingKey
 	}
 }
 
@@ -128,6 +148,19 @@ func (cfg *apiConfig) validateBusinessHoursSetting(ctx context.Context, key, val
 
 	if _, err := sla.ParseConfig(start, end, days, timezone); err != nil {
 		return fmt.Errorf("%w: %s", errInvalidSettingValue, err.Error())
+	}
+	if key == sla.SettingTimezone {
+		// Go loads zones from the API image's tzdata; analytics passes the
+		// name to Postgres AT TIME ZONE, whose tzdata may lack legacy links
+		// (US/Eastern, Poland) or read CET as a fixed offset.
+		known, err := cfg.DB.TimezoneExists(ctx, value)
+		if err != nil {
+			return err
+		}
+		if !known {
+			return fmt.Errorf("%w: %s: time zone %q is not known to the database, use an IANA name such as %s",
+				errInvalidSettingValue, sla.SettingTimezone, value, sla.DefaultTimezone)
+		}
 	}
 	return nil
 }

@@ -21,3 +21,14 @@ ORDER BY created_at ASC;
 -- name: GetAttachmentById :one
 SELECT * FROM ticket_attachments
 WHERE id = $1;
+
+-- name: LockTicketForAttachment :one
+-- Serializes attachment inserts on one ticket so the per-ticket cap holds
+-- under concurrent uploads.
+SELECT id, deleted_at FROM tickets
+WHERE id = $1
+FOR NO KEY UPDATE;
+
+-- name: CountAttachmentsForTicket :one
+SELECT COUNT(*) FROM ticket_attachments
+WHERE ticket_id = $1;

@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -33,8 +35,8 @@ func (cfg *apiConfig) handlerUpdateSLA(w http.ResponseWriter, r *http.Request, u
 		return
 	}
 
-	if params.DeadlineHours < 1 {
-		cfg.respondWithError(w, r, http.StatusBadRequest, "Deadline hours must be at least 1", nil)
+	if params.DeadlineHours < 1 || params.DeadlineHours > maxSLADeadlineHours {
+		cfg.respondWithError(w, r, http.StatusBadRequest, fmt.Sprintf("Deadline hours must be between 1 and %d", maxSLADeadlineHours), nil)
 		return
 	}
 
@@ -60,6 +62,10 @@ func (cfg *apiConfig) handlerUpdateSLA(w http.ResponseWriter, r *http.Request, u
 		return recalculateUnassignedTicketSLAs(ctx, q, bh, priority, params.DeadlineHours)
 	})
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			cfg.respondWithError(w, r, http.StatusNotFound, "No SLA setting exists for priority "+priority, err)
+			return
+		}
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't update SLA setting", err)
 		return
 	}

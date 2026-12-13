@@ -409,11 +409,12 @@ func rbacMatrixRows() []matrixRow {
 		r("GET /api/analytics/technician/{id}", callerSenior, "senior gets the target's counts, not its own", http.StatusOK, onTechAnalytics(callerTech), techAnalyticsOwn),
 		r("GET /api/analytics/technician/{id}", callerSenior, "senior views technician with no tickets", http.StatusOK, onTechAnalytics(callerTech0), techAnalyticsEmpty),
 
-		// Routing rules (category "Other", so ticket creates above are not routed).
+		// Routing rules (Software/PowerPoint, which no matrix ticket uses, so
+		// ticket creates are not routed; the body must pass the catalog check).
 		r("POST /api/routing-rules", callerAnon, "", http.StatusUnauthorized, withBody("/api/routing-rules", map[string]any{})),
 		r("POST /api/routing-rules", callerMid, "", http.StatusForbidden, withBody("/api/routing-rules", map[string]any{})),
 		r("POST /api/routing-rules", callerSenior, "", http.StatusCreated, func(f *matrixFix) matrixReq {
-			return matrixReq{path: "/api/routing-rules", body: map[string]any{"category": "Other", "subcategory": "matrix", "assigned_to": f.id(callerJunior2)}}
+			return matrixReq{path: "/api/routing-rules", body: map[string]any{"category": "Software", "subcategory": "PowerPoint", "assigned_to": f.id(callerJunior2)}}
 		}),
 		r("GET /api/routing-rules", callerAnon, "", http.StatusUnauthorized, fixed("/api/routing-rules")),
 		r("GET /api/routing-rules", callerOwner, "", http.StatusForbidden, fixed("/api/routing-rules")),

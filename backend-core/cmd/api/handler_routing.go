@@ -3,10 +3,13 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"github.com/przem4l/remedylog/internal/database"
 )
 
@@ -25,17 +28,26 @@ func (cfg *apiConfig) handlerRoutingRulesCreate(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	if params.Category == "" {
+	category := strings.TrimSpace(params.Category)
+	if category == "" {
 		cfg.respondWithError(w, r, http.StatusBadRequest, "Category cannot be empty", nil)
 		return
 	}
-
 	var dbSubcategory sql.NullString
-	if params.Subcategory != nil && *params.Subcategory != "" {
-		dbSubcategory = sql.NullString{
-			String: *params.Subcategory,
-			Valid:  true,
+	if params.Subcategory != nil {
+		if trimmed := strings.TrimSpace(*params.Subcategory); trimmed != "" {
+			dbSubcategory = sql.NullString{String: trimmed, Valid: true}
 		}
+	}
+	// Same catalog as ticket create: a rule for a category no ticket can
+	// have would never match.
+	if !validTicketCategory(category, dbSubcategory.String, dbSubcategory.Valid) {
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Unknown category or subcategory", nil)
+		return
+	}
+	if params.AssignedTo == uuid.Nil {
+		cfg.respondWithError(w, r, http.StatusBadRequest, "assigned_to is required", nil)
+		return
 	}
 
 	assignee, err := cfg.DB.GetUserById(ctx, params.AssignedTo)
@@ -50,11 +62,16 @@ func (cfg *apiConfig) handlerRoutingRulesCreate(w http.ResponseWriter, r *http.R
 
 	rule, err := cfg.DB.CreateRoutingRule(ctx, database.CreateRoutingRuleParams{
 		ID:          uuid.New(),
-		Category:    params.Category,
+		Category:    category,
 		Subcategory: dbSubcategory,
 		AssignedTo:  params.AssignedTo,
 	})
 	if err != nil {
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) && pqErr.Code == pqUniqueViolation {
+			cfg.respondWithError(w, r, http.StatusConflict, "A routing rule for this category and subcategory already exists", err)
+			return
+		}
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't create routing rule", err)
 		return
 	}

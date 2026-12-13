@@ -1246,7 +1246,10 @@ func TestParseTicketSearch(t *testing.T) {
 	}
 	for _, tc := range cases {
 		req := httptest.NewRequest(http.MethodGet, tc.raw, nil)
-		q, desc := parseTicketSearch(req)
+		q, desc, err := parseTicketSearch(req)
+		if err != nil {
+			t.Fatalf("%s: unexpected error %v", tc.raw, err)
+		}
 		if q != tc.q || desc != tc.desc {
 			t.Errorf("%s: got %q desc=%v, want %q desc=%v", tc.raw, q, desc, tc.q, tc.desc)
 		}

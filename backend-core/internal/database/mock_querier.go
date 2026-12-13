@@ -118,6 +118,21 @@ func (mr *MockQuerierMockRecorder) ConsumePasswordResetToken(ctx, tokenHash any)
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ConsumePasswordResetToken", reflect.TypeOf((*MockQuerier)(nil).ConsumePasswordResetToken), ctx, tokenHash)
 }
 
+// CountAttachmentsForTicket mocks base method.
+func (m *MockQuerier) CountAttachmentsForTicket(ctx context.Context, ticketID uuid.UUID) (int64, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountAttachmentsForTicket", ctx, ticketID)
+	ret0, _ := ret[0].(int64)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountAttachmentsForTicket indicates an expected call of CountAttachmentsForTicket.
+func (mr *MockQuerierMockRecorder) CountAttachmentsForTicket(ctx, ticketID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountAttachmentsForTicket", reflect.TypeOf((*MockQuerier)(nil).CountAttachmentsForTicket), ctx, ticketID)
+}
+
 // CountTicketsCreatedInRange mocks base method.
 func (m *MockQuerier) CountTicketsCreatedInRange(ctx context.Context, arg CountTicketsCreatedInRangeParams) ([]CountTicketsCreatedInRangeRow, error) {
 	m.ctrl.T.Helper()
@@ -987,6 +1002,21 @@ func (mr *MockQuerierMockRecorder) ListUsers(ctx any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListUsers", reflect.TypeOf((*MockQuerier)(nil).ListUsers), ctx)
 }
 
+// LockTicketForAttachment mocks base method.
+func (m *MockQuerier) LockTicketForAttachment(ctx context.Context, id uuid.UUID) (LockTicketForAttachmentRow, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LockTicketForAttachment", ctx, id)
+	ret0, _ := ret[0].(LockTicketForAttachmentRow)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LockTicketForAttachment indicates an expected call of LockTicketForAttachment.
+func (mr *MockQuerierMockRecorder) LockTicketForAttachment(ctx, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LockTicketForAttachment", reflect.TypeOf((*MockQuerier)(nil).LockTicketForAttachment), ctx, id)
+}
+
 // LockUserForUpdate mocks base method.
 func (m *MockQuerier) LockUserForUpdate(ctx context.Context, id uuid.UUID) (User, error) {
 	m.ctrl.T.Helper()
@@ -1103,6 +1133,21 @@ func (m *MockQuerier) SuspendTicket(ctx context.Context, arg SuspendTicketParams
 func (mr *MockQuerierMockRecorder) SuspendTicket(ctx, arg any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SuspendTicket", reflect.TypeOf((*MockQuerier)(nil).SuspendTicket), ctx, arg)
+}
+
+// TimezoneExists mocks base method.
+func (m *MockQuerier) TimezoneExists(ctx context.Context, name string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "TimezoneExists", ctx, name)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// TimezoneExists indicates an expected call of TimezoneExists.
+func (mr *MockQuerierMockRecorder) TimezoneExists(ctx, name any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "TimezoneExists", reflect.TypeOf((*MockQuerier)(nil).TimezoneExists), ctx, name)
 }
 
 // TransferAssignedTicket mocks base method.

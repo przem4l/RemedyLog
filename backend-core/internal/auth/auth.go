@@ -77,7 +77,15 @@ func GetBearerToken(headers http.Header) (string, error) {
 	return splitAuth[1], nil
 }
 
+// PasswordMaxBytes is bcrypt's input limit; GenerateFromPassword fails on
+// longer passwords. It is checked here and not published in the policy the
+// frontend renders.
+const PasswordMaxBytes = 72
+
 func ValidatePassword(password string) error {
+	if len(password) > PasswordMaxBytes {
+		return errors.New("password must be at most 72 bytes")
+	}
 	policy := DefaultPasswordPolicy()
 	byID := make(map[string]bool, len(policy.Rules))
 	for _, rule := range policy.Rules {

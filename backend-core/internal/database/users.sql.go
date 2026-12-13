@@ -24,9 +24,8 @@ func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
 
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (id, created_at, updated_at, email, hashed_password, role, requires_password_change)
-VALUES (
-    gen_random_uuid(), NOW(), NOW(), $1, $2, $3, TRUE
-)
+SELECT gen_random_uuid(), NOW(), NOW(), $1::varchar, $2::varchar, $3::varchar, TRUE
+WHERE NOT EXISTS (SELECT 1 FROM users WHERE lower(email) = lower($1::varchar))
 RETURNING id, created_at, updated_at, email, hashed_password, role, requires_password_change
 `
 
@@ -36,6 +35,8 @@ type CreateUserParams struct {
 	Role           string
 }
 
+// Inserts nothing (no row returned) when an account with the same email in
+// any letter case already exists.
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
 	row := q.db.QueryRowContext(ctx, createUser, arg.Email, arg.HashedPassword, arg.Role)
 	var i User
@@ -52,9 +53,13 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, created_at, updated_at, email, hashed_password, role, requires_password_change FROM users WHERE email = $1
+SELECT id, created_at, updated_at, email, hashed_password, role, requires_password_change FROM users WHERE lower(email) = lower($1::varchar)
+ORDER BY created_at, id
+LIMIT 1
 `
 
+// Case-insensitive; new emails are stored lowercased. If legacy rows differ
+// only by case, the oldest one wins.
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
 	row := q.db.QueryRowContext(ctx, getUserByEmail, email)
 	var i User

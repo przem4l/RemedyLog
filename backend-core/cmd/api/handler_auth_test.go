@@ -457,6 +457,39 @@ func TestHandlerResetPassword(t *testing.T) {
 		}
 	})
 
+	t.Run("Blank token is 400 without a lookup", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+		testDB := database.NewMockQuerier(ctrl)
+		cfg := &apiConfig{DB: testDB, runTx: passthroughTx(testDB), Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
+
+		bodyBytes, _ := json.Marshal(map[string]string{"token": " \t ", "new_password": "Newpass1!"})
+		req := httptest.NewRequest("POST", "/api/users/reset-password", bytes.NewReader(bodyBytes))
+		rec := httptest.NewRecorder()
+		cfg.handlerResetPassword(rec, req)
+
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Reset token is required") {
+			t.Errorf("got %d %s, want 400 Reset token is required", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("Token is trimmed and hashed before the lookup", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		defer ctrl.Finish()
+		testDB := database.NewMockQuerier(ctrl)
+		testDB.EXPECT().ConsumePasswordResetToken(gomock.Any(), auth.HashOpaqueToken("raw-reset-token")).Return(database.PasswordResetToken{}, sql.ErrNoRows).Times(1)
+		cfg := &apiConfig{DB: testDB, runTx: passthroughTx(testDB), Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
+
+		bodyBytes, _ := json.Marshal(map[string]string{"token": " raw-reset-token ", "new_password": "Newpass1!"})
+		req := httptest.NewRequest("POST", "/api/users/reset-password", bytes.NewReader(bodyBytes))
+		rec := httptest.NewRecorder()
+		cfg.handlerResetPassword(rec, req)
+
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("Expected status 400, got %d. Body: %s", rec.Code, rec.Body.String())
+		}
+	})
+
 	t.Run("Weak password is 400", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()

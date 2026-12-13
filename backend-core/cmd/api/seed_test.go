@@ -319,7 +319,7 @@ func openSeedDB(t *testing.T, ctx context.Context) *sql.DB {
 	t.Helper()
 
 	postgresContainer, err := postgres.Run(ctx,
-		"postgres:15-alpine",
+		testPostgresImage,
 		postgres.WithDatabase("testdb"),
 		postgres.WithUsername("user"),
 		postgres.WithPassword("password"),
