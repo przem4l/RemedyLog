@@ -80,6 +80,18 @@ func TestSuggestCategoryMLInput(t *testing.T) {
 		}
 	})
 
+	t.Run("blank after trimming is 400 without calling ML", func(t *testing.T) {
+		stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			t.Error("ML was called")
+		}))
+		defer stub.Close()
+		for _, in := range [][2]string{{" \t ", "Cannot connect"}, {"No wifi", " \n "}} {
+			if rec := suggest(t, stub.URL, in[0], in[1]); rec.Code != http.StatusBadRequest {
+				t.Fatalf("title %q description %q: status = %d, want 400", in[0], in[1], rec.Code)
+			}
+		}
+	})
+
 	t.Run("ML 5xx is 503", func(t *testing.T) {
 		stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusInternalServerError)

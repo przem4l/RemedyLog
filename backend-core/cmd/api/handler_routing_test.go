@@ -31,7 +31,7 @@ func TestHandlerRoutingRulesCreate(t *testing.T) {
 			user: testUserSenior,
 			reqBody: map[string]interface{}{
 				"category":    "Hardware",
-				"subcategory": "Network",
+				"subcategory": "Printer",
 				"assigned_to": techID.String(),
 			},
 			setupMocks: func(db *database.MockQuerier) {

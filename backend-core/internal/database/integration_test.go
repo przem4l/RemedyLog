@@ -18,12 +18,16 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 )
 
+// testPostgresImage matches the image docker-compose.yml and k8s run, so
+// tests see the same pg_timezone_names as production.
+const testPostgresImage = "postgres:15.18"
+
 func openIntegrationDB(t *testing.T) (*sql.DB, *Queries) {
 	t.Helper()
 	ctx := context.Background()
 
 	postgresContainer, err := postgres.Run(ctx,
-		"postgres:15-alpine",
+		testPostgresImage,
 		postgres.WithDatabase("testdb"),
 		postgres.WithUsername("user"),
 		postgres.WithPassword("password"),

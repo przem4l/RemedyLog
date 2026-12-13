@@ -175,6 +175,22 @@ func (q *Queries) GetSLAHours(ctx context.Context, priorityLevel string) (int32,
 	return deadline_hours, err
 }
 
+const timezoneExists = `-- name: TimezoneExists :one
+SELECT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_timezone_names WHERE name = $1::text
+)::bool
+`
+
+// Analytics buckets with AT TIME ZONE, so business_timezone must be a zone
+// this server's tzdata lists (the Debian image has no legacy links such as
+// US/Eastern, and CET there is a fixed-offset abbreviation).
+func (q *Queries) TimezoneExists(ctx context.Context, name string) (bool, error) {
+	row := q.db.QueryRowContext(ctx, timezoneExists, name)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const updateGlobalSetting = `-- name: UpdateGlobalSetting :one
 UPDATE global_settings
 SET value = $2, updated_at = NOW()

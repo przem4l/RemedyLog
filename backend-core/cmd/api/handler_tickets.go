@@ -26,21 +26,18 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	if params.Title == "" || params.Description == "" {
-		cfg.respondWithError(w, r, http.StatusBadRequest, "Title and description are required", nil)
+	title, err := ticketTitleField.validate(params.Title, true)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), err)
+		return
+	}
+	description, err := ticketDescriptionField.validate(params.Description, true)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), err)
 		return
 	}
 	if params.Category == "" {
 		cfg.respondWithError(w, r, http.StatusBadRequest, "Category is required. Use /api/tickets/suggest-category if needed.", nil)
-		return
-	}
-
-	if len(params.Title) > 255 {
-		cfg.respondWithError(w, r, http.StatusBadRequest, "Title is too long (max 255 chars)", nil)
-		return
-	}
-	if len(params.Description) > 10000 {
-		cfg.respondWithError(w, r, http.StatusBadRequest, "Description is too long (max 10000 chars)", nil)
 		return
 	}
 
@@ -88,8 +85,8 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 	}
 
 	createParams := database.CreateTicketParams{
-		Title:       params.Title,
-		Description: params.Description,
+		Title:       title,
+		Description: description,
 		UserID:      user.ID,
 		Category:    params.Category,
 		Subcategory: dbSubcategory,
@@ -335,11 +332,6 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 		AssignedTo uuid.UUID `json:"assigned_to"`
 	}
 
-	params := parameters{}
-	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
-		return
-	}
-
 	existing, ok := cfg.loadVisibleTicket(w, r, ctx, user, ticketID)
 	if !ok {
 		return
@@ -350,6 +342,15 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 	}
 	if isTerminalTicketStatus(existing.Status) {
 		cfg.respondWithError(w, r, http.StatusConflict, msgTicketTerminal, nil)
+		return
+	}
+
+	params := parameters{}
+	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
+		return
+	}
+	if params.AssignedTo == uuid.Nil {
+		cfg.respondWithError(w, r, http.StatusBadRequest, "assigned_to is required", nil)
 		return
 	}
 
@@ -469,7 +470,7 @@ func (cfg *apiConfig) handlerTicketsSuggestCategory(w http.ResponseWriter, r *ht
 		return
 	}
 
-	if params.Title == "" || params.Description == "" {
+	if strings.TrimSpace(params.Title) == "" || strings.TrimSpace(params.Description) == "" {
 		cfg.respondWithError(w, r, http.StatusBadRequest, "Title and description are required", nil)
 		return
 	}

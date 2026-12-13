@@ -136,6 +136,9 @@ func TestParseConfigErrors(t *testing.T) {
 		{name: "weekday out of range", start: "", end: "", days: "0", timezone: "", wantSub: SettingDays},
 		{name: "empty weekday set", start: "", end: "", days: ",,", timezone: "", wantSub: SettingDays},
 		{name: "invalid timezone", start: "", end: "", days: "", timezone: "Not/AZone", wantSub: SettingTimezone},
+		{name: "Local is not a zone name", start: "", end: "", days: "", timezone: "Local", wantSub: SettingTimezone},
+		{name: "local in lower case", start: "", end: "", days: "", timezone: "local", wantSub: SettingTimezone},
+		{name: "doubled slash", start: "", end: "", days: "", timezone: "Europe//Warsaw", wantSub: SettingTimezone},
 	}
 
 	for _, tc := range cases {
@@ -182,5 +185,56 @@ func TestAddBusinessDurationZeroOrNegative(t *testing.T) {
 	}
 	if got := AddBusinessDuration(from, -time.Hour, cfg); !got.Equal(from) {
 		t.Fatalf("negative duration: got %v, want %v", got, from)
+	}
+}
+
+func TestLoadTimezone(t *testing.T) {
+	t.Parallel()
+
+	// On Linux, time.LoadLocation accepts "", "Local", "localtime",
+	// "posixrules", "Europe//Warsaw", and "Europe/./Warsaw"; the rest are
+	// rejected by Go already, or exist only where the host tzdata has
+	// posix/ and right/ trees, and are listed defensively. Postgres
+	// AT TIME ZONE rejects all of them except localtime and posixrules
+	// (postgres:15.18 lists both), which resolve per host tzdata and so may
+	// name different zones on the API and database hosts.
+	rejected := []string{
+		"",
+		"Local",
+		"LOCAL",
+		"localtime",
+		"Localtime",
+		"posixrules",
+		"Europe//Warsaw",
+		"Europe/./Warsaw",
+		"Europe/../Europe/Warsaw",
+		"/Europe/Warsaw",
+		"Europe/Warsaw/",
+		"Europe\\Warsaw",
+		"posix/Europe/Warsaw",
+		"right/Europe/Warsaw",
+		"Posix/Europe/Warsaw",
+	}
+	for _, name := range rejected {
+		t.Run("rejects "+name, func(t *testing.T) {
+			t.Parallel()
+			if loc, err := LoadTimezone(name); err == nil {
+				t.Fatalf("LoadTimezone(%q) = %v, want an error", name, loc)
+			}
+		})
+	}
+
+	accepted := []string{"UTC", "Etc/GMT+1", "America/Argentina/Buenos_Aires", "Europe/Warsaw"}
+	for _, name := range accepted {
+		t.Run("accepts "+name, func(t *testing.T) {
+			t.Parallel()
+			loc, err := LoadTimezone(name)
+			if err != nil {
+				t.Fatalf("LoadTimezone(%q): %v", name, err)
+			}
+			if loc.String() != name {
+				t.Fatalf("LoadTimezone(%q).String() = %q", name, loc.String())
+			}
+		})
 	}
 }

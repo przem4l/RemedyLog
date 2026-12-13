@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 
@@ -62,6 +63,8 @@ func (cfg *apiConfig) parseUUIDParam(w http.ResponseWriter, r *http.Request, par
 	return id, true
 }
 
+var errTrailingJSON = errors.New("trailing data after JSON value")
+
 func (cfg *apiConfig) decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any) error {
 	maxBytes := 1_048_576
 	r.Body = http.MaxBytesReader(w, r.Body, int64(maxBytes))
@@ -76,6 +79,21 @@ func (cfg *apiConfig) decodeJSONBody(w http.ResponseWriter, r *http.Request, dst
 			return err
 		}
 		cfg.respondWithError(w, r, http.StatusBadRequest, "Invalid JSON payload", err)
+		return err
+	}
+
+	// The body must hold exactly one JSON value: a second object or any
+	// trailing bytes other than whitespace are refused.
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		var maxBytesError *http.MaxBytesError
+		if errors.As(err, &maxBytesError) {
+			cfg.respondWithError(w, r, http.StatusRequestEntityTooLarge, "Payload is too large. Max size is 1MB", err)
+			return err
+		}
+		if err == nil {
+			err = errTrailingJSON
+		}
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Request body must contain a single JSON object", err)
 		return err
 	}
 

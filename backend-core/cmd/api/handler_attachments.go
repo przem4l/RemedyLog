@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"strconv"
@@ -44,36 +45,28 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
-
-	err := r.ParseMultipartForm(10 << 20)
-	if err != nil {
-		cfg.respondWithError(w, r, http.StatusBadRequest, fmt.Sprintf("File too large or malformed. Max size is %d bytes", maxBytes), err)
+	file, header, release, ok := cfg.readSingleUpload(w, r, maxBytes)
+	if !ok {
 		return
 	}
-
-	file, header, err := r.FormFile("attachment")
-	if err != nil {
-		cfg.respondWithError(w, r, http.StatusBadRequest, "Couldn't read attachment field", err)
-		return
-	}
-	defer file.Close()
-
-	if header.Size > maxBytes {
-		cfg.respondWithError(w, r, http.StatusBadRequest, fmt.Sprintf("File too large. Max size is %d bytes", maxBytes), nil)
-		return
-	}
+	defer release()
 
 	buff := make([]byte, 512)
-	_, err = file.Read(buff)
-	if err != nil && !errors.Is(err, io.EOF) {
+	n, err := io.ReadFull(file, buff)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Error reading file", err)
 		return
 	}
 
-	fileType := http.DetectContentType(buff)
-	if fileType != "image/jpeg" && fileType != "image/png" && fileType != "image/webp" {
+	fileType := http.DetectContentType(buff[:n])
+	if _, ok := uploadTypeExt[fileType]; !ok {
 		cfg.respondWithError(w, r, http.StatusUnsupportedMediaType, "Only JPEG, PNG and WEBP images are allowed", nil)
+		return
+	}
+
+	fileName, badExt, err := uploadFileName(header.Filename, fileType)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusUnsupportedMediaType, fmt.Sprintf("File extension %s is not allowed. Only JPEG, PNG and WEBP images are allowed", badExt), err)
 		return
 	}
 
@@ -83,19 +76,7 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	var ext string
-	switch fileType {
-	case "image/jpeg":
-		ext = ".jpg"
-	case "image/png":
-		ext = ".png"
-	case "image/webp":
-		ext = ".webp"
-	default:
-		cfg.respondWithError(w, r, http.StatusUnsupportedMediaType, "Unsupported file type", nil)
-		return
-	}
-	key := uuid.New().String() + ext
+	key := uuid.New().String() + uploadTypeExt[fileType][0]
 
 	if err := cfg.blobStore().Put(ctx, key, file); err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Error saving file", err)
@@ -104,19 +85,35 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 	persisted := false
 	defer func() {
 		if !persisted {
-			_ = cfg.blobStore().Delete(ctx, key)
+			cfg.deleteOrphanBlob(r, ctx, key)
 		}
 	}()
 
-	attachment, err := cfg.DB.CreateAttachment(ctx, database.CreateAttachmentParams{
-		TicketID:  ticketID,
-		UserID:    user.ID,
-		FileName:  header.Filename,
-		FileUrl:   blob.FileURL(key),
-		MimeType:  fileType,
-		SizeBytes: header.Size,
+	var attachment database.TicketAttachment
+	err = cfg.withTx(ctx, func(q database.Querier) error {
+		var txErr error
+		attachment, txErr = createAttachmentCapped(ctx, q, database.CreateAttachmentParams{
+			TicketID:  ticketID,
+			UserID:    user.ID,
+			FileName:  fileName,
+			FileUrl:   blob.FileURL(key),
+			MimeType:  fileType,
+			SizeBytes: header.Size,
+		})
+		return txErr
 	})
-	if err != nil {
+	switch {
+	case err == nil:
+	case errors.Is(err, errAttachmentLimit):
+		cfg.respondWithError(w, r, http.StatusConflict, fmt.Sprintf("Attachment limit reached (max %d per ticket)", maxAttachmentsPerTicket), err)
+		return
+	case errors.Is(err, errAttachTicketTrashed):
+		cfg.respondWithError(w, r, http.StatusConflict, msgTicketInTrash, err)
+		return
+	case errors.Is(err, sql.ErrNoRows):
+		cfg.respondWithError(w, r, http.StatusNotFound, msgTicketReadNotFound, err)
+		return
+	default:
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't save attachment to database", err)
 		return
 	}
@@ -127,8 +124,117 @@ func (cfg *apiConfig) handlerAttachmentsCreate(w http.ResponseWriter, r *http.Re
 	cfg.respondWithJSON(w, http.StatusCreated, databaseAttachmentToAttachment(attachment))
 }
 
+// createAttachmentCapped inserts the attachment row unless the ticket already
+// has maxAttachmentsPerTicket. It must run in a transaction: the ticket row
+// lock serializes uploads to one ticket, so the count and the insert cannot
+// interleave with another upload's.
+func createAttachmentCapped(ctx context.Context, q database.Querier, params database.CreateAttachmentParams) (database.TicketAttachment, error) {
+	locked, err := q.LockTicketForAttachment(ctx, params.TicketID)
+	if err != nil {
+		return database.TicketAttachment{}, err
+	}
+	if locked.DeletedAt.Valid {
+		return database.TicketAttachment{}, errAttachTicketTrashed
+	}
+	count, err := q.CountAttachmentsForTicket(ctx, params.TicketID)
+	if err != nil {
+		return database.TicketAttachment{}, err
+	}
+	if count >= maxAttachmentsPerTicket {
+		return database.TicketAttachment{}, errAttachmentLimit
+	}
+	return q.CreateAttachment(ctx, params)
+}
+
+// blobCleanupTimeout bounds the delete of a refused upload's blob.
+const blobCleanupTimeout = 5 * time.Second
+
+// deleteOrphanBlob removes the blob of an upload whose row was not written.
+// It runs on a context detached from ctx's cancellation, so a request that
+// timed out or whose client went away still removes its blob.
+func (cfg *apiConfig) deleteOrphanBlob(r *http.Request, ctx context.Context, key string) {
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), blobCleanupTimeout)
+	defer cancel()
+	if err := cfg.blobStore().Delete(cleanupCtx, key); err != nil && !errors.Is(err, os.ErrNotExist) && cfg.Logger != nil {
+		cfg.Logger.ErrorContext(cleanupCtx, "couldn't delete orphaned upload blob", "key", key, "path", r.URL.Path, "error", err)
+	}
+}
+
+var (
+	errAttachmentLimit     = errors.New("attachment limit reached")
+	errAttachTicketTrashed = errors.New("ticket moved to trash during upload")
+)
+
+// readSingleUpload parses the multipart body and returns its only file, which
+// must be in the "attachment" field. The body may exceed maxBytes only by
+// uploadMultipartOverhead; a larger body or a larger file is 413. More than
+// one file part, in any field, is 400.
+//
+// ParseMultipartForm spills parts that do not fit in memory to os.TempDir.
+// net/http removes those only for the *Request the server created, and the
+// middlewares pass the handler a copy (r.WithContext), so the copy's form is
+// removed here: on every refusal, and by release (which closes the file
+// first) once the caller is done.
+func (cfg *apiConfig) readSingleUpload(w http.ResponseWriter, r *http.Request, maxBytes int64) (multipart.File, *multipart.FileHeader, func(), bool) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBytes+uploadMultipartOverhead)
+	tooLarge := fmt.Sprintf("File too large. Max size is %d bytes", maxBytes)
+
+	if err := r.ParseMultipartForm(maxUploadSizeCap); err != nil {
+		// On a parse error multipart.Reader.ReadForm has already removed
+		// what it wrote.
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			cfg.respondWithError(w, r, http.StatusRequestEntityTooLarge, tooLarge, err)
+			return nil, nil, nil, false
+		}
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Malformed multipart body", err)
+		return nil, nil, nil, false
+	}
+	form := r.MultipartForm
+	removeForm := func() {
+		if err := form.RemoveAll(); err != nil && cfg.Logger != nil {
+			cfg.Logger.Error("couldn't remove multipart temporary files", "path", r.URL.Path, "error", err)
+		}
+	}
+
+	files := 0
+	for _, fhs := range form.File {
+		files += len(fhs)
+	}
+	headers := form.File["attachment"]
+	if files != 1 || len(headers) != 1 {
+		removeForm()
+		msg := "Send exactly one file in the attachment field"
+		if files > 1 {
+			msg = "Only one file per request is allowed"
+		}
+		cfg.respondWithError(w, r, http.StatusBadRequest, msg, nil)
+		return nil, nil, nil, false
+	}
+	header := headers[0]
+	if header.Size > maxBytes {
+		removeForm()
+		cfg.respondWithError(w, r, http.StatusRequestEntityTooLarge, tooLarge, nil)
+		return nil, nil, nil, false
+	}
+	file, err := header.Open()
+	if err != nil {
+		removeForm()
+		cfg.respondWithError(w, r, http.StatusInternalServerError, "Error reading file", err)
+		return nil, nil, nil, false
+	}
+	release := func() {
+		_ = file.Close()
+		removeForm()
+	}
+	return file, header, release, true
+}
+
+// uploadSizeLimit reads MAX_UPLOAD_SIZE_BYTES. Surrounding spaces (rows
+// written before values were stored trimmed) are ignored, and a value above
+// maxUploadSizeCap is capped. A missing or non-positive value fails closed.
 func (cfg *apiConfig) uploadSizeLimit(w http.ResponseWriter, r *http.Request, ctx context.Context) (int64, bool) {
-	limitStr, err := cfg.DB.GetGlobalSetting(ctx, "MAX_UPLOAD_SIZE_BYTES")
+	limitStr, err := cfg.DB.GetGlobalSetting(ctx, settingMaxUploadSizeBytes)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			cfg.respondWithError(w, r, http.StatusInternalServerError, "Upload size limit is not configured", err)
@@ -137,12 +243,12 @@ func (cfg *apiConfig) uploadSizeLimit(w http.ResponseWriter, r *http.Request, ct
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't load upload size limit", err)
 		return 0, false
 	}
-	maxBytes, err := strconv.ParseInt(limitStr, 10, 64)
+	maxBytes, err := strconv.ParseInt(strings.TrimSpace(limitStr), 10, 64)
 	if err != nil || maxBytes <= 0 {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Upload size limit is invalid", err)
 		return 0, false
 	}
-	return maxBytes, true
+	return min(maxBytes, maxUploadSizeCap), true
 }
 
 func (cfg *apiConfig) handlerAttachmentsGet(w http.ResponseWriter, r *http.Request, user database.User) {

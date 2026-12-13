@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -211,6 +212,7 @@ func (cfg *apiConfig) loadAnalyticsTrend(ctx context.Context, rawRange string, a
 }
 
 func analyticsRangeID(raw string) string {
+	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return defaultAnalyticsRange
 	}
@@ -220,12 +222,21 @@ func analyticsRangeID(raw string) string {
 func loadAnalyticsLocation(ctx context.Context, cfg *apiConfig) *time.Location {
 	tz := sla.DefaultTimezone
 	if cfg != nil && cfg.DB != nil {
-		if value, err := cfg.DB.GetGlobalSetting(ctx, sla.SettingTimezone); err == nil && value != "" {
-			tz = value
+		if value, err := cfg.DB.GetGlobalSetting(ctx, sla.SettingTimezone); err == nil && strings.TrimSpace(value) != "" {
+			tz = strings.TrimSpace(value)
 		}
 	}
-	loc, err := time.LoadLocation(tz)
-	if err != nil {
+	// An invalid stored value (including "Local", written before settings
+	// were validated) falls back to the default zone, and so does a name
+	// Go loads but Postgres AT TIME ZONE does not know (US/Eastern on the
+	// Debian postgres image), which would fail the trend queries.
+	loc, err := sla.LoadTimezone(tz)
+	if err == nil && tz != sla.DefaultTimezone && cfg != nil && cfg.DB != nil {
+		if known, dbErr := cfg.DB.TimezoneExists(ctx, tz); dbErr != nil || !known {
+			loc = nil
+		}
+	}
+	if err != nil || loc == nil {
 		loc, err = time.LoadLocation(sla.DefaultTimezone)
 		if err != nil {
 			return time.FixedZone("Europe/Warsaw", 2*60*60)

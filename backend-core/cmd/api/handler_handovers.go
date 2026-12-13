@@ -27,11 +27,6 @@ func (cfg *apiConfig) handlerHandoversCreate(w http.ResponseWriter, r *http.Requ
 		Reason string    `json:"reason"`
 	}
 
-	params := parameters{}
-	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
-		return
-	}
-
 	ticket, ok := cfg.loadVisibleTicket(w, r, ctx, user, ticketID)
 	if !ok {
 		return
@@ -53,6 +48,26 @@ func (cfg *apiConfig) handlerHandoversCreate(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	// The body is read after the 404/403/409 checks, so a caller who cannot
+	// see the ticket gets 404 whatever the body holds.
+	params := parameters{}
+	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
+		return
+	}
+	if params.ToUser == uuid.Nil {
+		cfg.respondWithError(w, r, http.StatusBadRequest, "to_user is required", nil)
+		return
+	}
+	if params.ToUser == user.ID {
+		cfg.respondWithError(w, r, http.StatusBadRequest, "Cannot hand over a ticket to yourself", nil)
+		return
+	}
+	reason, err := handoverReasonField.validate(params.Reason, false)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), err)
+		return
+	}
+
 	targetUser, err := cfg.DB.GetUserById(ctx, params.ToUser)
 	if err != nil {
 		cfg.respondNotFoundOrInternal(w, r, "Target user not found", err)
@@ -69,8 +84,8 @@ func (cfg *apiConfig) handlerHandoversCreate(w http.ResponseWriter, r *http.Requ
 	}
 
 	var dbReason sql.NullString
-	if params.Reason != "" {
-		dbReason = sql.NullString{String: params.Reason, Valid: true}
+	if reason != "" {
+		dbReason = sql.NullString{String: reason, Valid: true}
 	}
 
 	handover, err := cfg.DB.CreateHandover(ctx, database.CreateHandoverParams{
@@ -118,11 +133,6 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 	type parameters struct {
 		Status string `json:"status"`
 	}
-	params := parameters{}
-	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
-		return
-	}
-
 	handover, err := cfg.DB.GetHandover(ctx, handoverID)
 	if err != nil {
 		cfg.respondNotFoundOrInternal(w, r, "Handover not found", err)
@@ -136,6 +146,11 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 	}
 	if handover.Status != handoverStatusPending {
 		cfg.respondWithError(w, r, http.StatusConflict, errHandoverNotPending.Error(), errHandoverNotPending)
+		return
+	}
+
+	params := parameters{}
+	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
 
@@ -213,11 +228,6 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 		TargetUserID *uuid.UUID `json:"target_user_id,omitempty"`
 	}
 
-	params := parameters{}
-	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
-		return
-	}
-
 	handover, err := cfg.DB.GetHandover(ctx, handoverID)
 	if err != nil {
 		cfg.respondNotFoundOrInternal(w, r, "Handover not found", err)
@@ -225,6 +235,11 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 	}
 	if handover.Status != handoverStatusPending {
 		cfg.respondWithError(w, r, http.StatusConflict, errHandoverNotPending.Error(), nil)
+		return
+	}
+
+	params := parameters{}
+	if err := cfg.decodeJSONBody(w, r, &params); err != nil {
 		return
 	}
 
@@ -270,8 +285,8 @@ func (cfg *apiConfig) handlerHandoversAdminResolve(w http.ResponseWriter, r *htt
 		cfg.respondWithJSON(w, http.StatusOK, databaseHandoverToHandover(updatedHandover))
 
 	case "reassign":
-		if params.TargetUserID == nil {
-			cfg.respondWithError(w, r, http.StatusBadRequest, "Target user ID is required for reassign", nil)
+		if params.TargetUserID == nil || *params.TargetUserID == uuid.Nil {
+			cfg.respondWithError(w, r, http.StatusBadRequest, "target_user_id is required for reassign", nil)
 			return
 		}
 

@@ -3,6 +3,7 @@ package sla
 
 import (
 	"fmt"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -90,7 +91,7 @@ func ParseConfig(start, end, days, timezone string) (Config, error) {
 		return Config{}, fmt.Errorf("%s must include at least one weekday", SettingDays)
 	}
 
-	loc, err := time.LoadLocation(timezone)
+	loc, err := LoadTimezone(timezone)
 	if err != nil {
 		return Config{}, fmt.Errorf("%s: %w", SettingTimezone, err)
 	}
@@ -100,6 +101,38 @@ func ParseConfig(start, end, days, timezone string) (Config, error) {
 	cfg.Days = daySet
 	cfg.Location = loc
 	return cfg, nil
+}
+
+// LoadTimezone loads an IANA zone name such as "Europe/Warsaw" or "UTC".
+// The analytics queries pass the same name to Postgres AT TIME ZONE, so it
+// refuses names that time.LoadLocation accepts but that Postgres rejects or
+// may resolve to another zone:
+//   - "" and "Local" (any letter case): the API server's own zone;
+//   - "localtime" and "posixrules" (any letter case): host tzdata aliases,
+//     which the API and database hosts may point at different zones;
+//   - "posix/..." and "right/..." (any letter case): tzdata subtrees that
+//     Postgres does not know;
+//   - non-canonical paths: a leading or trailing "/", "//", any "." or "\\",
+//     which Postgres does not know.
+func LoadTimezone(name string) (*time.Location, error) {
+	if !isCanonicalZoneName(name) {
+		return nil, fmt.Errorf("invalid time zone %q, use an IANA name such as %s", name, DefaultTimezone)
+	}
+	return time.LoadLocation(name)
+}
+
+func isCanonicalZoneName(name string) bool {
+	if name == "" || path.Clean(name) != name ||
+		strings.HasPrefix(name, "/") || strings.HasSuffix(name, "/") ||
+		strings.ContainsAny(name, ".\\") {
+		return false
+	}
+	lower := strings.ToLower(name)
+	switch lower {
+	case "local", "localtime", "posixrules":
+		return false
+	}
+	return !strings.HasPrefix(lower, "posix/") && !strings.HasPrefix(lower, "right/")
 }
 
 func parseClock(value string) (int, int, error) {

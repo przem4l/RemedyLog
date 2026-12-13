@@ -31,20 +31,16 @@ func (cfg *apiConfig) handlerCommentsCreate(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	if params.Content == "" {
-		cfg.respondWithError(w, r, http.StatusBadRequest, "Comment content cannot be empty", nil)
-		return
-	}
-
-	if len(params.Content) > 5000 {
-		cfg.respondWithError(w, r, http.StatusBadRequest, "Comment content is too long (max 5000 chars)", nil)
+	content, err := commentField.validate(params.Content, true)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), err)
 		return
 	}
 
 	comment, err := cfg.DB.CreateComment(ctx, database.CreateCommentParams{
 		TicketID: ticketID,
 		UserID:   user.ID,
-		Content:  params.Content,
+		Content:  content,
 	})
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't create comment", err)

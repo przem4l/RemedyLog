@@ -69,6 +69,17 @@ func TestHandlerUpdateGlobalSetting(t *testing.T) {
 			expectedCode: http.StatusBadRequest,
 		},
 		{
+			name:     "Timezone lookup DB error does not write",
+			user:     testUserSenior,
+			keyParam: sla.SettingTimezone,
+			reqBody:  map[string]string{"value": "America/New_York"},
+			setupMocks: func(db *database.MockQuerier) {
+				expectDefaultBusinessHours(db)
+				db.EXPECT().TimezoneExists(gomock.Any(), "America/New_York").Return(false, errors.New("db error")).Times(1)
+			},
+			expectedCode: http.StatusInternalServerError,
+		},
+		{
 			name:     "DB Error",
 			user:     testUserSenior,
 			keyParam: "MAX_UPLOAD_SIZE_BYTES",

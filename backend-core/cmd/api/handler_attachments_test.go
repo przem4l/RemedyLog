@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -466,5 +467,69 @@ func TestHandlerAttachmentFileHeaders(t *testing.T) {
 				t.Errorf("filename = %q, want %q (%q)", got, tc.wantFileName, raw)
 			}
 		})
+	}
+}
+
+// cancelOnPutStore stores blobs in a DirStore, cancels the request context
+// once the blob is written (the client went away or the request timed out),
+// and records the context error seen by Delete.
+type cancelOnPutStore struct {
+	*blob.DirStore
+	cancel       context.CancelFunc
+	deleteCtxErr error
+	deleted      bool
+}
+
+func (s *cancelOnPutStore) Put(ctx context.Context, key string, r io.Reader) error {
+	err := s.DirStore.Put(ctx, key, r)
+	s.cancel()
+	return err
+}
+
+func (s *cancelOnPutStore) Delete(ctx context.Context, key string) error {
+	s.deleted = true
+	s.deleteCtxErr = ctx.Err()
+	return s.DirStore.Delete(ctx, key)
+}
+
+// TestHandlerAttachmentsCreateCleanupOutlivesRequest: when the request
+// context ends after the blob was written and the row is not, the blob is
+// still deleted.
+func TestHandlerAttachmentsCreateCleanupOutlivesRequest(t *testing.T) {
+	ticketID := uuid.New()
+	user := database.User{ID: uuid.New(), Role: "client"}
+	ctrl := gomock.NewController(t)
+	db := database.NewMockQuerier(ctrl)
+	db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{ID: ticketID, UserID: user.ID}, nil)
+	db.EXPECT().GetGlobalSetting(gomock.Any(), "MAX_UPLOAD_SIZE_BYTES").Return("4096", nil)
+	db.EXPECT().LockTicketForAttachment(gomock.Any(), ticketID).DoAndReturn(
+		func(ctx context.Context, _ uuid.UUID) (database.LockTicketForAttachmentRow, error) {
+			return database.LockTicketForAttachmentRow{}, ctx.Err()
+		})
+
+	dir := t.TempDir()
+	reqCtx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	store := &cancelOnPutStore{DirStore: blob.NewDirStore(dir), cancel: cancel}
+	cfg := &apiConfig{DB: db, runTx: passthroughTx(db), Blobs: store}
+
+	raw, ct := multipartFiles(filePart{"attachment", "a.png", pngBytes})
+	req := httptest.NewRequest(http.MethodPost, "/api/tickets/"+ticketID.String()+"/attachments", bytes.NewReader(raw)).WithContext(reqCtx)
+	req.Header.Set("Content-Type", ct)
+	req.SetPathValue("id", ticketID.String())
+	rec := httptest.NewRecorder()
+	cfg.handlerAttachmentsCreate(rec, req, user)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500; body %s", rec.Code, rec.Body.String())
+	}
+	if !store.deleted {
+		t.Fatal("blob of the refused upload was not deleted")
+	}
+	if store.deleteCtxErr != nil {
+		t.Fatalf("Delete ran on an ended context: %v", store.deleteCtxErr)
+	}
+	if left, _ := os.ReadDir(dir); len(left) != 0 {
+		t.Fatalf("blob dir has %d files, want 0", len(left))
 	}
 }

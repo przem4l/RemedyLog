@@ -180,6 +180,11 @@ func TestValidatePassword(t *testing.T) {
 			password:    "Valid1Password",
 			expectError: true,
 		},
+		{
+			name:        "exactly 72 bytes",
+			password:    "Valid1!" + strings.Repeat("x", 65),
+			expectError: false,
+		},
 	}
 
 	for _, tt := range tests {
@@ -197,6 +202,31 @@ func TestValidatePassword(t *testing.T) {
 			}
 			if allPass == tt.expectError {
 				t.Errorf("policy checks pass=%v, expectError %v", allPass, tt.expectError)
+			}
+		})
+	}
+}
+
+// TestValidatePasswordMaxBytes pins the bcrypt input limit. It is a
+// server-only rule: the published policy does not list it, so these
+// passwords pass every policy rule and are still refused.
+func TestValidatePasswordMaxBytes(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		password string
+		wantErr  bool
+	}{
+		{name: "72 bytes", password: "Valid1!" + strings.Repeat("x", 65), wantErr: false},
+		{name: "73 bytes", password: "Valid1!" + strings.Repeat("x", 66), wantErr: true},
+		{name: "two-byte runes, 73 bytes", password: "Valid1!" + strings.Repeat("ż", 33), wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := ValidatePassword(tc.password)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("ValidatePassword() error = %v, wantErr %v", err, tc.wantErr)
+			}
+			if tc.wantErr && err.Error() != "password must be at most 72 bytes" {
+				t.Fatalf("message = %q", err.Error())
 			}
 		})
 	}

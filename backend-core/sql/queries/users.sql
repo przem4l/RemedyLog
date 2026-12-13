@@ -1,8 +1,9 @@
 -- name: CreateUser :one
+-- Inserts nothing (no row returned) when an account with the same email in
+-- any letter case already exists.
 INSERT INTO users (id, created_at, updated_at, email, hashed_password, role, requires_password_change)
-VALUES (
-    gen_random_uuid(), NOW(), NOW(), $1, $2, $3, TRUE
-)
+SELECT gen_random_uuid(), NOW(), NOW(), @email::varchar, @hashed_password::varchar, @role::varchar, TRUE
+WHERE NOT EXISTS (SELECT 1 FROM users WHERE lower(email) = lower(@email::varchar))
 RETURNING *;
 
 -- name: GetUserById :one
@@ -12,7 +13,11 @@ SELECT * FROM users WHERE id = $1;
 SELECT * FROM users WHERE id = $1 FOR UPDATE;
 
 -- name: GetUserByEmail :one
-SELECT * FROM users WHERE email = $1;
+-- Case-insensitive; new emails are stored lowercased. If legacy rows differ
+-- only by case, the oldest one wins.
+SELECT * FROM users WHERE lower(email) = lower(@email::varchar)
+ORDER BY created_at, id
+LIMIT 1;
 
 -- name: ListUsers :many
 SELECT * FROM users

@@ -34,8 +34,9 @@ func bootstrapAdmin(ctx context.Context, db database.Querier, email, password st
 		return nil
 	}
 
-	if !strings.Contains(email, "@") || !strings.Contains(email, ".") {
-		return fmt.Errorf("bootstrap admin: invalid email format")
+	email, err = normalizeEmail(email)
+	if err != nil {
+		return fmt.Errorf("bootstrap admin: %w", err)
 	}
 	if err := auth.ValidatePassword(password); err != nil {
 		return fmt.Errorf("bootstrap admin: %w", err)

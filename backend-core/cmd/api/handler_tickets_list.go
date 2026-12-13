@@ -99,9 +99,19 @@ func clampInt32(n int) int32 {
 	return int32(n)
 }
 
-func parseTicketSearch(r *http.Request) (q string, searchDescription bool) {
+var errSearchQueryInvalid = errors.New("q contains invalid characters")
+var errSearchQueryTooLong = errors.New("q is too long (max 200 characters)")
+
+func parseTicketSearch(r *http.Request) (q string, searchDescription bool, err error) {
 	q = strings.TrimSpace(r.URL.Query().Get("q"))
-	return q, utf8.RuneCountInString(q) >= 3
+	if checkText(q, false) != nil {
+		return "", false, errSearchQueryInvalid
+	}
+	n := utf8.RuneCountInString(q)
+	if n > maxSearchQueryRunes {
+		return "", false, errSearchQueryTooLong
+	}
+	return q, n >= 3, nil
 }
 
 type ticketListQuery struct {
@@ -121,7 +131,11 @@ type ticketListQuery struct {
 
 func (cfg *apiConfig) parseTicketListQuery(w http.ResponseWriter, r *http.Request, user database.User) (ticketListQuery, bool) {
 	limit, offset := parseTicketPage(r)
-	q, searchDescription := parseTicketSearch(r)
+	q, searchDescription, err := parseTicketSearch(r)
+	if err != nil {
+		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), err)
+		return ticketListQuery{}, false
+	}
 	assigned, suspended, err := parseTicketQueueFilter(r)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusBadRequest, err.Error(), err)

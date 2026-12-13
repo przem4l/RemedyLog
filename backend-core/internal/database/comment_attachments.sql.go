@@ -7,9 +7,22 @@ package database
 
 import (
 	"context"
+	"database/sql"
 
 	"github.com/google/uuid"
 )
+
+const countAttachmentsForTicket = `-- name: CountAttachmentsForTicket :one
+SELECT COUNT(*) FROM ticket_attachments
+WHERE ticket_id = $1
+`
+
+func (q *Queries) CountAttachmentsForTicket(ctx context.Context, ticketID uuid.UUID) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countAttachmentsForTicket, ticketID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
 
 const createAttachment = `-- name: CreateAttachment :one
 INSERT INTO ticket_attachments (ticket_id, user_id, file_name, file_url, mime_type, size_bytes, created_at)
@@ -166,4 +179,24 @@ func (q *Queries) GetCommentsForTicket(ctx context.Context, ticketID uuid.UUID) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockTicketForAttachment = `-- name: LockTicketForAttachment :one
+SELECT id, deleted_at FROM tickets
+WHERE id = $1
+FOR NO KEY UPDATE
+`
+
+type LockTicketForAttachmentRow struct {
+	ID        uuid.UUID
+	DeletedAt sql.NullTime
+}
+
+// Serializes attachment inserts on one ticket so the per-ticket cap holds
+// under concurrent uploads.
+func (q *Queries) LockTicketForAttachment(ctx context.Context, id uuid.UUID) (LockTicketForAttachmentRow, error) {
+	row := q.db.QueryRowContext(ctx, lockTicketForAttachment, id)
+	var i LockTicketForAttachmentRow
+	err := row.Scan(&i.ID, &i.DeletedAt)
+	return i, err
 }

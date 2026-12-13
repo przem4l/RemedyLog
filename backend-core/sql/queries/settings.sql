@@ -56,3 +56,11 @@ SELECT * FROM role_settings;
 
 -- name: GetRoleLimitByRole :one
 SELECT * FROM role_settings WHERE role_name = $1;
+
+-- name: TimezoneExists :one
+-- Analytics buckets with AT TIME ZONE, so business_timezone must be a zone
+-- this server's tzdata lists (the Debian image has no legacy links such as
+-- US/Eastern, and CET there is a fixed-offset abbreviation).
+SELECT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_timezone_names WHERE name = sqlc.arg(name)::text
+)::bool;
