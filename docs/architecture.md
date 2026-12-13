@@ -215,10 +215,10 @@ Ticket predicates (`middleware_auth.go`):
 
 | Predicate | True when | Used by |
 | --- | --- | --- |
-| `hasTicketAccess` | Level >= junior and ticket not trashed, or `canWorkTicket` | `loadTicketWithAccess`: get ticket, read comments/attachments/audit log |
-| `canWorkTicket` | Level >= senior, or creator, or assignee | `loadActiveTicketWithAccess`: post comment, upload attachment |
+| `hasTicketAccess` | Level >= junior and ticket not trashed, or `canWorkTicket` | `ticketVisible` |
+| `canWorkTicket` | Level >= senior, or creator, or assignee | `loadActiveTicketWithAccess`: post comment, upload attachment (403 when false) |
 | `canDeleteTicket` | Creator, or level >= senior | trash, restore, permanent delete; trashed ticket visible only if true (else 404) |
-| `ticketVisible` | `hasTicketAccess`, and for a trashed ticket also `canDeleteTicket` | `loadVisibleTicket`: every lifecycle, trash, and handover-create handler answers 404 for an invisible ticket exactly as for a missing one, then 403 for a visible ticket the caller may not change, then 409 for a failed state precondition |
+| `ticketVisible` | `hasTicketAccess`, and for a trashed ticket also `canDeleteTicket` | `loadTicketWithAccess` (get ticket, comments, attachments, audit log, and through `loadActiveTicketWithAccess` the thread writes) and the attachment download answer 404 for an invisible ticket with the same body as for a missing one. `loadVisibleTicket`: every lifecycle, trash, and handover-create handler answers 404 for an invisible ticket exactly as for a missing one, then 403 for a visible ticket the caller may not change, then 409 for a failed state precondition |
 | `isStaffRole` | Level >= junior | assignee validation (routing and VIP rules, force-assign, handover target) and the locked-row check in `lockAndCheckUserLimit` |
 
 | Action | client | junior / mid | senior | admin |
@@ -236,6 +236,51 @@ Ticket predicates (`middleware_auth.go`):
 | Create users, change roles, VIP mappings (read and write), role limits write | no | no | no | yes |
 
 The SPA mirrors these rules (`frontend/src/rbac.ts`, `tickets/access.ts`, `tickets/actions.ts`) to hide controls. The API is the only enforcement point.
+
+### 4.5 Endpoint access matrix
+
+Every route in `SetupRouter`. "Gate" is the route wrapper: `public` (no JWT), `auth` (`middlewareAuth`, any role), or the minimum role of `middlewareRequireRole`. Without a valid JWT every non-public route answers 401; below the minimum role, 403. "Invisible" means `ticketVisible` is false. `TestRBACMatrixPG` (`cmd/api/rbac_matrix_pg_test.go`, rows in `rbac_matrix_rows_test.go`) pins these rules on Postgres, and `TestRBACMatrixCoversEveryRoute` parses `main.go` and fails when a route has no row or lacks its gate rows. JSON bodies are decoded with unknown fields rejected (400), so fields such as `user_id`, `role`, `assigned_to`, `status`, or `deleted_at` cannot be set where the handler does not read them.
+
+| Route | Gate | Object-level rule | Invisible or foreign object |
+| --- | --- | --- | --- |
+| `GET /metrics` | public | none (exposure is roadmap stage 3e) | - |
+| `GET /debug/pprof/`, `GET /debug/pprof/profile` | senior | none | - |
+| `GET /api/healthz`, `GET /api/password-policy` | public | none | - |
+| `POST /api/login`, `/api/refresh`, `/api/revoke` | public, rate-limited | credentials or refresh token in the request | refresh/revoke without a token: 400 |
+| `POST /api/users/change-password` | public, rate-limited | email and old password in the body | wrong email or wrong old password: 401, same message for both |
+| `POST /api/users/forgot-password` | public, rate-limited | 200 for any non-empty email, known or not; the body never carries the token (it is mailed); empty email or malformed JSON: 400 | unknown email: 200, same as known |
+| `POST /api/users/reset-password` | public, rate-limited | the reset token in the body is the only credential; it is consumed once | unknown, expired, or already used token: 400 `This reset link is invalid or has expired.` |
+| `POST /api/users` | admin | role in the body must be valid | - |
+| `GET /api/users` | auth | the caller only; JSON has `id`, `created_at`, `updated_at`, `email`, `role` | - |
+| `GET /api/users/list` | junior | all users, same fields | - |
+| `PUT /api/users/{id}/role` | admin | own ID refused (403), so no route changes the caller's own role | missing user: 404 |
+| `POST /api/tickets` | auth | `user_id` is the caller; the assignee comes only from VIP routing or routing rules | - |
+| `GET /api/tickets` | auth | client: `user_id` = caller. junior/mid: own, assigned to caller, or unassigned Open. senior+: all. All: not trashed. `user_id=` and `assigned=<id>` filters need senior (else 403); `assigned=none` needs junior (else 400) | not listed |
+| `GET /api/trash` | auth | senior+: all trashed; others: trashed tickets they created. Same filter gates as `GET /api/tickets` (`parseTicketListQuery`): `user_id=` and `assigned=<id>` need senior (else 403); `assigned=none` needs junior (else 400) | not listed |
+| `GET /api/tickets/{id}`, `.../comments`, `.../attachments`, `.../logs` | auth | `ticketVisible`: staff read any live ticket | 404 `Couldn't find ticket`, same as missing |
+| `POST /api/tickets/{id}/comments`, `.../attachments` | auth | `ticketVisible`, then 409 if trashed, then `canWorkTicket` (junior/mid on a ticket neither theirs nor assigned to them: 403) | 404, same as missing |
+| `GET /api/attachments/{id}/file` | auth | `ticketVisible` on the attachment's ticket; `nosniff`; `inline` only for JPEG/PNG/WEBP, else `attachment` and `application/octet-stream` | 404 `Couldn't find attachment`, same as missing |
+| `POST /api/tickets/suggest-category` | auth | none | - |
+| `PUT /api/tickets/{id}/assign` | junior | `assigned_to IS NULL` (else 403) | 404 |
+| `PUT /api/tickets/{id}/unassign` | junior | junior/mid: assignee; senior+: any assigned | 404 |
+| `PUT /api/tickets/{id}/suspend`, `/resume`, `/resolve`, `POST .../handover` | junior | assignee (else 403) | 404 |
+| `PUT /api/tickets/{id}/force_assign`, `/close` | senior | force-assign: new assignee must be staff (400); close: `Client Approved` (else 409) | 404 |
+| `PUT /api/tickets/{id}/client_approve` | auth | creator (else 403) | 404 |
+| `DELETE /api/tickets/{id}`, `PUT .../trash`, `PUT .../restore`, `DELETE` and `PUT .../permanent` | auth | `canDeleteTicket`: creator or senior+ (else 403) | 404 |
+| `GET /api/settings`, `PUT /api/settings/{key}`, `GET /api/sla`, `PUT /api/sla/{priority}` | senior | none | - |
+| `GET /api/analytics/overview` | senior | none | - |
+| `GET /api/analytics/technician/{id}` | auth | own ID, or senior+ (else 403 for any other ID); counts, trend, and bottlenecks cover only live tickets assigned to `{id}` | - |
+| `GET /api/routing-rules` | junior | none | - |
+| `POST /api/routing-rules`, `DELETE /api/routing-rules/{id}` | senior | assignee must be staff | missing rule: 404 |
+| `GET`, `POST /api/vip-routing`, `DELETE /api/vip-routing/{id}` | admin | technician must be staff | missing mapping: 404 |
+| `GET /api/role-limits` | junior | none | - |
+| `PUT /api/role-limits/{role}` | admin | none | - |
+| `GET /api/handovers/pending` | auth | `to_user` = caller and Pending | not listed |
+| `GET /api/handovers/all` | senior | all Pending | - |
+| `POST /api/handovers/{id}/respond` | auth | addressee only; not Pending: 409 | 404 `Handover not found`, same as missing |
+| `PUT /api/handovers/{id}/admin_resolve` | senior | Pending (else 409) | missing: 404 |
+
+The ticket list and the ticket read differ on purpose for junior and mid: the list shows only their own, assigned, and unassigned Open tickets, while `GET /api/tickets/{id}` and the thread reads return any live ticket to staff.
 
 ## 5. Data model
 
@@ -589,7 +634,7 @@ These are properties of the current code, not intended behavior.
 
 | Gap | Where | Effect |
 | --- | --- | --- |
-| Ticket reads answer 403 for a foreign ticket | `loadTicketWithAccess` in `middleware_auth.go` (`GET /api/tickets/{id}`, comments, attachments, audit log) | A client can tell that a ticket ID exists. The action endpoints already answer 404 |
+| `/metrics` has no authentication | `SetupRouter` in `main.go` | Anyone who reaches the API port reads `http_requests_total`, `http_request_duration_seconds`, `active_tickets_count`, and the default Go and process collectors. `/debug/pprof` is senior-only but served by the API itself. Roadmap stage 3e |
 | `suspended_at` guard misses a full suspend-and-resume | `ResumeTicket`, `UnassignTicket*`, `ForceAssignTicket`, `TransferAssignedTicket` | A suspend and a resume that both finish between the read and the update leave `suspended_at` NULL again, so the update applies a deadline computed before that pause |
 | A pause entirely outside business hours can move the deadline earlier | `ExtendDeadlineAfterPause` in `internal/sla` | With no business time between the pause and the old deadline, the new deadline is the resume time, so wall-clock comparisons show the ticket as breached sooner |
 | A missing `role_settings` row for a staff role is reported as a conflict | `handlerTicketsAssign` (403), `handlerTicketsForceAssign` (409) | Both treat the wrapped `sql.ErrNoRows` from `checkUserLimit` as a lost race instead of a 500 |
