@@ -88,10 +88,48 @@ func TestDirStoreRejectsPathEscape(t *testing.T) {
 	if _, err := ObjectKey("/uploads/."); err == nil {
 		t.Fatal("expected error for dot ObjectKey")
 	}
+	// ".." must not reach a backend as a key: S3Store would forward it as is.
+	for _, in := range []string{"/uploads/..", "..", "/uploads/a/..", "/"} {
+		if key, err := ObjectKey(in); err == nil {
+			t.Fatalf("ObjectKey(%q) = %q, want error", in, key)
+		}
+	}
 }
 
 func TestFileURL(t *testing.T) {
 	if got := FileURL("abc.png"); got != "/uploads/abc.png" {
 		t.Fatalf("FileURL = %q", got)
+	}
+}
+
+// TestDirStoreOpenStaysInRoot pins that a stored FileUrl cannot read outside
+// the store: ".." segments reduce to a name inside the root, and a symlink in
+// the root that points outside is refused by os.Root.
+func TestDirStoreOpenStaysInRoot(t *testing.T) {
+	parent := t.TempDir()
+	root := filepath.Join(parent, "uploads")
+	if err := os.MkdirAll(root, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	secret := filepath.Join(parent, "secret.txt")
+	if err := os.WriteFile(secret, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store := NewDirStore(root)
+	ctx := context.Background()
+
+	for _, key := range []string{"/uploads/../secret.txt", "../secret.txt", "/uploads/../../" + filepath.Base(parent) + "/secret.txt"} {
+		if rc, err := store.Open(ctx, key); err == nil {
+			_ = rc.Close()
+			t.Errorf("Open(%q) read a file outside the root", key)
+		}
+	}
+
+	if err := os.Symlink(secret, filepath.Join(root, "link.png")); err != nil {
+		t.Skipf("symlink: %v", err)
+	}
+	if rc, err := store.Open(ctx, "/uploads/link.png"); err == nil {
+		_ = rc.Close()
+		t.Error("Open followed a symlink out of the root")
 	}
 }

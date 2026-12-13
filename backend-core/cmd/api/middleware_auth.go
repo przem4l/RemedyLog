@@ -157,18 +157,20 @@ const (
 // msgTicketChanged.
 var errTicketChanged = errors.New("ticket changed meanwhile")
 
+const msgTicketReadNotFound = "Couldn't find ticket"
+
+// loadTicketWithAccess loads a ticket for a read (ticket, comments,
+// attachments, audit log) and for the thread writes. A missing ticket and a
+// ticket the caller cannot see (ticketVisible) get the same 404 and body, so
+// a client cannot probe which ticket IDs exist.
 func (cfg *apiConfig) loadTicketWithAccess(w http.ResponseWriter, r *http.Request, ctx context.Context, user database.User, ticketID uuid.UUID) (database.Ticket, bool) {
 	ticket, err := cfg.DB.GetTicketById(ctx, ticketID)
 	if err != nil {
-		cfg.respondNotFoundOrInternal(w, r, "Couldn't find ticket", err)
+		cfg.respondNotFoundOrInternal(w, r, msgTicketReadNotFound, err)
 		return database.Ticket{}, false
 	}
-	if ticket.DeletedAt.Valid && !canDeleteTicket(user, ticket) {
-		cfg.respondWithError(w, r, http.StatusNotFound, "Couldn't find ticket", sql.ErrNoRows)
-		return database.Ticket{}, false
-	}
-	if !hasTicketAccess(user, ticket) {
-		cfg.respondWithError(w, r, http.StatusForbidden, "You don't have access to this ticket", nil)
+	if !ticketVisible(user, ticket) {
+		cfg.respondWithError(w, r, http.StatusNotFound, msgTicketReadNotFound, sql.ErrNoRows)
 		return database.Ticket{}, false
 	}
 	return ticket, true

@@ -6,10 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/blob"
@@ -173,13 +176,20 @@ func (cfg *apiConfig) handlerAttachmentFile(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	// A missing attachment and an attachment on a ticket the caller cannot
+	// see get the same 404 and body.
 	attachment, err := cfg.DB.GetAttachmentById(ctx, attachmentID)
 	if err != nil {
-		cfg.respondNotFoundOrInternal(w, r, "Couldn't find attachment", err)
+		cfg.respondNotFoundOrInternal(w, r, msgAttachmentNotFound, err)
 		return
 	}
-
-	if _, ok := cfg.loadTicketWithAccess(w, r, ctx, user, attachment.TicketID); !ok {
+	ticket, err := cfg.DB.GetTicketById(ctx, attachment.TicketID)
+	if err != nil {
+		cfg.respondNotFoundOrInternal(w, r, msgAttachmentNotFound, err)
+		return
+	}
+	if !ticketVisible(user, ticket) {
+		cfg.respondWithError(w, r, http.StatusNotFound, msgAttachmentNotFound, sql.ErrNoRows)
 		return
 	}
 
@@ -200,14 +210,53 @@ func (cfg *apiConfig) handlerAttachmentFile(w http.ResponseWriter, r *http.Reque
 	}
 	defer rc.Close()
 
-	if attachment.MimeType != "" {
-		w.Header().Set("Content-Type", attachment.MimeType)
-	}
-	w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", attachment.FileName))
+	contentType, disposition := attachmentServeType(attachment.MimeType)
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Disposition", contentDisposition(disposition, attachment.FileName))
 	if attachment.SizeBytes > 0 {
 		w.Header().Set("Content-Length", strconv.FormatInt(attachment.SizeBytes, 10))
 	}
 	_, _ = io.Copy(w, rc)
+}
+
+const msgAttachmentNotFound = "Couldn't find attachment"
+
+// inlineImageTypes are the types an upload may have (see
+// handlerAttachmentsCreate); only these are served inline.
+var inlineImageTypes = map[string]bool{"image/jpeg": true, "image/png": true, "image/webp": true}
+
+// attachmentServeType returns the Content-Type and disposition type for a
+// stored MIME type. Anything but an allowed image (legacy rows) is served as
+// an opaque download.
+func attachmentServeType(stored string) (contentType, disposition string) {
+	if inlineImageTypes[stored] {
+		return stored, "inline"
+	}
+	return "application/octet-stream", "attachment"
+}
+
+// contentDisposition builds the header with mime.FormatMediaType, which
+// quotes or RFC 2231-encodes the file name (quotes, non-ASCII, CR/LF). The
+// name is reduced to its last path segment without control characters.
+func contentDisposition(disposition, fileName string) string {
+	name := fileName
+	if i := strings.LastIndexAny(name, `/\`); i >= 0 {
+		name = name[i+1:]
+	}
+	name = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, name))
+	if name == "" || name == "." || name == ".." {
+		return disposition
+	}
+	if v := mime.FormatMediaType(disposition, map[string]string{"filename": name}); v != "" {
+		return v
+	}
+	return disposition
 }
 
 func safeUploadPath(fileURL string) (string, error) {
