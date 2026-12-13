@@ -30,6 +30,9 @@ func ObjectKey(fileURL string) (string, error) {
 	if name == "." || name == string(filepath.Separator) || name == "" {
 		return "", errors.New("empty filename")
 	}
+	if name == ".." {
+		return "", errors.New("invalid filename")
+	}
 	return name, nil
 }
 

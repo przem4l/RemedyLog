@@ -1404,7 +1404,7 @@ func TestHandlerTicketsGetByID(t *testing.T) {
 			expectedCode: http.StatusInternalServerError,
 		},
 		{
-			name:          "Forbidden for other client",
+			name:          "Other client gets 404 like a missing ticket",
 			user:          database.User{ID: otherID, Role: "client"},
 			ticketIDParam: ticketID.String(),
 			setupMocks: func(db *database.MockQuerier) {
@@ -1414,7 +1414,7 @@ func TestHandlerTicketsGetByID(t *testing.T) {
 					Title:  "Secret",
 				}, nil).Times(1)
 			},
-			expectedCode: http.StatusForbidden,
+			expectedCode: http.StatusNotFound,
 		},
 		{
 			name:          "Owner success",

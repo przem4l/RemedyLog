@@ -128,8 +128,14 @@ func (cfg *apiConfig) handlerHandoversRespond(w http.ResponseWriter, r *http.Req
 		cfg.respondNotFoundOrInternal(w, r, "Handover not found", err)
 		return
 	}
-	if handover.ToUser != user.ID || handover.Status != handoverStatusPending {
-		cfg.respondWithError(w, r, http.StatusForbidden, "Cannot respond to this handover", nil)
+	// A handover addressed to someone else is answered exactly like a
+	// missing one; only its addressee learns that it is no longer pending.
+	if handover.ToUser != user.ID {
+		cfg.respondWithError(w, r, http.StatusNotFound, "Handover not found", sql.ErrNoRows)
+		return
+	}
+	if handover.Status != handoverStatusPending {
+		cfg.respondWithError(w, r, http.StatusConflict, errHandoverNotPending.Error(), errHandoverNotPending)
 		return
 	}
 

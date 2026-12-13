@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/przem4l/remedylog/internal/blob"
 	"github.com/przem4l/remedylog/internal/database"
 	"go.uber.org/mock/gomock"
 )
@@ -58,7 +60,7 @@ func TestHandlerAttachmentsGet(t *testing.T) {
 			expectedCode: http.StatusInternalServerError,
 		},
 		{
-			name:          "Forbidden (No Access)",
+			name:          "Foreign ticket gets 404 like a missing ticket",
 			user:          testUserClient,
 			ticketIDParam: ticketID.String(),
 			setupMocks: func(db *database.MockQuerier) {
@@ -67,7 +69,7 @@ func TestHandlerAttachmentsGet(t *testing.T) {
 					UserID: uuid.New(), // different user
 				}, nil).Times(1)
 			},
-			expectedCode: http.StatusForbidden,
+			expectedCode: http.StatusNotFound,
 		},
 		{
 			name:          "Success",
@@ -130,7 +132,7 @@ func TestHandlerAttachmentFile(t *testing.T) {
 		expectedCode int
 	}{
 		{
-			name: "Forbidden (No Access)",
+			name: "Foreign ticket gets 404 like a missing attachment",
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().GetAttachmentById(gomock.Any(), attachmentID).Return(database.TicketAttachment{
 					ID:       attachmentID,
@@ -144,7 +146,7 @@ func TestHandlerAttachmentFile(t *testing.T) {
 					UserID: otherUser,
 				}, nil).Times(1)
 			},
-			expectedCode: http.StatusForbidden,
+			expectedCode: http.StatusNotFound,
 		},
 		{
 			name: "Attachment Not Found",
@@ -152,6 +154,16 @@ func TestHandlerAttachmentFile(t *testing.T) {
 				db.EXPECT().GetAttachmentById(gomock.Any(), attachmentID).Return(database.TicketAttachment{}, sql.ErrNoRows).Times(1)
 			},
 			expectedCode: http.StatusNotFound,
+		},
+		{
+			name: "Stored path that reduces to .. is an invalid path",
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetAttachmentById(gomock.Any(), attachmentID).Return(database.TicketAttachment{
+					ID: attachmentID, TicketID: ticketID, FileUrl: "/uploads/..", FileName: "x.png", MimeType: "image/png",
+				}, nil).Times(1)
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{ID: ticketID, UserID: userID}, nil).Times(1)
+			},
+			expectedCode: http.StatusBadRequest,
 		},
 		{
 			name: "Attachment Lookup DB Error",
@@ -380,5 +392,79 @@ func TestFailedAttachLeavesCreatedTicket(t *testing.T) {
 	cfg.handlerTicketsGetByID(getRec, getReq, user)
 	if getRec.Code != http.StatusOK {
 		t.Fatalf("get status %d, want 200. Body: %s", getRec.Code, getRec.Body.String())
+	}
+}
+
+// TestHandlerAttachmentFileHeaders pins the download headers: always nosniff,
+// Content-Disposition built by mime.FormatMediaType from a sanitized name,
+// inline only for the allowed image types.
+func TestHandlerAttachmentFileHeaders(t *testing.T) {
+	owner := database.User{ID: uuid.New(), Role: "client"}
+	store := blob.NewDirStore(t.TempDir())
+	if err := store.Put(t.Context(), "obj.png", strings.NewReader("png-bytes")); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name            string
+		fileName        string
+		mimeType        string
+		wantType        string
+		wantDisposition string // parsed disposition type
+		wantFileName    string // parsed filename; "" = no filename parameter
+	}{
+		{"plain png", "photo.png", "image/png", "image/png", "inline", "photo.png"},
+		{"quote", `a"b.png`, "image/png", "image/png", "inline", `a"b.png`},
+		{"CRLF header injection", "a\r\nSet-Cookie: x=1.png", "image/jpeg", "image/jpeg", "inline", "aSet-Cookie: x=1.png"},
+		{"unicode", "zdjęcie łąka.webp", "image/webp", "image/webp", "inline", "zdjęcie łąka.webp"},
+		{"path traversal", "../../etc/passwd", "image/png", "image/png", "inline", "passwd"},
+		{"windows path", `C:\Users\x\photo.png`, "image/png", "image/png", "inline", "photo.png"},
+		{"only a path", "../", "image/png", "image/png", "inline", ""},
+		{"legacy html row", "page.html", "text/html", "application/octet-stream", "attachment", "page.html"},
+		{"legacy svg row", "x.svg", "image/svg+xml", "application/octet-stream", "attachment", "x.svg"},
+		{"empty stored mime", "x.bin", "", "application/octet-stream", "attachment", "x.bin"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			db := database.NewMockQuerier(ctrl)
+			attachmentID, ticketID := uuid.New(), uuid.New()
+			db.EXPECT().GetAttachmentById(gomock.Any(), attachmentID).Return(database.TicketAttachment{
+				ID: attachmentID, TicketID: ticketID, FileUrl: "/uploads/obj.png",
+				FileName: tc.fileName, MimeType: tc.mimeType, SizeBytes: 9,
+			}, nil)
+			db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{ID: ticketID, UserID: owner.ID}, nil)
+			cfg := &apiConfig{DB: db, Blobs: store}
+
+			req := httptest.NewRequest("GET", "/api/attachments/"+attachmentID.String()+"/file", nil)
+			req.SetPathValue("id", attachmentID.String())
+			rec := httptest.NewRecorder()
+			cfg.handlerAttachmentFile(rec, req, owner)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d; body=%s", rec.Code, rec.Body.String())
+			}
+			h := rec.Header()
+			if got := h.Get("X-Content-Type-Options"); got != "nosniff" {
+				t.Errorf("X-Content-Type-Options = %q", got)
+			}
+			if got := h.Get("Content-Type"); got != tc.wantType {
+				t.Errorf("Content-Type = %q, want %q", got, tc.wantType)
+			}
+			raw := h.Get("Content-Disposition")
+			if strings.ContainsAny(raw, "\r\n") {
+				t.Fatalf("Content-Disposition contains CR/LF: %q", raw)
+			}
+			disposition, params, err := mime.ParseMediaType(raw)
+			if err != nil {
+				t.Fatalf("Content-Disposition %q does not parse: %v", raw, err)
+			}
+			if disposition != tc.wantDisposition {
+				t.Errorf("disposition = %q, want %q (%q)", disposition, tc.wantDisposition, raw)
+			}
+			if got := params["filename"]; got != tc.wantFileName {
+				t.Errorf("filename = %q, want %q (%q)", got, tc.wantFileName, raw)
+			}
+		})
 	}
 }
