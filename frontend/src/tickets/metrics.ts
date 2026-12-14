@@ -169,6 +169,15 @@ export function queueTicketsAfterPoll<T>(
   return next;
 }
 
+/** Result count for the queue's live region; "" when there is nothing to say. */
+export function queueCountText(count: number, hasMore: boolean): string {
+  if (count === 0) {
+    return "";
+  }
+  const noun = count === 1 ? "ticket" : "tickets";
+  return `${count} ${noun} shown${hasMore ? ", more available" : ""}.`;
+}
+
 export function queueMetrics(
   tickets: Ticket[],
   role: string,

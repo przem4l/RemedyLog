@@ -93,7 +93,11 @@ export function TicketAttachments({
           })}
         </div>
       ) : null}
-      {error ? <p className="error">{error}</p> : null}
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
       {locked ? null : <AttachDropzone busy={busy} onFiles={(files) => void takeFiles(files)} />}
     </section>
   );

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 
 import { ApiError } from "../api/client";
+import { fieldErrorProps } from "../a11y";
 import { useAuth } from "../auth/AuthProvider";
 import { AttachDropzone } from "../components/AttachDropzone";
 import { AutosizeTextarea } from "../components/AutosizeTextarea";
@@ -22,9 +23,11 @@ import {
   suggestDebounceMs,
   suggestionHintText,
   suggestionIsWeak,
+  suggestionStatusText,
   ticketCategoryNames,
   ticketPriorities,
 } from "../tickets/catalog";
+import { textLimitError, textLimits } from "../text";
 
 export function NewTicketPage() {
   const { client } = useAuth();
@@ -40,7 +43,11 @@ export function NewTicketPage() {
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const userPicked = useRef(false);
+  const titleErrorId = useId();
+  const descriptionErrorId = useId();
   const subs = useMemo(() => subcategoriesFor(category), [category]);
+  const titleError = textLimitError("Title", title, textLimits.title);
+  const descriptionError = textLimitError("Description", description, textLimits.description);
   const suggestionMatch = Boolean(
     suggestion && matchesSuggestion(category, subcategory, suggestion),
   );
@@ -106,6 +113,9 @@ export function NewTicketPage() {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
+    if (titleError || descriptionError) {
+      return;
+    }
     setError("");
     setBusy(true);
     try {
@@ -137,31 +147,46 @@ export function NewTicketPage() {
       <div className="page-col">
         <h1 className="queue-title">New ticket</h1>
         <form className="ticket-create" onSubmit={(event) => void onSubmit(event)}>
-          {error ? <p className="error">{error}</p> : null}
+          {error ? (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          ) : null}
           <label className="field">
             <span>Title</span>
             <input
               value={title}
               onChange={(event) => setTitle(event.target.value)}
-              maxLength={255}
+              {...fieldErrorProps(titleErrorId, Boolean(titleError))}
               required
             />
           </label>
+          {titleError ? (
+            <p className="error" role="alert" id={titleErrorId}>
+              {titleError}
+            </p>
+          ) : null}
           <label className="field ticket-create-body">
             <span>Description</span>
             <div className="ticket-panel">
               <AutosizeTextarea
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
-                maxLength={10000}
+                {...fieldErrorProps(descriptionErrorId, Boolean(descriptionError))}
                 required
               />
             </div>
           </label>
+          {descriptionError ? (
+            <p className="error" role="alert" id={descriptionErrorId}>
+              {descriptionError}
+            </p>
+          ) : null}
           <div className="queue-facets ticket-create-facets">
             <label className="field">
               <span>Priority</span>
               <Select
+                label="Priority"
                 value={priority}
                 onChange={(next) => setPriority(next as (typeof ticketPriorities)[number])}
                 options={ticketPriorities.map((item) => ({ value: item, label: item }))}
@@ -170,6 +195,7 @@ export function NewTicketPage() {
             <label className="field">
               <span>Category</span>
               <Select
+                label="Category"
                 value={category}
                 onChange={(next) => pickCategory(next as (typeof ticketCategoryNames)[number])}
                 options={ticketCategoryNames.map((item) => ({ value: item, label: item }))}
@@ -179,6 +205,7 @@ export function NewTicketPage() {
               <label className="field">
                 <span>Subcategory</span>
                 <Select
+                  label="Subcategory"
                   value={subcategory}
                   onChange={(next) => {
                     userPicked.current = true;
@@ -191,7 +218,7 @@ export function NewTicketPage() {
           </div>
           {suggestion ? (
             <p className={`field-hint${suggestionIsWeak(suggestion) ? " weak" : ""}`}>
-              <span>{suggestionHintText(suggestion, suggestionMatch)}</span>
+              <span aria-hidden="true">{suggestionHintText(suggestion, suggestionMatch)}</span>
               {!suggestionMatch ? (
                 <button className="link" type="button" onClick={applySuggestion}>
                   Apply
@@ -199,6 +226,10 @@ export function NewTicketPage() {
               ) : null}
             </p>
           ) : null}
+          {/* Always mounted so the polite region exists before the first suggestion. */}
+          <p className="visually-hidden" role="status">
+            {suggestion ? suggestionStatusText(suggestion, suggestionMatch) : ""}
+          </p>
           <section className="ticket-create-attach" aria-label="Attachments">
             <h2 className="ticket-section">Attachments</h2>
             {files.length > 0 ? (
@@ -218,10 +249,18 @@ export function NewTicketPage() {
                 ))}
               </ul>
             ) : null}
-            {attachError ? <p className="error">{attachError}</p> : null}
+            {attachError ? (
+              <p className="error" role="alert">
+                {attachError}
+              </p>
+            ) : null}
             <AttachDropzone busy={busy} onFiles={addFiles} />
           </section>
-          <button className="pill ticket-create-submit" type="submit" disabled={busy}>
+          <button
+            className="pill ticket-create-submit"
+            type="submit"
+            disabled={busy || Boolean(titleError || descriptionError)}
+          >
             Create
           </button>
         </form>

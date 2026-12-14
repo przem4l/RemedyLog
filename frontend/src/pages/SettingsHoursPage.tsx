@@ -1,10 +1,18 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 
+import { fieldErrorProps } from "../a11y";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { SettingsActions } from "../components/SettingsActions";
 import { useConfirmAction } from "../components/useConfirmAction";
-import { hourChanges, hourFields, hourValues, type HourFieldKey } from "../settings/hours";
+import {
+  hourChanges,
+  hourFields,
+  hourValues,
+  maxUploadSizeCap,
+  settingValueError,
+  type HourFieldKey,
+} from "../settings/hours";
 
 export function SettingsHoursPage() {
   const { client } = useAuth();
@@ -12,7 +20,10 @@ export function SettingsHoursPage() {
   const [saved, setSaved] = useState(hourValues([]));
   const [error, setError] = useState("");
   const [flash, setFlash] = useState("");
+  // The field the shown error is about, when it came from client validation.
+  const [invalidKey, setInvalidKey] = useState<HourFieldKey | null>(null);
   const [busy, setBusy] = useState(false);
+  const errorId = useId();
   const { request, dialog } = useConfirmAction(busy);
 
   useEffect(() => {
@@ -72,6 +83,20 @@ export function SettingsHoursPage() {
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
+    if (!values) {
+      return;
+    }
+    const invalid = hourChanges(saved, values)
+      .map((change) => ({ key: change.key, message: settingValueError(change.key, change.value) }))
+      .find((item) => item.message);
+    if (invalid) {
+      setFlash("");
+      setError(invalid.message);
+      setInvalidKey(invalid.key);
+      return;
+    }
+    setError("");
+    setInvalidKey(null);
     request("update_hours", () => void save());
   }
 
@@ -79,10 +104,22 @@ export function SettingsHoursPage() {
     <main className="page page-app">
       <div className="page-col">
         <h1 className="queue-title">Hours</h1>
-        <p className="muted">Days use 1=Mon through 7=Sun. Go validates the window.</p>
-        {error ? <p className="error">{error}</p> : null}
-        {flash ? <p className="muted">{flash}</p> : null}
-        {values === null && !error ? <p className="muted">Loading…</p> : null}
+        <p className="muted">Days use 1=Mon through 7=Sun.</p>
+        {error ? (
+          <p className="error" role="alert" id={errorId}>
+            {error}
+          </p>
+        ) : null}
+        {flash ? (
+          <p className="muted" role="status">
+            {flash}
+          </p>
+        ) : null}
+        {values === null && !error ? (
+          <p className="muted" role="status">
+            Loading…
+          </p>
+        ) : null}
         {values ? (
           <form className="settings-form" onSubmit={onSubmit}>
             <div className="ticket-panel">
@@ -97,6 +134,13 @@ export function SettingsHoursPage() {
                       )
                     }
                     required
+                    {...fieldErrorProps(errorId, Boolean(error) && invalidKey === field.key)}
+                    inputMode={field.key === "MAX_UPLOAD_SIZE_BYTES" ? "numeric" : undefined}
+                    title={
+                      field.key === "MAX_UPLOAD_SIZE_BYTES"
+                        ? `An integer between 1 and ${maxUploadSizeCap}`
+                        : undefined
+                    }
                   />
                 </label>
               ))}

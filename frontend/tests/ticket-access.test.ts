@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { canClaimTicket, canOpenTicket, canWorkTicket } from "../src/tickets/access";
+import {
+  canClaimTicket,
+  canOpenTicket,
+  canTrashTicket,
+  canWorkTicket,
+  hasTrashableTicket,
+} from "../src/tickets/access";
 import type { Ticket } from "../src/types/api";
 
 function ticket(overrides: Partial<Ticket> = {}): Ticket {
@@ -55,5 +61,33 @@ describe("ticket access", () => {
       canClaimTicket(ticket({ assigned_to: "mid-1" }), { id: "junior-1", role: "junior" }),
     ).toBe(false);
     expect(canClaimTicket(ticket(), { id: "client-1", role: "client" })).toBe(false);
+  });
+
+  it("lets owners and senior+ trash a ticket; an assignee who is not the owner cannot", () => {
+    const own = ticket({ user_id: "client-1" });
+    expect(canTrashTicket(own, { id: "client-1", role: "client" })).toBe(true);
+    expect(
+      canTrashTicket(ticket({ user_id: "junior-1" }), { id: "junior-1", role: "junior" }),
+    ).toBe(true);
+    expect(
+      canTrashTicket(ticket({ assigned_to: "junior-1" }), { id: "junior-1", role: "junior" }),
+    ).toBe(false);
+    expect(canTrashTicket(ticket({ assigned_to: "mid-1" }), { id: "mid-1", role: "mid" })).toBe(
+      false,
+    );
+    expect(canTrashTicket(own, { id: "client-2", role: "client" })).toBe(false);
+    expect(canTrashTicket(own, { id: "senior-1", role: "senior" })).toBe(true);
+    expect(canTrashTicket(own, { id: "admin-1", role: "admin" })).toBe(true);
+  });
+
+  it("ends bulk select when no remaining row is trashable for the viewer", () => {
+    const junior = { id: "junior-1", role: "junior" };
+    const others = [ticket({ id: "a" }), ticket({ id: "b", assigned_to: "junior-1" })];
+    expect(hasTrashableTicket(others, junior)).toBe(false);
+    expect(hasTrashableTicket([], junior)).toBe(false);
+    expect(hasTrashableTicket([...others, ticket({ id: "c", user_id: "junior-1" })], junior)).toBe(
+      true,
+    );
+    expect(hasTrashableTicket(others, { id: "senior-1", role: "senior" })).toBe(true);
   });
 });

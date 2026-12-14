@@ -58,8 +58,16 @@ export function AnalyticsPage() {
   return (
     <main className="page page-app">
       <h1 className="queue-title">Analytics</h1>
-      {error ? <p className="error">{error}</p> : null}
-      {!overview && !error ? <p className="muted">Loading…</p> : null}
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {!overview && !error ? (
+        <p className="muted" role="status">
+          Loading…
+        </p>
+      ) : null}
       {overview && inbox ? (
         <>
           <section className="analytics-section" aria-labelledby="analytics-overview-title">

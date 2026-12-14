@@ -19,6 +19,35 @@ describe("attachment types", () => {
   });
 });
 
+describe("attachment extension rule (upload_policy.go)", () => {
+  it("rejects a disallowed extension whatever the MIME says", () => {
+    expect(isAllowedImage(new File(["x"], "x.exe", { type: "image/png" }))).toBe(false);
+    expect(isAllowedImage(new File(["x"], "report.pdf", { type: "image/jpeg" }))).toBe(false);
+    expect(isAllowedImage(new File(["x"], "C:\\tmp\\x.svg", { type: "image/webp" }))).toBe(false);
+  });
+
+  it("accepts an allowed extension in any case", () => {
+    expect(isAllowedImage(new File(["x"], "photo.PNG", { type: "image/png" }))).toBe(true);
+    expect(isAllowedImage(new File(["x"], "photo.JPEG", { type: "" }))).toBe(true);
+  });
+
+  it("accepts an allowed extension without a MIME type", () => {
+    expect(isAllowedImage(new File(["x"], "scan.jpg", { type: "" }))).toBe(true);
+    expect(isAllowedImage(new File(["x"], "scan.jpe", { type: "" }))).toBe(true);
+    expect(isAllowedImage(new File(["x"], "scan.png.", { type: "" }))).toBe(true);
+  });
+
+  it("lets the sniffed type decide for a name without an extension", () => {
+    expect(isAllowedImage(new File(["x"], "screenshot", { type: "image/png" }))).toBe(true);
+    expect(isAllowedImage(new File(["x"], "screenshot", { type: "" }))).toBe(false);
+  });
+
+  it("accepts another image extension the API renames", () => {
+    expect(isAllowedImage(new File(["x"], "photo.gif", { type: "image/png" }))).toBe(true);
+    expect(isAllowedImage(new File(["x"], "photo.gif", { type: "image/gif" }))).toBe(false);
+  });
+});
+
 describe("takeAllowedImages", () => {
   it("keeps images on the happy path", () => {
     const jpeg = new File(["x"], "jam.jpg", { type: "image/jpeg" });

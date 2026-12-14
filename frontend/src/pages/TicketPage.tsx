@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 
 import { ApiError } from "../api/client";
@@ -9,15 +9,25 @@ import { HandoverForm } from "../components/HandoverForm";
 import { TicketActions } from "../components/TicketActions";
 import { TicketAttachments } from "../components/TicketAttachments";
 import { TicketAudit } from "../components/TicketAudit";
+import { TicketMetricChips } from "../components/TicketMetricChips";
 import { TicketThread } from "../components/TicketThread";
+import { focusFirstField } from "../components/focus";
 import { can } from "../rbac";
 import { ticketActions, type TicketActionId } from "../tickets/actions";
 import { canWorkTicket } from "../tickets/access";
 import { attachRejectMessage, isAllowedImage } from "../tickets/attachments";
 import { forceAssignTargets, handoverTargets } from "../tickets/handover";
-import { formatTimestamp, ticketDetailMetrics } from "../tickets/format";
+import { formatTimestamp } from "../tickets/format";
+import { loadSection } from "../tickets/sections";
 import type { Attachment, AuditLog, Comment, Ticket, User } from "../types/api";
 import { formatPerson } from "../users/display";
+
+type InlinePanel = "handover" | "force_assign";
+
+const inlinePanelLabels: Record<InlinePanel, string> = {
+  handover: "Handover",
+  force_assign: "Force assign",
+};
 
 export function TicketPage() {
   const { id } = useParams();
@@ -42,14 +52,50 @@ export function TicketPage() {
   const [handoverError, setHandoverError] = useState("");
   const [forceAssignError, setForceAssignError] = useState("");
   const [actionFlash, setActionFlash] = useState("");
-  const [now, setNow] = useState(() => new Date());
   const flash = (location.state as { flash?: string } | null)?.flash;
   const loadFile = useCallback((fileId: string) => client.attachmentFile(fileId), [client]);
+  const pageRef = useRef<HTMLElement>(null);
+  const handoverPanelRef = useRef<HTMLDivElement>(null);
+  const forceAssignPanelRef = useRef<HTMLDivElement>(null);
+  const openPanel = useRef<InlinePanel | null>(null);
+  const panelFocused = useRef(false);
+  const returnFocusTo = useRef<InlinePanel | null>(null);
 
+  // Inline Handover / Force assign forms: focus the first field once the form has
+  // loaded, and on close return focus to the action that opened it (or the first
+  // ticket action if that one is gone). Wait for !busy so the buttons are enabled.
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
+    const open: InlinePanel | null = handoverOpen
+      ? "handover"
+      : forceAssignOpen
+        ? "force_assign"
+        : null;
+    const previous = openPanel.current;
+    openPanel.current = open;
+    if (open !== previous) {
+      panelFocused.current = false;
+    }
+    if (open) {
+      returnFocusTo.current = null;
+      const panel = open === "handover" ? handoverPanelRef.current : forceAssignPanelRef.current;
+      if (panel && !panelFocused.current) {
+        focusFirstField(panel);
+        panelFocused.current = true;
+      }
+      return;
+    }
+    if (previous) {
+      returnFocusTo.current = previous;
+    }
+    if (returnFocusTo.current && !busy) {
+      const buttons = Array.from(
+        pageRef.current?.querySelectorAll<HTMLButtonElement>(".ticket-actions button") ?? [],
+      );
+      const label = inlinePanelLabels[returnFocusTo.current];
+      (buttons.find((button) => button.textContent === label) ?? buttons[0])?.focus();
+      returnFocusTo.current = null;
+    }
+  }, [handoverOpen, forceAssignOpen, staffUsers, busy]);
 
   useEffect(() => {
     if (!id) {
@@ -66,6 +112,8 @@ export function TicketPage() {
       setLogError("");
       setHandoverOpen(false);
       setForceAssignOpen(false);
+      openPanel.current = null;
+      returnFocusTo.current = null;
       setHandoverError("");
       setForceAssignError("");
       setActionFlash("");
@@ -79,36 +127,46 @@ export function TicketPage() {
           return;
         }
         setTicket(next);
-        try {
-          const thread = await client.listComments(ticketId);
-          if (!cancelled) {
-            setComments(thread);
-          }
-        } catch (err) {
-          if (!cancelled) {
-            setCommentError(err instanceof ApiError ? err.message : "Couldn't load comments.");
-          }
-        }
-        try {
-          const files = await client.listAttachments(ticketId);
-          if (!cancelled) {
-            setAttachments(files);
-          }
-        } catch (err) {
-          if (!cancelled) {
-            setAttachError(err instanceof ApiError ? err.message : "Couldn't load attachments.");
-          }
-        }
-        try {
-          const audit = await client.listAuditLogs(ticketId);
-          if (!cancelled) {
-            setLogs(audit);
-          }
-        } catch (err) {
-          if (!cancelled) {
-            setLogError(err instanceof ApiError ? err.message : "Couldn't load audit.");
-          }
-        }
+        // The ticket is visible, so its sections are independent: load them in
+        // parallel and show each one as soon as it arrives.
+        await Promise.all([
+          loadSection(() => client.listComments(ticketId), "Couldn't load comments.").then(
+            (result) => {
+              if (cancelled) {
+                return;
+              }
+              if (result.ok) {
+                setComments(result.value);
+              } else {
+                setCommentError(result.error);
+              }
+            },
+          ),
+          loadSection(() => client.listAttachments(ticketId), "Couldn't load attachments.").then(
+            (result) => {
+              if (cancelled) {
+                return;
+              }
+              if (result.ok) {
+                setAttachments(result.value);
+              } else {
+                setAttachError(result.error);
+              }
+            },
+          ),
+          loadSection(() => client.listAuditLogs(ticketId), "Couldn't load audit.").then(
+            (result) => {
+              if (cancelled) {
+                return;
+              }
+              if (result.ok) {
+                setLogs(result.value);
+              } else {
+                setLogError(result.error);
+              }
+            },
+          ),
+        ]);
       } catch (err) {
         if (cancelled) {
           return;
@@ -329,17 +387,27 @@ export function TicketPage() {
   }
 
   return (
-    <main className="page page-app">
-      {flash ? <p className="muted">{flash}</p> : null}
+    <main className="page page-app" ref={pageRef}>
+      {flash ? (
+        <p className="muted" role="status">
+          {flash}
+        </p>
+      ) : null}
       {error ? (
         <>
-          <p className="error">{error}</p>
+          <p className="error" role="alert">
+            {error}
+          </p>
           <Link className="link" to="/">
             Back to queue
           </Link>
         </>
       ) : null}
-      {!ticket && !error ? <p className="muted">Loading…</p> : null}
+      {!ticket && !error ? (
+        <p className="muted" role="status">
+          Loading…
+        </p>
+      ) : null}
       {ticket ? (
         <>
           <div className="ticket-detail-head">
@@ -352,14 +420,7 @@ export function TicketPage() {
             </div>
           </div>
           <div className="chip-row ticket-flags" aria-label="Ticket flags">
-            {ticketDetailMetrics(ticket, now).map((cell) => (
-              <span
-                key={cell.label}
-                className={`chip chip-static${cell.tone && cell.tone !== "default" ? ` chip-${cell.tone}` : ""}`}
-              >
-                {cell.value}
-              </span>
-            ))}
+            <TicketMetricChips ticket={ticket} />
             <span className="chip chip-static">{category}</span>
             <span className="chip chip-static">
               {ticket.assigned_to
@@ -401,8 +462,16 @@ export function TicketPage() {
               </div>
             ) : null}
           </dl>
-          {actionError ? <p className="error">{actionError}</p> : null}
-          {actionFlash ? <p className="muted">{actionFlash}</p> : null}
+          {actionError ? (
+            <p className="error" role="alert">
+              {actionError}
+            </p>
+          ) : null}
+          {actionFlash ? (
+            <p className="muted" role="status">
+              {actionFlash}
+            </p>
+          ) : null}
           {actions ? (
             <TicketActions
               primary={actions.primary}
@@ -414,9 +483,11 @@ export function TicketPage() {
           ) : null}
           {handoverOpen ? (
             staffUsers === null ? (
-              <p className="muted">Loading…</p>
+              <p className="muted" role="status">
+                Loading…
+              </p>
             ) : (
-              <div className="ticket-panel">
+              <div className="ticket-panel" ref={handoverPanelRef}>
                 <HandoverForm
                   users={handoverTargets(staffUsers, user?.id ?? "")}
                   busy={busy}
@@ -429,9 +500,11 @@ export function TicketPage() {
           ) : null}
           {forceAssignOpen ? (
             staffUsers === null ? (
-              <p className="muted">Loading…</p>
+              <p className="muted" role="status">
+                Loading…
+              </p>
             ) : (
-              <div className="ticket-panel">
+              <div className="ticket-panel" ref={forceAssignPanelRef}>
                 <ForceAssignForm
                   users={forceAssignTargets(staffUsers, ticket.assigned_to)}
                   busy={busy}

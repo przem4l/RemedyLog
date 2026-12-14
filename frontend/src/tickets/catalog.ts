@@ -15,6 +15,13 @@ export const ticketPriorities = ["Low", "Medium", "High", "Critical"] as const;
 
 export const ticketStatuses = ["Open", "Solved", "Client Approved", "Closed"] as const;
 
+/** Statuses that no longer count as active work; mirrors isTerminalTicketStatus in the API. */
+export const terminalTicketStatuses = ["Solved", "Client Approved", "Closed"] as const;
+
+export function isTerminalStatus(status: string): boolean {
+  return (terminalTicketStatuses as readonly string[]).includes(status);
+}
+
 export function subcategoriesFor(category: string): readonly string[] {
   if (category in ticketCatalog) {
     return ticketCatalog[category as TicketCategory];
@@ -85,4 +92,21 @@ export function suggestionHintText(suggestion: CategorySuggestion, matched: bool
     return `Suggested category${confidence}`;
   }
   return `Suggested category: ${formatSuggestionPath(suggestion)}${confidence}`;
+}
+
+/**
+ * Text for the polite live region on the create form. Unlike the visible
+ * hint, it names the category even when the selects already show it, so a
+ * screen reader hears what the suggestion changed.
+ */
+export function suggestionStatusText(suggestion: CategorySuggestion, matched: boolean): string {
+  const pct = suggestionConfidencePct(suggestion);
+  const pctText = pct === null ? "" : `${pct}%`;
+  const confidence = suggestionIsWeak(suggestion)
+    ? ` (low confidence${pctText ? `, ${pctText}` : ""})`
+    : pctText
+      ? `, ${pctText} confidence`
+      : "";
+  const lead = matched ? "Suggested category applied" : "Suggested category";
+  return `${lead}: ${formatSuggestionPath(suggestion)}${confidence}`;
 }

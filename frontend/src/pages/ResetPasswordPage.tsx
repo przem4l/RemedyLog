@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router";
 
+import { fieldErrorProps } from "../a11y";
 import { useAuth } from "../auth/AuthProvider";
 import { BrandWordmark } from "../components/BrandWordmark";
 import {
@@ -22,6 +23,8 @@ export function ResetPasswordPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const policy = usePasswordPolicy();
+  const errorId = useId();
+  const rulesId = useId();
 
   // Strip the token only once the form will show. A signed-in user is sent
   // to "/" below, which already drops it; navigating here as well would run
@@ -76,20 +79,29 @@ export function ResetPasswordPage() {
         </p>
         <h1 className="auth-title">Set new password</h1>
         <form onSubmit={(event) => void onSubmit(event)}>
-          {error ? <p className="error">{error}</p> : null}
-          {!token ? <p className="error">This reset link is missing a token.</p> : null}
+          {error ? (
+            <p className="error" role="alert" id={errorId}>
+              {error}
+            </p>
+          ) : null}
+          {!token ? (
+            <p className="error" role="alert">
+              This reset link is missing a token.
+            </p>
+          ) : null}
           <label className="field">
             <span>New password</span>
             <input
               type="password"
               autoComplete="new-password"
+              {...fieldErrorProps(errorId, error === passwordRequirementsMessage, rulesId)}
               value={newPassword}
               onChange={(event) => setNewPassword(event.target.value)}
               required
               disabled={!token}
             />
           </label>
-          <PasswordRequirements password={newPassword} />
+          <PasswordRequirements id={rulesId} password={newPassword} />
           <button className="pill" type="submit" disabled={busy || !token}>
             Save password
           </button>

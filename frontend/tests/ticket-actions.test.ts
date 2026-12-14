@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { confirmActionCopy, ticketActions } from "../src/tickets/actions";
+import { ticketActionClass } from "../src/components/TicketActions";
 import type { Ticket } from "../src/types/api";
 
 function ticket(overrides: Partial<Ticket> = {}): Ticket {
@@ -156,5 +157,27 @@ describe("ticketActions", () => {
     expect(owner.primary).toEqual({ id: "restore", label: "Restore" });
     expect(owner.overflow.map((action) => action.id)).toEqual(["delete_forever"]);
     expect(ticketActions(trashed, { id: "junior-1", role: "junior" }).primary).toBeNull();
+  });
+});
+
+describe("ticket action styling", () => {
+  it("fills only the primary action; secondary actions stay inline", () => {
+    expect(ticketActionClass("resolve", true)).toBe("pill");
+    expect(ticketActionClass("handover", false)).toBe("pill pill-inline");
+    expect(ticketActionClass("delete", false)).toBe("pill pill-inline pill-danger");
+    expect(ticketActionClass("restore", true, true)).toBe("pill pill-inline pill-ok");
+    expect(ticketActionClass("delete_forever", true, true)).toBe(
+      "pill pill-inline pill-danger pill-solid",
+    );
+    expect(ticketActionClass("delete_forever", false, true)).toBe(
+      "pill pill-inline pill-danger pill-solid",
+    );
+  });
+
+  it("fills the primary lifecycle action in the compact ticket-page row", () => {
+    expect(ticketActionClass("resolve", true, true)).toBe("pill");
+    expect(ticketActionClass("client_approve", true, true)).toBe("pill");
+    expect(ticketActionClass("close", true, true)).toBe("pill");
+    expect(ticketActionClass("unassign", false, true)).toBe("pill pill-inline");
   });
 });

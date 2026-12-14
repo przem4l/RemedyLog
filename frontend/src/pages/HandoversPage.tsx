@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
@@ -6,6 +6,7 @@ import { ForceAssignForm } from "../components/ForceAssignForm";
 import { HandoverForm } from "../components/HandoverForm";
 import { HandoverRow } from "../components/HandoverRow";
 import { Select } from "../components/Select";
+import { focusFirstField } from "../components/focus";
 import { useConfirmAction } from "../components/useConfirmAction";
 import { can } from "../rbac";
 import {
@@ -16,6 +17,7 @@ import {
   reloadHandoversAfterConflict,
   requestHandoverFromList,
 } from "../tickets/handover";
+import { loadSection } from "../tickets/sections";
 import type { Handover, HandoverAdminAction, HandoverResponse, Ticket, User } from "../types/api";
 
 export function HandoversPage() {
@@ -36,6 +38,10 @@ export function HandoversPage() {
   const [ticketId, setTicketId] = useState("");
   const [flash, setFlash] = useState("");
   const { request, dialog } = useConfirmAction(Boolean(busyId) || createBusy);
+  const createRef = useRef<HTMLElement>(null);
+  const createTitleRef = useRef<HTMLHeadingElement>(null);
+  const openRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
 
   const pendingTicketIds = useMemo(() => {
     const ids = new Set<string>();
@@ -53,6 +59,27 @@ export function HandoversPage() {
     [createTickets, user?.id],
   );
 
+  // "New handover" unmounts on click: move focus into the panel, then to its
+  // first field once tickets and technicians have loaded.
+  useEffect(() => {
+    const panel = createRef.current;
+    if (!createOpen || !panel) {
+      return;
+    }
+    const active = document.activeElement;
+    if (active === null || active === document.body || active === createTitleRef.current) {
+      focusFirstField(panel, createTitleRef.current);
+    }
+  }, [createOpen, createBusy, createTickets, staffUsers]);
+
+  // Closing the panel (cancel or sent) remounts "New handover"; return focus to it.
+  useEffect(() => {
+    if (!createOpen && wasOpen.current) {
+      openRef.current?.focus();
+    }
+    wasOpen.current = createOpen;
+  }, [createOpen]);
+
   const selectedPending = Boolean(ticketId) && pendingTicketIds.has(ticketId);
   const pendingHint = selectedPending
     ? "This ticket already has a pending handover. Accept, reject, or cancel it first."
@@ -66,41 +93,46 @@ export function HandoversPage() {
       setAllError("");
       setReassignId(null);
       setReassignError("");
-      try {
-        const next = await client.listPendingHandovers();
-        if (!cancelled) {
-          setMine(next);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof ApiError ? err.message : "Something went wrong.");
-          setMine([]);
-        }
-      }
-      try {
-        const people = await client.listUsers();
-        if (!cancelled) {
-          setStaffUsers(people);
-        }
-      } catch {
-        if (!cancelled) {
-          setStaffUsers((prev) => prev ?? []);
-        }
-      }
-      if (!senior) {
-        return;
-      }
-      try {
-        const next = await client.listAllHandovers();
-        if (!cancelled) {
-          setAll(next);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setAllError(err instanceof ApiError ? err.message : "Couldn't load all pending.");
-          setAll([]);
-        }
-      }
+      // Pending, users and all-pending are independent: load them in
+      // parallel and apply each one as soon as it arrives.
+      await Promise.all([
+        loadSection(() => client.listPendingHandovers(), "Something went wrong.").then((result) => {
+          if (cancelled) {
+            return;
+          }
+          if (result.ok) {
+            setMine(result.value);
+          } else {
+            setError(result.error);
+            setMine([]);
+          }
+        }),
+        loadSection(() => client.listUsers(), "").then((result) => {
+          if (cancelled) {
+            return;
+          }
+          if (result.ok) {
+            setStaffUsers(result.value);
+          } else {
+            setStaffUsers((prev) => prev ?? []);
+          }
+        }),
+        senior
+          ? loadSection(() => client.listAllHandovers(), "Couldn't load all pending.").then(
+              (result) => {
+                if (cancelled) {
+                  return;
+                }
+                if (result.ok) {
+                  setAll(result.value);
+                } else {
+                  setAllError(result.error);
+                  setAll([]);
+                }
+              },
+            )
+          : null,
+      ]);
     }
 
     void load();
@@ -277,9 +309,14 @@ export function HandoversPage() {
     <main className="page page-app">
       <div className="page-col">
         <h1 className="queue-title">Handovers</h1>
-        {flash ? <p className="muted">{flash}</p> : null}
+        {flash ? (
+          <p className="muted" role="status">
+            {flash}
+          </p>
+        ) : null}
         {!createOpen ? (
           <button
+            ref={openRef}
             className="pill ticket-create-submit handover-new"
             type="button"
             disabled={createBusy}
@@ -288,9 +325,15 @@ export function HandoversPage() {
             New handover
           </button>
         ) : (
-          <section className="handover-create">
-            <h2 className="ticket-section">New handover</h2>
-            {createTickets === null ? <p className="muted">Loading…</p> : null}
+          <section className="handover-create" ref={createRef}>
+            <h2 className="ticket-section" ref={createTitleRef} tabIndex={-1}>
+              New handover
+            </h2>
+            {createTickets === null ? (
+              <p className="muted" role="status">
+                Loading…
+              </p>
+            ) : null}
             {createTickets && assigned.length === 0 && !createError ? (
               <div className="handover-empty">
                 <p className="muted">No open tickets assigned to you.</p>
@@ -312,6 +355,7 @@ export function HandoversPage() {
                 <label className="field">
                   <span>Ticket</span>
                   <Select
+                    label="Ticket"
                     value={ticketId}
                     onChange={setTicketId}
                     disabled={createBusy}
@@ -324,7 +368,9 @@ export function HandoversPage() {
                   />
                 </label>
                 {staffUsers === null ? (
-                  <p className="muted">Loading…</p>
+                  <p className="muted" role="status">
+                    Loading…
+                  </p>
                 ) : (
                   <HandoverForm
                     users={handoverTargets(staffUsers, user?.id ?? "")}
@@ -339,13 +385,25 @@ export function HandoversPage() {
                 )}
               </div>
             ) : null}
-            {createError && assigned.length === 0 ? <p className="error">{createError}</p> : null}
+            {createError && assigned.length === 0 ? (
+              <p className="error" role="alert">
+                {createError}
+              </p>
+            ) : null}
           </section>
         )}
         <section>
           <h2 className="ticket-section">For me</h2>
-          {error ? <p className="error">{error}</p> : null}
-          {mine === null ? <p className="muted">Loading…</p> : null}
+          {error ? (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          ) : null}
+          {mine === null ? (
+            <p className="muted" role="status">
+              Loading…
+            </p>
+          ) : null}
           {mine && mine.length === 0 && !error ? (
             <p className="section-empty muted">Nobody has handed a ticket to you yet.</p>
           ) : null}
@@ -379,8 +437,16 @@ export function HandoversPage() {
         {senior ? (
           <section className="handover-section">
             <h2 className="ticket-section">All pending</h2>
-            {allError ? <p className="error">{allError}</p> : null}
-            {all === null ? <p className="muted">Loading…</p> : null}
+            {allError ? (
+              <p className="error" role="alert">
+                {allError}
+              </p>
+            ) : null}
+            {all === null ? (
+              <p className="muted" role="status">
+                Loading…
+              </p>
+            ) : null}
             {all && all.length === 0 && !allError ? (
               <p className="section-empty muted">No pending handovers.</p>
             ) : null}
@@ -413,7 +479,9 @@ export function HandoversPage() {
                     />
                     {reassignId === handover.id ? (
                       staffUsers === null ? (
-                        <p className="muted">Loading…</p>
+                        <p className="muted" role="status">
+                          Loading…
+                        </p>
                       ) : (
                         <div className="ticket-panel">
                           <ForceAssignForm

@@ -10,17 +10,22 @@ export function Select({
   onChange,
   options,
   disabled = false,
+  label,
 }: {
   value: string;
   onChange: (value: string) => void;
   options: SelectOption[];
   disabled?: boolean;
+  /** Accessible label; the trigger is then named "{label} {current value}". */
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menuId = useId();
+  const triggerId = `${menuId}-trigger`;
+  const labelId = `${menuId}-label`;
   const current = options.find((item) => item.value === value)?.label ?? "";
 
   function openMenu() {
@@ -87,15 +92,21 @@ export function Select({
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
     >
+      {label ? (
+        <span id={labelId} hidden>
+          {label}
+        </span>
+      ) : null}
       <button
         ref={trigger}
-        id={`${menuId}-trigger`}
+        id={triggerId}
         className="field-select-trigger"
         type="button"
         disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
+        aria-labelledby={label ? `${labelId} ${triggerId}` : undefined}
         onClick={() => (open ? closeMenu() : openMenu())}
       >
         {current || "—"}
@@ -105,7 +116,7 @@ export function Select({
           className="field-select-menu"
           role="listbox"
           id={menuId}
-          aria-labelledby={`${menuId}-trigger`}
+          aria-labelledby={label ? labelId : triggerId}
         >
           {options.map((item, index) => (
             <li key={item.value || "empty"}>

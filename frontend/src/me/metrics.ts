@@ -1,3 +1,4 @@
+import { capacityIsUncapped, capacityLoadLabel } from "../analytics/overview";
 import { can } from "../rbac";
 import type { MetricCell } from "../tickets/metrics";
 import type { RoleLimit, TechnicianStats } from "../types/api";
@@ -41,12 +42,12 @@ export function profileMetrics(
     return cells;
   }
 
-  const remaining = Math.max(0, limit - stats.active_tickets);
+  const full = !capacityIsUncapped(limit) && stats.active_tickets >= limit;
   cells.push({
     label: "Capacity",
-    value: `${remaining}/${limit}`,
-    hint: "Open slots left on the role limit.",
-    tone: remaining === 0 ? "danger" : "default",
+    value: capacityLoadLabel(stats.active_tickets, limit),
+    hint: "Active tickets against the role limit.",
+    tone: full ? "danger" : "default",
   });
   return cells;
 }

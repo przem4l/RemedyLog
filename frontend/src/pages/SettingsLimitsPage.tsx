@@ -91,9 +91,21 @@ export function SettingsLimitsPage() {
       <div className="page-col">
         <h1 className="queue-title">Limits</h1>
         <p className="muted">Max concurrent tickets per role. Only an admin can change them.</p>
-        {error ? <p className="error">{error}</p> : null}
-        {flash ? <p className="muted">{flash}</p> : null}
-        {values === null && !error ? <p className="muted">Loading…</p> : null}
+        {error ? (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {flash ? (
+          <p className="muted" role="status">
+            {flash}
+          </p>
+        ) : null}
+        {values === null && !error ? (
+          <p className="muted" role="status">
+            Loading…
+          </p>
+        ) : null}
         {values ? (
           <form className="settings-form" onSubmit={onSubmit}>
             <div className="ticket-panel">

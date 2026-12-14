@@ -5,8 +5,28 @@ export const hourFields = [
   { key: "business_hours_end", label: "End" },
   { key: "business_days", label: "Days" },
   { key: "business_timezone", label: "Timezone" },
-  { key: "MAX_UPLOAD_SIZE_BYTES", label: "Max upload bytes" },
+  { key: "MAX_UPLOAD_SIZE_BYTES", label: "Max upload size (bytes, max 10 MiB)" },
 ] as const;
+
+/** Largest MAX_UPLOAD_SIZE_BYTES the API accepts (maxUploadSizeCap, 10 MiB). */
+export const maxUploadSizeCap = 10 * 1024 * 1024;
+
+/**
+ * Inline error for a setting value the API would reject with 400, or "".
+ * Only MAX_UPLOAD_SIZE_BYTES is checked here (strconv.ParseInt, 1..cap);
+ * the API validates business hours itself.
+ */
+export function settingValueError(key: string, value: string): string {
+  if (key !== "MAX_UPLOAD_SIZE_BYTES") {
+    return "";
+  }
+  const trimmed = value.trim();
+  const n = /^[+-]?\d+$/.test(trimmed) ? Number(trimmed) : NaN;
+  if (Number.isInteger(n) && n >= 1 && n <= maxUploadSizeCap) {
+    return "";
+  }
+  return `Max upload size must be a whole number of bytes from 1 to ${maxUploadSizeCap} (10 MiB).`;
+}
 
 export type HourFieldKey = (typeof hourFields)[number]["key"];
 

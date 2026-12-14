@@ -52,7 +52,11 @@ export function LoginPage() {
         </p>
         <h1 className="auth-title">Sign in</h1>
         <form onSubmit={(event) => void onSubmit(event)}>
-          {error ? <p className="error">{error}</p> : null}
+          {error ? (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          ) : null}
           <label className="field">
             <span>Email</span>
             <input

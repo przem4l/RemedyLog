@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatPerson, localPartLabel } from "../src/users/display";
+import { formatPerson, localPartLabel, userPickerOptions } from "../src/users/display";
 
 const users = [
   { id: "e3068596-ebe4-4abb-a026-19e364916056", email: "admin@ghost.local" },
@@ -25,5 +25,15 @@ describe("person labels", () => {
 
   it("falls back to the short id when the user is missing", () => {
     expect(formatPerson("deadbeef-0000-0000-0000-000000000000", users)).toBe("deadbeef");
+  });
+});
+
+describe("user picker options", () => {
+  it("starts with an empty Choose option so nothing is preselected", () => {
+    expect(userPickerOptions(users)).toEqual([
+      { value: "", label: "Choose…" },
+      { value: users[0].id, label: "admin@ghost.local" },
+      { value: users[1].id, label: "client2@ghost.local" },
+    ]);
   });
 });
