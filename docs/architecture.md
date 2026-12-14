@@ -158,13 +158,13 @@ The graph is acyclic. No `internal/*` package imports `cmd/api`; the only intern
 
 ### 4.2 `cmd/api` by concern
 
-All files are `package main` and share `apiConfig` (`main.go`), which holds `DB database.Querier`, `MLClient`, `sqlDB` (pinger), `runTx`, logger, config strings, `Mailer`, `Blobs`, the auth rate limiter, and Prometheus collectors.
+All files are `package main` and share `apiConfig` (`main.go`), which holds `DB database.Querier`, `MLClient`, `sqlDB` (pinger), `runTx`, logger, config strings, `Mailer`, `Blobs`, the auth rate limiter, the trusted proxy networks, and Prometheus collectors.
 
 | Concern | Files | Key symbols |
 | --- | --- | --- |
 | Startup and routing | `main.go` | `run`, `validateJWTSecret`, `validateCORSOrigin`, `SetupRouter`, `handlerReadiness` |
 | Transactions | `tx.go` | `txRunner`, `sqlTxRunner`, `withTx`, `errTxUnavailable` |
-| Middleware | `middleware_auth.go`, `middleware_cors.go`, `middleware_logger.go`, `middleware_metrics.go`, `middleware_rate_limit.go` | `middlewareAuth`, `middlewareRequireRole`, ticket predicates, `middlewareRequestID`, `middlewareLogger`, `middlewareMetrics`, `middlewareAuthRateLimit` |
+| Middleware | `middleware_auth.go`, `middleware_cors.go`, `middleware_logger.go`, `middleware_metrics.go`, `middleware_rate_limit.go`, `middleware_security_headers.go` | `middlewareAuth`, `middlewareRequireRole`, ticket predicates, `middlewareRequestID`, `middlewareLogger`, `middlewareMetrics`, `middlewareAuthRateLimit`, `allowAccount`, `trustedProxies`, `middlewareSecurityHeaders` |
 | Auth and users | `handler_auth.go`, `handler_user.go`, `bootstrap.go` | login, refresh, revoke, change/forgot/reset password, `issueTokens`/`issueTokensWith`, `goBackground` (forgot-password work after the response), user CRUD, `bootstrapAdmin` |
 | Ticket create and lifecycle | `handler_tickets.go` | create, get, assign, unassign, suspend, resume, force-assign, resolve, client approve, close, suggest category |
 | Ticket list | `handler_tickets_list.go` | `handlerTicketsGet`, `parseTicketListQuery` (search, queue filter, sort, facets, paging) |
@@ -184,7 +184,7 @@ Handler tests use `database.MockQuerier` and `passthroughTx` (`tx_test.go`). Tes
 
 ### 4.3 Startup and request pipeline
 
-`run()` in `main.go`, in order: load `.env` then `../.env` with `godotenv.Load`, which stops at the first missing file (so `../.env` is read only when `./.env` exists), read `ENV`, build the logger, init tracing, require `PORT`, `DB_URL`, `ML_URL`, validate `JWT_SECRET` and `CORS_ORIGIN`, build the SMTP mailer if `SMTP_HOST` is set, open and ping Postgres (max 25 open conns), build the blob store, set `runTx: sqlTxRunner(db)`, seed the active-tickets gauge, run `seedDemo` if `SEED_DEMO` is truthy, run `bootstrapAdmin`, start the HTTP server and `runTrashPurgeLoop`, and shut down on SIGINT/SIGTERM with a 5 s deadline. After a clean `server.Shutdown` it waits, within the same deadline, for background jobs started by `goBackground` before the database closes.
+`run()` in `main.go`, in order: load `.env` then `../.env` with `godotenv.Load`, which stops at the first missing file (so `../.env` is read only when `./.env` exists), read `ENV`, build the logger, init tracing, require `PORT`, `DB_URL`, `ML_URL`, validate `JWT_SECRET` and `CORS_ORIGIN`, parse `TRUSTED_PROXY_CIDRS` (a value that is not a CIDR stops startup), build the SMTP mailer if `SMTP_HOST` is set, open and ping Postgres (max 25 open conns), build the blob store, set `runTx: sqlTxRunner(db)`, seed the active-tickets gauge, run `seedDemo` if `SEED_DEMO` is truthy, run `bootstrapAdmin`, start the HTTP server and `runTrashPurgeLoop`, and shut down on SIGINT/SIGTERM with a 5 s deadline. After a clean `server.Shutdown` it waits, within the same deadline, for background jobs started by `goBackground` before the database closes.
 
 Middleware order, outermost first, from the return of `SetupRouter`:
 
@@ -193,9 +193,11 @@ otelhttp.NewHandler("remedylog-api")
   -> middlewareCors          (answers OPTIONS with 204)
     -> middlewareRequestID   (reuses or generates X-Request-ID, echoes it)
       -> middlewareMetrics   (http_requests_total, http_request_duration_seconds; UUIDs in paths become {id})
-        -> middlewareLogger  (one line per request: 5xx at Error, 4xx at Debug, others at Info)
-          -> http.ServeMux   (Go 1.22+ method and path patterns)
-            -> per route: middlewareAuthRateLimit | middlewareAuth | middlewareRequireRole(min)
+        -> middlewareLogger  (one line per request: 5xx at Error, 4xx at Debug, others at Info;
+                              client_ip resolved through trusted proxies, last IPv4 octet hidden)
+          -> middlewareSecurityHeaders (security headers on every /api response)
+            -> http.ServeMux (Go 1.22+ method and path patterns)
+              -> per route: middlewareAuthRateLimit(class) | middlewareAuth | middlewareRequireRole(min)
 ```
 
 Server timeouts: read header 10 s, read 30 s, write 30 s, idle 120 s. Handlers use a 5 s context (10 s for SLA updates).
@@ -204,10 +206,10 @@ Server timeouts: read header 10 s, read 30 s, write 30 s, idle 120 s. Handlers u
 
 | Element | Implementation |
 | --- | --- |
-| Access token | HS256 JWT, `sub` = user ID, 1 h (`issueTokens`). `middlewareAuth` validates it and loads the user row on every request |
-| Refresh token | Opaque random string, 60 days; only its SHA-256 hex is stored (`refresh_tokens.token_hash`). `/api/refresh` claims it with a compare-and-set and stores the new one in the same transaction; a revoked token presented again revokes all of the user's tokens. Database errors are 500, not 401. See [`design.md`](design.md#refresh-rotation-and-reuse) |
-| Rate limit | `middlewareAuthRateLimit` on login, refresh, revoke, change-password, forgot-password, reset-password: 0.2 req/s, burst 5, per `RemoteAddr` host, per process |
-| Password reset | Token stored as SHA-256; `/forgot-password` always returns the same 200 and never returns the token. For a known email the token write and the mail run after the response (`goBackground`), so known and unknown emails take the same response path. Reset and first-login change write the password, revoke sessions, and store the new refresh token in one transaction |
+| Access token | HS256 JWT, `sub` = user ID, `iss` = `remedylog`, `tv` = the user's `token_version`, 1 h (`issueTokens`). `middlewareAuth` validates it, loads the user row on every request, and answers 401 when `tv` differs from the row. See §4.7 |
+| Refresh token | Opaque random string, 60 days; only its SHA-256 hex is stored (`refresh_tokens.token_hash`). `/api/refresh` claims it with a compare-and-set and stores the new one in the same transaction; a revoked token presented again revokes all of the user's refresh tokens and bumps `token_version` (ending their access tokens). Database errors are 500, not 401. See [`design.md`](design.md#refresh-rotation-and-reuse) |
+| Rate limit | Per client IP in three classes (credentials, recovery, session) and per typed email for login, change-password and forgot-password, in process memory. See §4.7 |
+| Password reset | Token stored as SHA-256; `/forgot-password` always returns the same 200 and never returns the token. For a known email the token write (unused links replaced in one transaction) and the mail run after the response (`goBackground`), so known and unknown emails take the same response path. Reset and first-login change write the password, bump `token_version`, delete the user's unused reset links and refresh tokens, and store the new refresh token in one transaction |
 | Roles | `getRoleLevel`: client 10, junior 20, mid 30, senior 40, admin 50; unknown role 0 |
 | Route gate | `middlewareRequireRole(min, h)` = `middlewareAuth` plus `level >= getRoleLevel(min)`, else 403 |
 | Production guards | `ENV=production`: `JWT_SECRET` at least 32 bytes, `CORS_ORIGIN` set and not `*`, `SEED_DEMO` ignored with a warning |
@@ -244,13 +246,13 @@ Every route in `SetupRouter`. "Gate" is the route wrapper: `public` (no JWT), `a
 
 | Route | Gate | Object-level rule | Invisible or foreign object |
 | --- | --- | --- | --- |
-| `GET /metrics` | public | none (exposure is roadmap stage 3e) | - |
+| `GET /metrics` | public | none; Compose publishes it on the host, the Kubernetes HTTPRoute does not route it (§4.7) | - |
 | `GET /debug/pprof/`, `GET /debug/pprof/profile` | senior | none | - |
 | `GET /api/healthz`, `GET /api/password-policy` | public | none | - |
-| `POST /api/login`, `/api/refresh`, `/api/revoke` | public, rate-limited | credentials or refresh token in the request | refresh/revoke without a token: 400 |
-| `POST /api/users/change-password` | public, rate-limited | email and old password in the body | wrong email or wrong old password: 401, same message for both |
-| `POST /api/users/forgot-password` | public, rate-limited | 200 for any non-empty email, known or not; the body never carries the token (it is mailed); empty email or malformed JSON: 400 | unknown email: 200, same as known |
-| `POST /api/users/reset-password` | public, rate-limited | the reset token in the body is the only credential; it is consumed once | unknown, expired, or already used token: 400 `This reset link is invalid or has expired.` |
+| `POST /api/login`, `/api/refresh`, `/api/revoke` | public, rate-limited (§4.7) | credentials or refresh token in the request | refresh/revoke without a token: 400 |
+| `POST /api/users/change-password` | public, rate-limited (§4.7) | email and old password in the body | wrong email or wrong old password: 401, same message for both |
+| `POST /api/users/forgot-password` | public, rate-limited (§4.7) | 200 for any non-empty email, known or not; the body never carries the token (it is mailed); empty email or malformed JSON: 400 | unknown email: 200, same as known |
+| `POST /api/users/reset-password` | public, rate-limited (§4.7) | the reset token in the body is the only credential; it is consumed once, and any password change deletes the user's other unused links | unknown, expired, already used, or superseded token: 400 `This reset link is invalid or has expired.` |
 | `POST /api/users` | admin | role in the body must be valid | - |
 | `GET /api/users` | auth | the caller only; JSON has `id`, `created_at`, `updated_at`, `email`, `role` | - |
 | `GET /api/users/list` | junior | all users, same fields | - |
@@ -337,9 +339,56 @@ Legacy emails: rows written before emails were stored lowercased may differ only
 
 Decisions: attachments are images only in 1.0 (no PDF or text); the cap is 20 per ticket; `MAX_UPLOAD_SIZE_BYTES` cannot exceed 10 MiB; new emails are stored lowercased and every email lookup is case-insensitive.
 
+### 4.7 Authentication and sessions
+
+**Rate limits** (`middleware_rate_limit.go`). Token buckets in process memory (`authRateLimiter`), one set per API process. The per-IP check is middleware in front of the handler; the per-account check runs in the handler after the body is decoded and before the user lookup, so a known and an unknown email get the same 429 `{"error":"Too many requests"}` at the same count. Values that no account can have (`lookupEmail` false) are limited per IP only.
+
+| Class | Routes | Key | Burst, then |
+| --- | --- | --- | --- |
+| `credentials-ip` | `POST /api/login`, `POST /api/users/change-password` | client IP | 5, then 1 per 5 s |
+| `credentials-account` | same two, shared bucket | SHA-256 (first 16 bytes) of the typed email, trimmed and lowercased | 5, then 1 per minute |
+| `recovery-ip` | `POST /api/users/forgot-password`, `POST /api/users/reset-password` | client IP | 5, then 1 per 12 s |
+| `recovery-account` | `POST /api/users/forgot-password` | as `credentials-account` | 3, then 1 per 15 min; over it the response is the same 200 and no token is written and no mail sent |
+| `session-ip` | `POST /api/refresh`, `POST /api/revoke` | client IP | 30, then 1 per second |
+
+IPv6 clients are keyed by their `/64`. Each class has its own map, least-recently-used list, and lock, so a flood of one class cannot evict, reset, or slow down another. A bucket unused for its full refill time (burst times interval) is the same as a new one and is dropped from the tail of the list when its class is next used. A class holds at most `limiterMaxKeysPerClass` (20,000) buckets, about 6 MB; at the cap the least recently used bucket is evicted rather than refusing everyone. When idle eviction leaves a quarter of the peak or less, the map is rebuilt so its memory is returned. The clock is injected, so tests do not sleep.
+
+**Client IP and trusted proxies.** `TRUSTED_PROXY_CIDRS` is a comma-separated list of CIDRs (default empty; a bad value stops startup). When the TCP peer is not in it, the peer is the client and `X-Forwarded-For` is ignored. When the peer is trusted, `X-Forwarded-For` (all header lines, comma separated) is read from the right: trusted entries are skipped, the first untrusted entry is the client. Entries left of it come from the client and are never used; an entry that is not an IP, or a header with only trusted entries, falls back to the peer. The request log's `client_ip` uses the same resolution. Kubernetes sets `10.244.0.0/16` (kind pod network, where the Envoy Gateway pods run; `backend-ingress` admits only that namespace). Compose sets it empty because the API port is published directly.
+
+**JWT validation** (`internal/auth/jwt.go`). `ValidateJWT` accepts only HS256 (`none`, HS384, and HS512 with the same secret are refused), requires `exp` and checks it, requires `iss` = `remedylog`, and requires `sub` to be a UUID.
+
+**Revocation.** `users.token_version` (migration `024`) is copied into each access token as `tv`; a token without `tv` (signed before `024`) counts as 0. `UpdateUserPassword` increments it, so a password reset or first-login change ends every access token issued before it at once, in the same transaction that deletes the user's refresh tokens and signs the new session with the new version. The old refresh tokens are deleted, not revoked, so a device still holding one gets a plain 401 instead of triggering reuse detection against the new session. Refresh reuse (an already revoked token presented again) revokes every refresh token and bumps `token_version` in one transaction (`BumpUserTokenVersion`), so it also ends every access token of the user; if either write fails the answer is 500. Refresh, reuse handling, login, the password change, and the forgot-password token write all lock the user row first (users before `password_reset_tokens` and `refresh_tokens`), so a refresh that races a password change either ends before it and has its new refresh token deleted, or starts after it and finds no token (401, not reuse). Login checks the password with bcrypt on an unlocked read, then creates the session under the user lock only if the hash and `token_version` are unchanged; otherwise it is 401 like a wrong password, so a reset or reuse revocation that commits during bcrypt is not undone by a session made with the old credentials. The first-login change checks the hash the same way. A password change also deletes the user's unused reset links. `middlewareAuth` answers 401 only when the user row is missing; any other database error in that lookup is 500, so the SPA keeps its session. The role is read from the database on every request, so a role change needs no revocation: a demoted user's existing token loses the old role immediately. There is no user deactivation or deletion feature.
+
+**Logout.** `POST /api/revoke` revokes the presented refresh token only. The access token is not revoked; the SPA drops it from memory, and a copy of it stays valid until `exp` (at most 1 h). A logged-out refresh token presented again is revoked, so it counts as reuse and ends every session of the user.
+
+**Where the SPA keeps tokens.** The access token lives in a module variable (memory). The refresh token is in `sessionStorage`, so a reload keeps the session and closing the tab ends it. Script running in the SPA origin (XSS) could read it; the CSP below is the mitigation. An `httpOnly` cookie would hide it from script but needs cookie-based CSRF protection and a same-site API in every deployment, while Compose runs the SPA and API on different origins (`:8081`, `:8080`); it is deferred.
+
+**Headers.** `middlewareSecurityHeaders` sets on every `/api` response: `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`. The attachment download keeps its own `Content-Type` and `Content-Disposition`; the SPA fetches it with `fetch()` and shows a `blob:` URL. nginx (`frontend/nginx.conf`) sets on every SPA response:
+
+| Header | Value |
+| --- | --- |
+| `Content-Security-Policy` | `default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self' <API origin>; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'` |
+| `X-Frame-Options` | `DENY` |
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `no-referrer` (the reset page carries `?token=` and loads Google Fonts) |
+
+`<API origin>` is filled at image build from `VITE_API_URL` (Compose: `http://localhost:8080`; Kubernetes: empty, same origin). The build fails if the value is not a plain `http(s)` origin. The built `index.html` has no inline script or style. The reset page reads `?token=` once and replaces the URL without it.
+
+**Exposed surface.**
+
+| Surface | Compose | Kubernetes |
+| --- | --- | --- |
+| API `/api/*` | host port `8080` | HTTPRoute `/api` |
+| `/metrics` (no auth), `/debug/pprof` (senior+) | host port `8080` | not routed (`/` goes to nginx); backend ingress only from `envoy-gateway-system` |
+| ML `:8000` | compose network only | NetworkPolicy: backend only |
+| Jaeger | host ports `16686`, `4317`, `4318` | NetworkPolicy: OTLP from backend and ML only |
+| Postgres, Prometheus, Grafana, Mailpit UI | host ports `5433`, `9090`, `3000`, `8025` | Postgres in-cluster only; the rest are not deployed |
+
+Compose publishes everything on the host for the local lab; it is not a deployment target.
+
 ## 5. Data model
 
-Source: `sql/schema/001`-`023` (Goose). Selected columns only.
+Source: `sql/schema/001`-`024` (Goose). Selected columns only.
 
 ```mermaid
 erDiagram
@@ -363,6 +412,7 @@ erDiagram
     varchar hashed_password
     varchar role "default client"
     bool requires_password_change
+    int token_version "bumped by a password change and by refresh-token reuse"
   }
   tickets {
     uuid id PK
@@ -487,24 +537,39 @@ sequenceDiagram
   participant API
   participant DB
   SPA->>API: POST /api/login
+  Note over API: per-IP bucket (middleware), then per-email bucket; 429 when empty
   API->>DB: GetUserByEmail
   Note over API: bcrypt compare, dummy hash when user is missing
-  alt requires_password_change
+  API->>DB: BEGIN, LockUserForUpdate
+  alt hash or token_version changed since the read
+    API->>DB: ROLLBACK
+    API-->>SPA: 401 {"error":"Incorrect email or password"}
+  else requires_password_change
+    API->>DB: ROLLBACK
     API-->>SPA: 403 {"error":"Forbidden"}
     Note over SPA: 403 status alone means password change required
   else valid
-    API->>DB: CreateRefreshToken, 60 days
-    API-->>SPA: 200 token, refresh_token, user
+    API->>DB: CreateRefreshToken, 60 days, COMMIT
+    API-->>SPA: 200 token (tv = token_version), refresh_token, user
   end
+  SPA->>API: GET /api/..., Bearer access token
+  API->>DB: GetUserById
+  Note over API: 401 when the user is missing or tv differs from users.token_version; other DB errors 500
   SPA->>API: POST /api/refresh, Bearer R1
-  API->>DB: BEGIN, ClaimRefreshToken sha256 R1
+  API->>DB: BEGIN, GetRefreshToken sha256 R1, LockUserForUpdate
+  API->>DB: ClaimRefreshToken sha256 R1
   alt row claimed
     API->>DB: CreateRefreshToken sha256 R2, COMMIT
-    API-->>SPA: 200 token, R2
+    API-->>SPA: 200 token (current tv), R2
   else no row, R1 already revoked
-    API->>DB: ROLLBACK, RevokeAllRefreshTokensForUser
-    API-->>SPA: 401
-  else no row, expired or unknown
+    API->>DB: ROLLBACK
+    API->>DB: BEGIN, GetRefreshToken, LockUserForUpdate, GetRefreshToken
+    API->>DB: RevokeAllRefreshTokensForUser, BumpUserTokenVersion, COMMIT
+    API-->>SPA: 401 (every access and refresh token of the user ended)
+  else unknown R1 (no row at the first read)
+    API->>DB: ROLLBACK
+    API-->>SPA: 401, no second transaction
+  else no row, expired
     API-->>SPA: 401
   else database error
     API->>DB: ROLLBACK
@@ -681,6 +746,10 @@ The Go suggest handler cuts the title to 255 and the description to 4000 charact
 | stdlib `http.ServeMux` | Go 1.22+ method and path patterns cover every route; no router dependency | Middleware is composed by hand per route |
 | Plain CSS and React, no UI kit or data library, dark only | Small dependency surface; one fetch module; behavior is in pure, tested helpers | Hand-written components and per-page loading state; no cache or request dedup beyond the refresh single-flight |
 | Refresh tokens in Postgres, stored as SHA-256 | API pods are stateless; rotation and reuse detection are one `UPDATE` each; revoke-all is a query; a database read leak does not expose usable tokens | A database round trip per refresh. Migration `023` renames the column, so the API image and the migration must ship together; on Kubernetes scale the API to zero, run `db-migrate`, then roll out the new image. Rolling `023` back deletes every refresh token |
+| Access-token revocation by `users.token_version` | One integer per user, read in the user lookup `middlewareAuth` already does; a password change or refresh reuse ends all access tokens at once. No denylist table, no extra query | Per-user only: there is no way to end one access token. Logout ends the refresh token and leaves the access token valid until `exp` (at most 1 h); the SPA forgets it |
+| Refresh token in `sessionStorage`, access token in memory | Works when the SPA and API are on different origins (Compose) without cookies or CSRF tokens; a reload keeps the session, closing the tab ends it | An XSS could read the refresh token; the SPA CSP (no inline script, `connect-src` limited to the API) is the mitigation. An `httpOnly` cookie is deferred until every deployment is same-site |
+| Auth rate limits in process memory, per IP and per account | No shared store; per-class buckets keep refresh traffic from using up the login budget; the per-account bucket caps guesses against one email from many IPs | Limits are per pod (with N replicas a client gets N times the budget) and reset on restart. Anyone can keep a known email at 429 on login by sending wrong passwords (account lockout as denial of service); a valid session is not affected. Memory is capped per class (20,000 buckets, least recently used evicted), so a flood of new keys (many IPv6 /64s or emails) can push out a limited bucket and give that client a fresh burst; the per-IP and per-account classes still limit it independently |
+| Login issues the session under the user row lock | A password reset or refresh-reuse revocation that commits during bcrypt cannot be undone by a login with the old credentials; same lock order as refresh and password change | One short transaction per successful login; a login that races a reset or reuse is 401 and the user retries |
 | Audit and mail after commit, best-effort | A failed audit insert or SMTP send never rolls back or blocks a ticket change; mail is not sent while holding the user lock | Audit is not guaranteed (logged on failure) and is deleted with the ticket; mail has no retry or outbox |
 
 ## 12. Known gaps
@@ -689,11 +758,12 @@ These are properties of the current code, not intended behavior.
 
 | Gap | Where | Effect |
 | --- | --- | --- |
-| `/metrics` has no authentication | `SetupRouter` in `main.go` | Anyone who reaches the API port reads `http_requests_total`, `http_request_duration_seconds`, `active_tickets_count`, and the default Go and process collectors. `/debug/pprof` is senior-only but served by the API itself. Roadmap stage 3e |
+| `/metrics` has no authentication | `SetupRouter` in `main.go` | Anyone who reaches the API port reads `http_requests_total`, `http_request_duration_seconds`, `active_tickets_count`, and the default Go and process collectors. Compose publishes the port on the host; the Kubernetes HTTPRoute does not route `/metrics`. `/debug/pprof` is senior-only but served by the API itself |
 | `suspended_at` guard misses a full suspend-and-resume | `ResumeTicket`, `UnassignTicket*`, `ForceAssignTicket`, `TransferAssignedTicket` | A suspend and a resume that both finish between the read and the update leave `suspended_at` NULL again, so the update applies a deadline computed before that pause |
 | A pause entirely outside business hours can move the deadline earlier | `ExtendDeadlineAfterPause` in `internal/sla` | With no business time between the pause and the old deadline, the new deadline is the resume time, so wall-clock comparisons show the ticket as breached sooner |
 | A missing `role_settings` row for a staff role is reported as a conflict | `handlerTicketsAssign` (403), `handlerTicketsForceAssign` (409) | Both treat the wrapped `sql.ErrNoRows` from `checkUserLimit` as a lost race instead of a 500 |
-| Rate limiter keyed by `RemoteAddr` | `middleware_rate_limit.go` (`clientIP`) | Behind a gateway every client shares the proxy's address, so login and refresh share one 12/min bucket per pod; the limiter map is never pruned |
+| Rate limits are per process | `authRateLimiter` in `middleware_rate_limit.go` | Each API pod has its own buckets, so with 2-3 replicas the effective limit is 2-3 times the configured one, and a restart empties them. A flood of more than 20,000 new keys in one class within its refill time evicts the least recently used buckets of that class, including limited ones. `TRUSTED_PROXY_CIDRS` must match the Envoy pod network; if it is empty behind a proxy, all clients share the proxy's buckets |
+| Client IP in Kubernetes depends on the Envoy Service | `k8s/gateway.yaml`, `TRUSTED_PROXY_CIDRS` | The API sees the real client only if Envoy does. That needs the Envoy Gateway Service to preserve the source IP (`externalTrafficPolicy: Local`, or PROXY protocol from the load balancer). With SNAT (the default `Cluster` policy) Envoy sees the node IP, so all clients share one per-IP rate-limit bucket and one `client_ip` in logs. Planned for stage 5 |
 | RWO uploads PVC with 2 backend replicas | `k8s/backend-deployment.yaml`, `backend-uploads-pvc.yaml`, `backend-hpa.yaml` | The volume is mounted even when S3 is configured; on a multi-node cluster the second pod may not schedule or mount it |
 | Liveness and readiness both ping the database | `k8s/backend-deployment.yaml`, `handlerReadiness` | A database outage fails liveness and restarts every API pod |
 | Trash purge runs in every replica | `go cfg.runTrashPurgeLoop(ctx)` in `main.go`, `trash_purge.go` | Replicas race on the same rows; the loser logs an error. Hourly ticks use `context.Background()` |
