@@ -65,7 +65,7 @@ flowchart TB
 | --- | --- | --- |
 | `db` | `5433` | Volume `remedylog_db_data` |
 | `migrate` | none | `goose -dir /app/sql/schema postgres ... up`; backend waits for `service_completed_successfully` |
-| `backend` | `8080` | `.env` plus overrides; `SEED_DEMO=1`; `SMTP_HOST=mailpit` |
+| `backend` | `8080` | `.env` plus overrides; `SEED_DEMO=1`; `SMTP_HOST=mailpit`; volume `uploads_data` at `/app/uploads` (local attachment store, unused when `S3_BUCKET` is set) |
 | `ml` | none | `expose: 8000` only |
 | `frontend` | `8081` | Built with `VITE_API_URL=http://localhost:8080`, so the browser calls the API cross-origin |
 | `mailpit` | `8025` | SMTP `1025` internal only |

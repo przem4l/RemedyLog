@@ -79,13 +79,13 @@ spec:
               cpu: "250m"
           readinessProbe:
             httpGet:
-              path: /
+              path: /healthz
               port: 8333
             initialDelaySeconds: 5
             periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /
+              path: /healthz
               port: 8333
             initialDelaySeconds: 15
             periodSeconds: 20

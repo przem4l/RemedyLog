@@ -75,6 +75,10 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+    # Attachment bytes for the default local store (./uploads under WORKDIR /app).
+    # Unused when S3_BUCKET is set (seaweed overlay).
+    volumes:
+      - uploads_data:/app/uploads
     user: "1000:1000"
     mem_limit: 512m
     cpus: 0.50
@@ -177,7 +181,7 @@ services:
       - seaweed_data:/data
       - ./compose/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/ || exit 1"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -212,3 +216,4 @@ volumes:
   remedylog_db_data:
   grafana_data:
   seaweed_data:
+  uploads_data:
