@@ -214,6 +214,7 @@ func (cfg *apiConfig) restoreTicketTx(ctx context.Context, ticketID uuid.UUID) (
 			ID:                  ticketID,
 			SlaDeadline:         newDeadline,
 			ExpectedSuspendedAt: restored.SuspendedAt,
+			ExpectedSlaDeadline: restored.SlaDeadline,
 		})
 		if errors.Is(err, sql.ErrNoRows) {
 			return errTicketChanged

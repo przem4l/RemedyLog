@@ -105,6 +105,7 @@ func (cfg *apiConfig) handlerHandoversCreate(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	cfg.audit(ctx, ticketID, user.ID, "TICKET_HANDOVER_REQUESTED")
 	cfg.respondWithJSON(w, http.StatusCreated, databaseHandoverToHandover(handover))
 }
 
@@ -389,6 +390,11 @@ func (cfg *apiConfig) forceAssignHandoverTicket(ctx context.Context, q database.
 	// Early terminal check, so a resolved ticket voids the handover even when
 	// the assignee is at cap.
 	early, err := q.GetTicketById(ctx, ticketID)
+	if errors.Is(err, sql.ErrNoRows) {
+		// Hard-deleted after the handover row was read (the delete
+		// cascades to the handover): the sender no longer holds it.
+		return errHandoverAssignmentChanged
+	}
 	if err != nil {
 		return err
 	}
@@ -401,8 +407,12 @@ func (cfg *apiConfig) forceAssignHandoverTicket(ctx context.Context, q database.
 	}
 	// Read again after the lock: the request may have waited on it while the
 	// ticket was suspended or resumed. The deadline comes from this row, and
-	// the transfer only applies if suspended_at is still the value read here.
+	// the transfer only applies if suspended_at and sla_deadline still hold
+	// the values read here.
 	ticket, err := q.GetTicketById(ctx, ticketID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errHandoverAssignmentChanged
+	}
 	if err != nil {
 		return err
 	}
@@ -419,6 +429,7 @@ func (cfg *apiConfig) forceAssignHandoverTicket(ctx context.Context, q database.
 		SlaDeadline:         newDeadline,
 		FromUser:            uuid.NullUUID{UUID: fromUser, Valid: true},
 		ExpectedSuspendedAt: ticket.SuspendedAt,
+		ExpectedSlaDeadline: ticket.SlaDeadline,
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		// Tell apart the guards that can fire after the read above.

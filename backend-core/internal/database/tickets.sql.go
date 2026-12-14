@@ -191,6 +191,7 @@ SET assigned_to = $1,
     updated_at = NOW()
 WHERE id = $3
   AND suspended_at IS NOT DISTINCT FROM $4::timestamptz
+  AND sla_deadline IS NOT DISTINCT FROM $5::timestamptz
   AND status NOT IN ('Solved', 'Client Approved', 'Closed')
   AND deleted_at IS NULL
 RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by
@@ -201,15 +202,17 @@ type ForceAssignTicketParams struct {
 	SlaDeadline         sql.NullTime
 	ID                  uuid.UUID
 	ExpectedSuspendedAt sql.NullTime
+	ExpectedSlaDeadline sql.NullTime
 }
 
-// expected_suspended_at: see ResumeTicket.
+// expected_suspended_at, expected_sla_deadline: see ResumeTicket.
 func (q *Queries) ForceAssignTicket(ctx context.Context, arg ForceAssignTicketParams) (Ticket, error) {
 	row := q.db.QueryRowContext(ctx, forceAssignTicket,
 		arg.AssignedTo,
 		arg.SlaDeadline,
 		arg.ID,
 		arg.ExpectedSuspendedAt,
+		arg.ExpectedSlaDeadline,
 	)
 	var i Ticket
 	err := row.Scan(
@@ -1060,6 +1063,7 @@ SET is_suspended = FALSE,
     updated_at = NOW()
 WHERE id = $2 AND assigned_to = $3 AND is_suspended = TRUE
   AND suspended_at IS NOT DISTINCT FROM $4::timestamptz
+  AND sla_deadline IS NOT DISTINCT FROM $5::timestamptz
   AND deleted_at IS NULL
 RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by
 `
@@ -1069,16 +1073,21 @@ type ResumeTicketParams struct {
 	ID                  uuid.UUID
 	AssignedTo          uuid.NullUUID
 	ExpectedSuspendedAt sql.NullTime
+	ExpectedSlaDeadline sql.NullTime
 }
 
-// expected_suspended_at is the suspended_at the new sla_deadline was computed
-// from; a concurrent change to it makes the update match no row.
+// expected_suspended_at and expected_sla_deadline are the suspended_at and
+// sla_deadline the new sla_deadline was computed from; a concurrent change to
+// either makes the update match no row. Comparing suspended_at alone misses a
+// full suspend and resume in between (suspended_at is NULL again, but the
+// deadline was extended).
 func (q *Queries) ResumeTicket(ctx context.Context, arg ResumeTicketParams) (Ticket, error) {
 	row := q.db.QueryRowContext(ctx, resumeTicket,
 		arg.SlaDeadline,
 		arg.ID,
 		arg.AssignedTo,
 		arg.ExpectedSuspendedAt,
+		arg.ExpectedSlaDeadline,
 	)
 	var i Ticket
 	err := row.Scan(
@@ -1187,6 +1196,7 @@ SET assigned_to = $1,
     updated_at = NOW()
 WHERE id = $3 AND assigned_to = $4
   AND suspended_at IS NOT DISTINCT FROM $5::timestamptz
+  AND sla_deadline IS NOT DISTINCT FROM $6::timestamptz
   AND status NOT IN ('Solved', 'Client Approved', 'Closed')
   AND deleted_at IS NULL
 RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by
@@ -1198,9 +1208,10 @@ type TransferAssignedTicketParams struct {
 	ID                  uuid.UUID
 	FromUser            uuid.NullUUID
 	ExpectedSuspendedAt sql.NullTime
+	ExpectedSlaDeadline sql.NullTime
 }
 
-// expected_suspended_at: see ResumeTicket.
+// expected_suspended_at, expected_sla_deadline: see ResumeTicket.
 func (q *Queries) TransferAssignedTicket(ctx context.Context, arg TransferAssignedTicketParams) (Ticket, error) {
 	row := q.db.QueryRowContext(ctx, transferAssignedTicket,
 		arg.AssignedTo,
@@ -1208,6 +1219,7 @@ func (q *Queries) TransferAssignedTicket(ctx context.Context, arg TransferAssign
 		arg.ID,
 		arg.FromUser,
 		arg.ExpectedSuspendedAt,
+		arg.ExpectedSlaDeadline,
 	)
 	var i Ticket
 	err := row.Scan(
@@ -1241,6 +1253,7 @@ SET assigned_to = NULL,
 WHERE id = $2
   AND assigned_to IS NOT NULL
   AND suspended_at IS NOT DISTINCT FROM $3::timestamptz
+  AND sla_deadline IS NOT DISTINCT FROM $4::timestamptz
   AND status NOT IN ('Solved', 'Client Approved', 'Closed')
   AND deleted_at IS NULL
 RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by
@@ -1250,11 +1263,17 @@ type UnassignTicketAdminParams struct {
 	SlaDeadline         sql.NullTime
 	ID                  uuid.UUID
 	ExpectedSuspendedAt sql.NullTime
+	ExpectedSlaDeadline sql.NullTime
 }
 
-// expected_suspended_at: see ResumeTicket.
+// expected_suspended_at, expected_sla_deadline: see ResumeTicket.
 func (q *Queries) UnassignTicketAdmin(ctx context.Context, arg UnassignTicketAdminParams) (Ticket, error) {
-	row := q.db.QueryRowContext(ctx, unassignTicketAdmin, arg.SlaDeadline, arg.ID, arg.ExpectedSuspendedAt)
+	row := q.db.QueryRowContext(ctx, unassignTicketAdmin,
+		arg.SlaDeadline,
+		arg.ID,
+		arg.ExpectedSuspendedAt,
+		arg.ExpectedSlaDeadline,
+	)
 	var i Ticket
 	err := row.Scan(
 		&i.ID,
@@ -1286,6 +1305,7 @@ SET assigned_to = NULL,
     updated_at = NOW()
 WHERE id = $2 AND assigned_to = $3
   AND suspended_at IS NOT DISTINCT FROM $4::timestamptz
+  AND sla_deadline IS NOT DISTINCT FROM $5::timestamptz
   AND status NOT IN ('Solved', 'Client Approved', 'Closed')
   AND deleted_at IS NULL
 RETURNING id, created_at, updated_at, title, description, status, user_id, category, subcategory, priority, sla_deadline, assigned_to, is_suspended, suspended_at, deleted_at, deleted_by
@@ -1296,15 +1316,17 @@ type UnassignTicketOwnerParams struct {
 	ID                  uuid.UUID
 	AssignedTo          uuid.NullUUID
 	ExpectedSuspendedAt sql.NullTime
+	ExpectedSlaDeadline sql.NullTime
 }
 
-// expected_suspended_at: see ResumeTicket.
+// expected_suspended_at, expected_sla_deadline: see ResumeTicket.
 func (q *Queries) UnassignTicketOwner(ctx context.Context, arg UnassignTicketOwnerParams) (Ticket, error) {
 	row := q.db.QueryRowContext(ctx, unassignTicketOwner,
 		arg.SlaDeadline,
 		arg.ID,
 		arg.AssignedTo,
 		arg.ExpectedSuspendedAt,
+		arg.ExpectedSlaDeadline,
 	)
 	var i Ticket
 	err := row.Scan(

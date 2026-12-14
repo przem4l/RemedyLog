@@ -61,6 +61,7 @@ func TestHandlerHandoversCreate(t *testing.T) {
 					ToUser:   targetUserID,
 					Status:   "Pending",
 				}, nil).Times(1)
+				db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
 			},
 			expectedCode: http.StatusCreated,
 		},

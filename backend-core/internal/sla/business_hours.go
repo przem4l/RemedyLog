@@ -187,15 +187,20 @@ func (c Config) isBusinessDay(t time.Time) bool {
 	return c.Days[t.In(c.Location).Weekday()]
 }
 
+// nextBusinessDayStart returns the opening time of the first business day
+// after t's local date. It steps by calendar date, not by 24h: a DST day has
+// 23 or 25 hours, so adding 24h to an opening near midnight can land on the
+// same date (which never advances) or skip a date.
 func (c Config) nextBusinessDayStart(t time.Time) time.Time {
-	cur := c.dayStart(t).Add(24 * time.Hour)
-	for i := 0; i < 14; i++ {
-		if c.isBusinessDay(cur) {
-			return c.dayStart(cur)
+	y, m, d := t.In(c.Location).Date()
+	for i := 1; i <= 7; i++ {
+		// Weekday of the calendar date, independent of the zone's offsets.
+		if c.Days[time.Date(y, m, d+i, 0, 0, 0, 0, time.UTC).Weekday()] {
+			return time.Date(y, m, d+i, c.StartHour, c.StartMin, 0, 0, c.Location)
 		}
-		cur = cur.Add(24 * time.Hour)
 	}
-	return cur
+	// No business days configured (ParseConfig refuses that): one date on.
+	return time.Date(y, m, d+1, c.StartHour, c.StartMin, 0, 0, c.Location)
 }
 
 func (c Config) snapForward(t time.Time) time.Time {
@@ -220,11 +225,11 @@ func (c Config) snapForward(t time.Time) time.Time {
 
 // AddBusinessDuration advances from by d, counting only business-window time.
 func AddBusinessDuration(from time.Time, d time.Duration, cfg Config) time.Time {
-	if d <= 0 {
-		return from.In(cfg.Location)
-	}
 	if cfg.Location == nil {
 		cfg = DefaultConfig()
+	}
+	if d <= 0 {
+		return from.In(cfg.Location)
 	}
 
 	remaining := d
@@ -283,10 +288,21 @@ func BusinessDurationBetween(from, to time.Time, cfg Config) time.Duration {
 
 // ExtendDeadlineAfterPause recomputes sla_deadline after a suspend window,
 // preserving the remaining business-time that was left at suspendedAt.
+//
+// A pause never moves the deadline earlier. AddBusinessDuration returns the
+// earliest instant at which the remaining business time is used up, which
+// can be before the old deadline when that deadline lies outside business
+// hours (no business time left at all, or the remainder ends at a close the
+// old deadline was past). The old deadline is kept then; the business time
+// between the two instants is zero, so the remainder is still preserved.
 func ExtendDeadlineAfterPause(oldDeadline, suspendedAt, resumedAt time.Time, cfg Config) time.Time {
 	if !oldDeadline.After(suspendedAt) {
 		return oldDeadline
 	}
 	remaining := BusinessDurationBetween(suspendedAt, oldDeadline, cfg)
-	return AddBusinessDuration(resumedAt, remaining, cfg)
+	extended := AddBusinessDuration(resumedAt, remaining, cfg)
+	if extended.Before(oldDeadline) {
+		return oldDeadline
+	}
+	return extended
 }

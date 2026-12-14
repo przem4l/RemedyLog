@@ -188,6 +188,22 @@ func TestAddBusinessDurationZeroOrNegative(t *testing.T) {
 	}
 }
 
+// TestAddBusinessDurationZeroConfig: a zero Config falls back to
+// DefaultConfig for every duration, including zero and negative ones (which
+// used to call time.Time.In(nil) and panic).
+func TestAddBusinessDurationZeroConfig(t *testing.T) {
+	t.Parallel()
+
+	from := time.Date(2026, time.August, 10, 8, 0, 0, 0, time.UTC)
+	for _, d := range []time.Duration{0, -time.Hour, time.Hour} {
+		got := AddBusinessDuration(from, d, Config{})
+		want := AddBusinessDuration(from, d, DefaultConfig())
+		if !got.Equal(want) || got.Location().String() != want.Location().String() {
+			t.Errorf("AddBusinessDuration(%v, %v, Config{}) = %v, want %v", from, d, got, want)
+		}
+	}
+}
+
 func TestLoadTimezone(t *testing.T) {
 	t.Parallel()
 

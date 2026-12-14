@@ -286,8 +286,8 @@ func (cfg *apiConfig) handlerTicketsUnassign(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	// The deadline is computed from the suspended_at read above; the update
-	// only applies if suspended_at is still that value.
+	// The deadline is computed from the suspended_at and sla_deadline read
+	// above; the update only applies if both still hold those values.
 	newDeadline, err := cfg.deadlineAfterSuspend(ctx, existing, time.Now())
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't recalculate SLA deadline", err)
@@ -300,6 +300,7 @@ func (cfg *apiConfig) handlerTicketsUnassign(w http.ResponseWriter, r *http.Requ
 			ID:                  ticketID,
 			SlaDeadline:         newDeadline,
 			ExpectedSuspendedAt: existing.SuspendedAt,
+			ExpectedSlaDeadline: existing.SlaDeadline,
 		})
 	} else {
 		ticket, err = cfg.DB.UnassignTicketOwner(ctx, database.UnassignTicketOwnerParams{
@@ -307,6 +308,7 @@ func (cfg *apiConfig) handlerTicketsUnassign(w http.ResponseWriter, r *http.Requ
 			AssignedTo:          uuid.NullUUID{UUID: user.ID, Valid: true},
 			SlaDeadline:         newDeadline,
 			ExpectedSuspendedAt: existing.SuspendedAt,
+			ExpectedSlaDeadline: existing.SlaDeadline,
 		})
 	}
 	if err != nil {
@@ -369,8 +371,8 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 		if txErr := cfg.lockAndCheckUserLimit(ctx, q, targetUser); txErr != nil {
 			return txErr
 		}
-		// Read after the lock; the update only applies if suspended_at is
-		// still the value the deadline was computed from.
+		// Read after the lock; the update only applies if suspended_at and
+		// sla_deadline still hold the values the deadline was computed from.
 		current, txErr := q.GetTicketById(ctx, ticketID)
 		if txErr != nil {
 			return txErr
@@ -385,6 +387,7 @@ func (cfg *apiConfig) handlerTicketsForceAssign(w http.ResponseWriter, r *http.R
 			ID:                  ticketID,
 			SlaDeadline:         newDeadline,
 			ExpectedSuspendedAt: current.SuspendedAt,
+			ExpectedSlaDeadline: current.SlaDeadline,
 		})
 		return assignErr
 	})
@@ -432,8 +435,8 @@ func (cfg *apiConfig) handlerTicketsResume(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	// The deadline is computed from the suspended_at read above; the update
-	// only applies if suspended_at is still that value.
+	// The deadline is computed from the suspended_at and sla_deadline read
+	// above; the update only applies if both still hold those values.
 	newDeadline, err := cfg.deadlineAfterSuspend(ctx, existing, time.Now())
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't recalculate SLA deadline", err)
@@ -445,6 +448,7 @@ func (cfg *apiConfig) handlerTicketsResume(w http.ResponseWriter, r *http.Reques
 		AssignedTo:          uuid.NullUUID{UUID: user.ID, Valid: true},
 		SlaDeadline:         newDeadline,
 		ExpectedSuspendedAt: existing.SuspendedAt,
+		ExpectedSlaDeadline: existing.SlaDeadline,
 	})
 	if err != nil {
 		cfg.respondTransitionError(w, r, err)

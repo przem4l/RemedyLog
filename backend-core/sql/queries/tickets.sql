@@ -257,8 +257,11 @@ WHERE id = $1 AND assigned_to = $2 AND is_suspended = FALSE
 RETURNING *;
 
 -- name: ResumeTicket :one
--- expected_suspended_at is the suspended_at the new sla_deadline was computed
--- from; a concurrent change to it makes the update match no row.
+-- expected_suspended_at and expected_sla_deadline are the suspended_at and
+-- sla_deadline the new sla_deadline was computed from; a concurrent change to
+-- either makes the update match no row. Comparing suspended_at alone misses a
+-- full suspend and resume in between (suspended_at is NULL again, but the
+-- deadline was extended).
 UPDATE tickets
 SET is_suspended = FALSE,
     sla_deadline = sqlc.arg('sla_deadline'),
@@ -266,11 +269,12 @@ SET is_suspended = FALSE,
     updated_at = NOW()
 WHERE id = sqlc.arg('id') AND assigned_to = sqlc.arg('assigned_to') AND is_suspended = TRUE
   AND suspended_at IS NOT DISTINCT FROM sqlc.narg('expected_suspended_at')::timestamptz
+  AND sla_deadline IS NOT DISTINCT FROM sqlc.narg('expected_sla_deadline')::timestamptz
   AND deleted_at IS NULL
 RETURNING *;
 
 -- name: UnassignTicketOwner :one
--- expected_suspended_at: see ResumeTicket.
+-- expected_suspended_at, expected_sla_deadline: see ResumeTicket.
 UPDATE tickets
 SET assigned_to = NULL,
     is_suspended = FALSE,
@@ -279,12 +283,13 @@ SET assigned_to = NULL,
     updated_at = NOW()
 WHERE id = sqlc.arg('id') AND assigned_to = sqlc.arg('assigned_to')
   AND suspended_at IS NOT DISTINCT FROM sqlc.narg('expected_suspended_at')::timestamptz
+  AND sla_deadline IS NOT DISTINCT FROM sqlc.narg('expected_sla_deadline')::timestamptz
   AND status NOT IN ('Solved', 'Client Approved', 'Closed')
   AND deleted_at IS NULL
 RETURNING *;
 
 -- name: UnassignTicketAdmin :one
--- expected_suspended_at: see ResumeTicket.
+-- expected_suspended_at, expected_sla_deadline: see ResumeTicket.
 UPDATE tickets
 SET assigned_to = NULL,
     is_suspended = FALSE,
@@ -294,12 +299,13 @@ SET assigned_to = NULL,
 WHERE id = sqlc.arg('id')
   AND assigned_to IS NOT NULL
   AND suspended_at IS NOT DISTINCT FROM sqlc.narg('expected_suspended_at')::timestamptz
+  AND sla_deadline IS NOT DISTINCT FROM sqlc.narg('expected_sla_deadline')::timestamptz
   AND status NOT IN ('Solved', 'Client Approved', 'Closed')
   AND deleted_at IS NULL
 RETURNING *;
 
 -- name: ForceAssignTicket :one
--- expected_suspended_at: see ResumeTicket.
+-- expected_suspended_at, expected_sla_deadline: see ResumeTicket.
 UPDATE tickets
 SET assigned_to = sqlc.arg('assigned_to'),
     is_suspended = FALSE,
@@ -308,12 +314,13 @@ SET assigned_to = sqlc.arg('assigned_to'),
     updated_at = NOW()
 WHERE id = sqlc.arg('id')
   AND suspended_at IS NOT DISTINCT FROM sqlc.narg('expected_suspended_at')::timestamptz
+  AND sla_deadline IS NOT DISTINCT FROM sqlc.narg('expected_sla_deadline')::timestamptz
   AND status NOT IN ('Solved', 'Client Approved', 'Closed')
   AND deleted_at IS NULL
 RETURNING *;
 
 -- name: TransferAssignedTicket :one
--- expected_suspended_at: see ResumeTicket.
+-- expected_suspended_at, expected_sla_deadline: see ResumeTicket.
 UPDATE tickets
 SET assigned_to = sqlc.arg('assigned_to'),
     is_suspended = FALSE,
@@ -322,6 +329,7 @@ SET assigned_to = sqlc.arg('assigned_to'),
     updated_at = NOW()
 WHERE id = sqlc.arg('id') AND assigned_to = sqlc.arg('from_user')
   AND suspended_at IS NOT DISTINCT FROM sqlc.narg('expected_suspended_at')::timestamptz
+  AND sla_deadline IS NOT DISTINCT FROM sqlc.narg('expected_sla_deadline')::timestamptz
   AND status NOT IN ('Solved', 'Client Approved', 'Closed')
   AND deleted_at IS NULL
 RETURNING *;

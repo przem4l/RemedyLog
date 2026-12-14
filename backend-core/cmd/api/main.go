@@ -329,7 +329,11 @@ func (cfg *apiConfig) shutdown(ctx context.Context, server interface{ Shutdown(c
 		return fmt.Errorf("server forced to shutdown: %w", err)
 	}
 	if err := cfg.waitBackground(ctx); err != nil {
-		cfg.Logger.Warn("Background jobs still running at shutdown deadline", "error", err)
+		logger := cfg.Logger
+		if logger == nil {
+			logger = slog.Default()
+		}
+		logger.Warn("Background jobs still running at shutdown deadline", "error", err)
 	}
 	return nil
 }
