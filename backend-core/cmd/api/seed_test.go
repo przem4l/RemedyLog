@@ -71,10 +71,36 @@ func TestSeedDemo(t *testing.T) {
 		t.Fatalf("load client: %v", err)
 	}
 
+	// A restart adds back a demo ticket that is missing (here one with a
+	// pending handover) and leaves the others in place.
+	var removed demoTicket
+	for _, tk := range demoTickets() {
+		if tk.handoverTo != "" {
+			removed = tk
+			break
+		}
+	}
+	var removedID uuid.UUID
+	if err := db.QueryRowContext(ctx, `DELETE FROM tickets WHERE title = $1 RETURNING id`, removed.title).Scan(&removedID); err != nil {
+		t.Fatalf("delete demo ticket %q: %v", removed.title, err)
+	}
+	keptIDs := demoTicketIDs(t, ctx, db)
+
 	if err := seedDemo(ctx, db, "development", logger); err != nil {
 		t.Fatalf("second seed: %v", err)
 	}
 	assertDemoLab(t, ctx, db)
+
+	afterIDs := demoTicketIDs(t, ctx, db)
+	readded, ok := afterIDs[removed.title]
+	if !ok || readded == removedID {
+		t.Fatalf("restart did not add back %q (id %v, deleted id %v)", removed.title, readded, removedID)
+	}
+	for title, id := range keptIDs {
+		if afterIDs[title] != id {
+			t.Fatalf("restart replaced existing demo ticket %q", title)
+		}
+	}
 
 	var secondHash string
 	err = db.QueryRowContext(ctx, `SELECT hashed_password FROM users WHERE email = $1`, "client@ghost.local").Scan(&secondHash)
@@ -379,4 +405,27 @@ func openSeedDB(t *testing.T, ctx context.Context) *sql.DB {
 		t.Fatalf("Failed to run migrations: %v", err)
 	}
 	return db
+}
+
+// demoTicketIDs maps each demo ticket title to its id.
+func demoTicketIDs(t *testing.T, ctx context.Context, db *sql.DB) map[string]uuid.UUID {
+	t.Helper()
+	rows, err := db.QueryContext(ctx, `SELECT title, id FROM tickets WHERE title LIKE $1`, demoTicketPrefix+"%")
+	if err != nil {
+		t.Fatalf("list demo tickets: %v", err)
+	}
+	defer rows.Close()
+	out := map[string]uuid.UUID{}
+	for rows.Next() {
+		var title string
+		var id uuid.UUID
+		if err := rows.Scan(&title, &id); err != nil {
+			t.Fatalf("scan demo ticket: %v", err)
+		}
+		out[title] = id
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("list demo tickets: %v", err)
+	}
+	return out
 }

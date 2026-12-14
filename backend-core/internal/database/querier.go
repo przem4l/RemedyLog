@@ -46,7 +46,7 @@ type Querier interface {
 	DeleteTicket(ctx context.Context, id uuid.UUID) (int64, error)
 	DeleteUnusedPasswordResetTokensForUser(ctx context.Context, userID uuid.UUID) error
 	DeleteVIPRouting(ctx context.Context, id uuid.UUID) (int64, error)
-	// expected_suspended_at: see ResumeTicket.
+	// expected_suspended_at, expected_sla_deadline: see ResumeTicket.
 	ForceAssignTicket(ctx context.Context, arg ForceAssignTicketParams) (Ticket, error)
 	GetActiveTicketsCount(ctx context.Context, assignedTo uuid.NullUUID) (int64, error)
 	GetAllDeletedTickets(ctx context.Context, arg GetAllDeletedTicketsParams) ([]Ticket, error)
@@ -102,8 +102,11 @@ type Querier interface {
 	LockUserForUpdate(ctx context.Context, id uuid.UUID) (User, error)
 	ResolveTicket(ctx context.Context, arg ResolveTicketParams) (Ticket, error)
 	RestoreTicket(ctx context.Context, id uuid.UUID) (Ticket, error)
-	// expected_suspended_at is the suspended_at the new sla_deadline was computed
-	// from; a concurrent change to it makes the update match no row.
+	// expected_suspended_at and expected_sla_deadline are the suspended_at and
+	// sla_deadline the new sla_deadline was computed from; a concurrent change to
+	// either makes the update match no row. Comparing suspended_at alone misses a
+	// full suspend and resume in between (suspended_at is NULL again, but the
+	// deadline was extended).
 	ResumeTicket(ctx context.Context, arg ResumeTicketParams) (Ticket, error)
 	RevokeAllRefreshTokensForUser(ctx context.Context, userID uuid.UUID) error
 	RevokeRefreshToken(ctx context.Context, tokenHash string) error
@@ -113,11 +116,11 @@ type Querier interface {
 	// this server's tzdata lists (the Debian image has no legacy links such as
 	// US/Eastern, and CET there is a fixed-offset abbreviation).
 	TimezoneExists(ctx context.Context, name string) (bool, error)
-	// expected_suspended_at: see ResumeTicket.
+	// expected_suspended_at, expected_sla_deadline: see ResumeTicket.
 	TransferAssignedTicket(ctx context.Context, arg TransferAssignedTicketParams) (Ticket, error)
-	// expected_suspended_at: see ResumeTicket.
+	// expected_suspended_at, expected_sla_deadline: see ResumeTicket.
 	UnassignTicketAdmin(ctx context.Context, arg UnassignTicketAdminParams) (Ticket, error)
-	// expected_suspended_at: see ResumeTicket.
+	// expected_suspended_at, expected_sla_deadline: see ResumeTicket.
 	UnassignTicketOwner(ctx context.Context, arg UnassignTicketOwnerParams) (Ticket, error)
 	UpdateGlobalSetting(ctx context.Context, arg UpdateGlobalSettingParams) (GlobalSetting, error)
 	UpdateHandoverStatus(ctx context.Context, arg UpdateHandoverStatusParams) (TicketHandover, error)

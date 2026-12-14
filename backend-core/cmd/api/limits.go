@@ -22,8 +22,16 @@ func (e *UserLimitError) Error() string {
 	return "target user has reached their maximum concurrent tickets limit"
 }
 
+// errRoleLimitMissing means the user's role has no role_settings row. That
+// is a configuration fault (500). It does not wrap sql.ErrNoRows, which
+// assign handlers read as "ticket already assigned" or "ticket changed".
+var errRoleLimitMissing = errors.New("role has no concurrent tickets limit configured")
+
 func (cfg *apiConfig) checkUserLimit(ctx context.Context, q database.Querier, user database.User) error {
 	limit, err := q.GetRoleLimitByRole(ctx, user.Role)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("role %q: %w", user.Role, errRoleLimitMissing)
+	}
 	if err != nil {
 		return fmt.Errorf("couldn't fetch role limit: %w", err)
 	}

@@ -207,10 +207,12 @@ func TestGetAllRoutingRulesOrder(t *testing.T) {
 	}
 }
 
-// TestSuspendedAtCompareAndSet pins the compare-and-set on suspended_at for
-// resume and both unassign variants: the new sla_deadline is computed from the
-// suspended_at the handler read, so the update must match no row when that
-// value changed in between (for example a resume and re-suspend).
+// TestSuspendedAtCompareAndSet pins the compare-and-set on suspended_at and
+// sla_deadline for resume, both unassign variants, transfer and force-assign:
+// the new sla_deadline is computed from the suspended_at and sla_deadline the
+// handler read, so the update must match no row when either changed in
+// between (a resume and re-suspend changes suspended_at; a suspend and resume
+// leaves it NULL but extends sla_deadline).
 func TestSuspendedAtCompareAndSet(t *testing.T) {
 	db, queries := openIntegrationDB(t)
 	ctx := context.Background()
@@ -220,7 +222,7 @@ func TestSuspendedAtCompareAndSet(t *testing.T) {
 	other := uuid.NullUUID{UUID: createStaffUser(t, db, queries, "mid").ID, Valid: true}
 	newDeadline := sql.NullTime{Time: time.Now().Add(8 * time.Hour), Valid: true}
 
-	suspendedTicket := func(t *testing.T) (Ticket, sql.NullTime) {
+	suspendedTicket := func(t *testing.T) Ticket {
 		t.Helper()
 		ticket, err := queries.CreateTicket(ctx, CreateTicketParams{
 			Title: "cas", Description: "d", UserID: owner.ID, Category: "Hardware", Priority: "Low",
@@ -233,43 +235,57 @@ func TestSuspendedAtCompareAndSet(t *testing.T) {
 		if err != nil {
 			t.Fatalf("suspend: %v", err)
 		}
-		return suspended, suspended.SuspendedAt
+		return suspended
 	}
 	stale := func(read sql.NullTime) sql.NullTime {
 		return sql.NullTime{Time: read.Time.Add(-time.Minute), Valid: true}
 	}
 
-	ops := map[string]func(id uuid.UUID, expected sql.NullTime) (Ticket, error){
-		"ResumeTicket": func(id uuid.UUID, expected sql.NullTime) (Ticket, error) {
-			return queries.ResumeTicket(ctx, ResumeTicketParams{ID: id, AssignedTo: assignee, SlaDeadline: newDeadline, ExpectedSuspendedAt: expected})
+	type op func(id uuid.UUID, suspendedAt, deadline sql.NullTime) (Ticket, error)
+	ops := map[string]op{
+		"ResumeTicket": func(id uuid.UUID, suspendedAt, deadline sql.NullTime) (Ticket, error) {
+			return queries.ResumeTicket(ctx, ResumeTicketParams{ID: id, AssignedTo: assignee, SlaDeadline: newDeadline,
+				ExpectedSuspendedAt: suspendedAt, ExpectedSlaDeadline: deadline})
 		},
-		"UnassignTicketOwner": func(id uuid.UUID, expected sql.NullTime) (Ticket, error) {
-			return queries.UnassignTicketOwner(ctx, UnassignTicketOwnerParams{ID: id, AssignedTo: assignee, SlaDeadline: newDeadline, ExpectedSuspendedAt: expected})
+		"UnassignTicketOwner": func(id uuid.UUID, suspendedAt, deadline sql.NullTime) (Ticket, error) {
+			return queries.UnassignTicketOwner(ctx, UnassignTicketOwnerParams{ID: id, AssignedTo: assignee, SlaDeadline: newDeadline,
+				ExpectedSuspendedAt: suspendedAt, ExpectedSlaDeadline: deadline})
 		},
-		"UnassignTicketAdmin": func(id uuid.UUID, expected sql.NullTime) (Ticket, error) {
-			return queries.UnassignTicketAdmin(ctx, UnassignTicketAdminParams{ID: id, SlaDeadline: newDeadline, ExpectedSuspendedAt: expected})
+		"UnassignTicketAdmin": func(id uuid.UUID, suspendedAt, deadline sql.NullTime) (Ticket, error) {
+			return queries.UnassignTicketAdmin(ctx, UnassignTicketAdminParams{ID: id, SlaDeadline: newDeadline,
+				ExpectedSuspendedAt: suspendedAt, ExpectedSlaDeadline: deadline})
 		},
-		"TransferAssignedTicket": func(id uuid.UUID, expected sql.NullTime) (Ticket, error) {
-			return queries.TransferAssignedTicket(ctx, TransferAssignedTicketParams{ID: id, AssignedTo: other, FromUser: assignee, SlaDeadline: newDeadline, ExpectedSuspendedAt: expected})
+		"TransferAssignedTicket": func(id uuid.UUID, suspendedAt, deadline sql.NullTime) (Ticket, error) {
+			return queries.TransferAssignedTicket(ctx, TransferAssignedTicketParams{ID: id, AssignedTo: other, FromUser: assignee, SlaDeadline: newDeadline,
+				ExpectedSuspendedAt: suspendedAt, ExpectedSlaDeadline: deadline})
 		},
-		"ForceAssignTicket": func(id uuid.UUID, expected sql.NullTime) (Ticket, error) {
-			return queries.ForceAssignTicket(ctx, ForceAssignTicketParams{ID: id, AssignedTo: other, SlaDeadline: newDeadline, ExpectedSuspendedAt: expected})
+		"ForceAssignTicket": func(id uuid.UUID, suspendedAt, deadline sql.NullTime) (Ticket, error) {
+			return queries.ForceAssignTicket(ctx, ForceAssignTicketParams{ID: id, AssignedTo: other, SlaDeadline: newDeadline,
+				ExpectedSuspendedAt: suspendedAt, ExpectedSlaDeadline: deadline})
 		},
 	}
-	for name, op := range ops {
-		t.Run(name+" with a stale suspended_at matches no row", func(t *testing.T) {
-			ticket, read := suspendedTicket(t)
-			if _, err := op(ticket.ID, stale(read)); !errors.Is(err, sql.ErrNoRows) {
+	for name, run := range ops {
+		refused := func(t *testing.T, ticket Ticket, suspendedAt, deadline sql.NullTime) {
+			t.Helper()
+			if _, err := run(ticket.ID, suspendedAt, deadline); !errors.Is(err, sql.ErrNoRows) {
 				t.Fatalf("error = %v, want sql.ErrNoRows", err)
 			}
 			after, _ := queries.GetTicketById(ctx, ticket.ID)
 			if !after.IsSuspended || !after.SlaDeadline.Time.Equal(ticket.SlaDeadline.Time) {
 				t.Fatalf("ticket changed: %+v", after)
 			}
+		}
+		t.Run(name+" with a stale suspended_at matches no row", func(t *testing.T) {
+			ticket := suspendedTicket(t)
+			refused(t, ticket, stale(ticket.SuspendedAt), ticket.SlaDeadline)
 		})
-		t.Run(name+" with the read suspended_at applies", func(t *testing.T) {
-			ticket, read := suspendedTicket(t)
-			got, err := op(ticket.ID, read)
+		t.Run(name+" with a stale sla_deadline matches no row", func(t *testing.T) {
+			ticket := suspendedTicket(t)
+			refused(t, ticket, ticket.SuspendedAt, stale(ticket.SlaDeadline))
+		})
+		t.Run(name+" with the read suspended_at and sla_deadline applies", func(t *testing.T) {
+			ticket := suspendedTicket(t)
+			got, err := run(ticket.ID, ticket.SuspendedAt, ticket.SlaDeadline)
 			if err != nil {
 				t.Fatalf("error = %v", err)
 			}
