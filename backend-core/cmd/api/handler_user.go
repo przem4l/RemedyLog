@@ -50,7 +50,7 @@ func (cfg *apiConfig) handlerUsersCreate(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(params.Password), bcrypt.DefaultCost)
+	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(params.Password), passwordHashCost)
 	if err != nil {
 		cfg.respondWithError(w, r, http.StatusInternalServerError, "Couldn't hash password", err)
 		return

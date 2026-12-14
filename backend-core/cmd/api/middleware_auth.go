@@ -22,15 +22,29 @@ func (cfg *apiConfig) middlewareAuth(handler authedHandler) http.HandlerFunc {
 			return
 		}
 
-		userID, err := auth.ValidateJWT(token, cfg.JWTSecret)
+		userID, tokenVersion, err := auth.ValidateJWT(token, cfg.JWTSecret)
 		if err != nil {
 			cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), fmt.Errorf("invalid or expired JWT: %w", err))
 			return
 		}
 
+		// The user (and so the role) is read on every request: a role change
+		// applies to tokens already issued. A password change or a reused
+		// refresh token bumps token_version, which ends every access token
+		// signed before it.
+		// Only a missing user is 401: the SPA ends the session on 401, so a
+		// database error is 500 and the client keeps its tokens.
 		user, err := cfg.DB.GetUserById(r.Context(), userID)
-		if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
 			cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), fmt.Errorf("couldn't get user: %w", err))
+			return
+		}
+		if err != nil {
+			cfg.respondWithError(w, r, http.StatusInternalServerError, http.StatusText(http.StatusInternalServerError), fmt.Errorf("couldn't get user: %w", err))
+			return
+		}
+		if tokenVersion != user.TokenVersion {
+			cfg.respondWithError(w, r, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized), fmt.Errorf("access token version %d, user has %d", tokenVersion, user.TokenVersion))
 			return
 		}
 

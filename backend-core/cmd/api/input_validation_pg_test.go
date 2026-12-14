@@ -27,7 +27,7 @@ func (e *pgEnv) raw(method, path string, caller database.User, contentType strin
 		e.t.Fatalf("new request: %v", err)
 	}
 	if caller.ID != uuid.Nil {
-		token, err := auth.MakeJWT(caller.ID, pgEnvJWTSecret, time.Hour)
+		token, err := auth.MakeJWT(caller.ID, caller.TokenVersion, pgEnvJWTSecret, time.Hour)
 		if err != nil {
 			e.t.Fatalf("jwt: %v", err)
 		}

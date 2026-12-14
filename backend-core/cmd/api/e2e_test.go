@@ -114,7 +114,7 @@ func TestE2EFlow(t *testing.T) {
 	client := &http.Client{Timeout: 5 * time.Second}
 
 	adminID := uuid.New()
-	adminToken, _ := auth.MakeJWT(adminID, cfg.JWTSecret, time.Hour)
+	adminToken, _ := auth.MakeJWT(adminID, 0, cfg.JWTSecret, time.Hour)
 	_, err = db.Exec(`INSERT INTO users (id, created_at, updated_at, email, hashed_password, role, requires_password_change) 
 		VALUES ($1, NOW(), NOW(), 'admin@test.com', 'xyz', 'admin', false)`, adminID)
 	if err != nil {

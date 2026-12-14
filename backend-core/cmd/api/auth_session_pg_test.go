@@ -67,7 +67,7 @@ func TestRefreshRollbackKeepsTokenPG(t *testing.T) {
 	env := newPGEnv(t)
 	ctx := context.Background()
 	user := env.user("junior")
-	_, raw, err := env.cfg.issueTokens(ctx, user.ID)
+	_, raw, err := env.cfg.issueTokens(ctx, user)
 	if err != nil {
 		t.Fatalf("issue tokens: %v", err)
 	}
@@ -107,13 +107,13 @@ func TestRefreshRollbackKeepsTokenPG(t *testing.T) {
 	}
 }
 
-// failRevokeAll is a Querier whose RevokeAllRefreshTokensForUser fails
+// failDeleteRefresh is a Querier whose DeleteRefreshTokensForUser fails
 // without touching the database.
-type failRevokeAll struct {
+type failDeleteRefresh struct {
 	database.Querier
 }
 
-func (failRevokeAll) RevokeAllRefreshTokensForUser(context.Context, uuid.UUID) error {
+func (failDeleteRefresh) DeleteRefreshTokensForUser(context.Context, uuid.UUID) error {
 	return errInjected
 }
 
@@ -166,7 +166,7 @@ func TestPasswordWritesAtomicPG(t *testing.T) {
 	t.Run("reset", func(t *testing.T) {
 		user := env.passwordUser("Oldpass1!")
 		oldHash := user.HashedPassword
-		if _, _, err := env.cfg.issueTokens(ctx, user.ID); err != nil {
+		if _, _, err := env.cfg.issueTokens(ctx, user); err != nil {
 			t.Fatal(err)
 		}
 		const raw = "raw-reset-token-for-atomic-test"
@@ -177,11 +177,11 @@ func TestPasswordWritesAtomicPG(t *testing.T) {
 		}
 		body := map[string]string{"token": raw, "new_password": "Newpass1!"}
 
-		restore := env.injectFailure(func(q database.Querier) database.Querier { return failRevokeAll{q} })
+		restore := env.injectFailure(func(q database.Querier) database.Querier { return failDeleteRefresh{q} })
 		code, out := env.postJSON("/api/users/reset-password", body)
 		restore()
 		if code != http.StatusInternalServerError {
-			t.Fatalf("reset with failing revoke: status = %d, want 500; %s", code, out)
+			t.Fatalf("reset with failing session delete: status = %d, want 500; %s", code, out)
 		}
 		var usedAt sql.NullTime
 		if err := env.db.QueryRow(`SELECT used_at FROM password_reset_tokens WHERE token_hash = $1`, auth.HashOpaqueToken(raw)).Scan(&usedAt); err != nil {
@@ -211,7 +211,7 @@ func TestPasswordWritesAtomicPG(t *testing.T) {
 	t.Run("initial change", func(t *testing.T) {
 		user := env.passwordUser("Oldpass1!")
 		oldHash := user.HashedPassword
-		if _, _, err := env.cfg.issueTokens(ctx, user.ID); err != nil {
+		if _, _, err := env.cfg.issueTokens(ctx, user); err != nil {
 			t.Fatal(err)
 		}
 		body := map[string]string{"email": user.Email, "old_password": "Oldpass1!", "new_password": "Newpass1!"}
@@ -315,6 +315,11 @@ func migrationSection(t *testing.T, name string, up bool) string {
 // auth.HashOpaqueToken). The Down section empties the table.
 func TestRefreshTokenHashMigrationPG(t *testing.T) {
 	db := openTxTestDBThrough(t, "022_password_reset_tokens.sql")
+	// The current user queries read users.token_version (024), which does
+	// not touch refresh_tokens; add it so the router works on this schema.
+	if _, err := db.Exec(migrationSection(t, "024_users_token_version.sql", true)); err != nil {
+		t.Fatalf("apply 024 up: %v", err)
+	}
 	env := newPGEnvOn(t, db)
 	user := env.user("junior")
 	const raw = "legacy-raw-refresh-token-ż" // non-ASCII: convert_to must hash UTF-8 bytes like Go

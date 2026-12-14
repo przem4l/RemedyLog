@@ -42,9 +42,11 @@ func (s *txSpy) rolledBack() bool {
 }
 
 // TestHandlerRefreshErrorPaths pins the status code of every refresh error
-// path and which Querier each call goes through: claim, user lookup, and the
-// new token insert run on the transaction Querier, so a failure after the
-// claim rolls the claim back.
+// path and which Querier each call goes through: stored token read, user
+// lock, claim, and the new token insert run on the transaction Querier, so a
+// failure after the claim rolls the claim back. An unclaimable token is
+// classified in a second transaction, where reuse revokes all refresh
+// tokens and bumps token_version together.
 func TestHandlerRefreshErrorPaths(t *testing.T) {
 	const raw = "raw-refresh-token"
 	hash := auth.HashOpaqueToken(raw) // queries take the hash, never the raw token
@@ -59,6 +61,33 @@ func TestHandlerRefreshErrorPaths(t *testing.T) {
 		return database.RefreshToken{}, nil
 	}
 
+	// lockedUser expects the reads that come before the claim: the stored
+	// row (to learn the user) and the user row lock, both in the tx.
+	lockedUser := func(txDB *database.MockQuerier, stored database.RefreshToken) []any {
+		return []any{
+			txDB.EXPECT().GetRefreshToken(gomock.Any(), hash).Return(stored, nil),
+			txDB.EXPECT().LockUserForUpdate(gomock.Any(), userID).Return(database.User{ID: userID}, nil),
+		}
+	}
+	revoked := database.RefreshToken{UserID: userID, RevokedAt: sql.NullTime{Time: time.Now(), Valid: true}}
+	expired := database.RefreshToken{UserID: userID, ExpiresAt: time.Now().Add(-time.Hour)}
+
+	// claimMiss expects the refresh transaction up to a claim that matches
+	// no row; the handler then opens the unclaimable-token transaction.
+	claimMiss := func(txDB *database.MockQuerier, stored database.RefreshToken) []any {
+		return append(lockedUser(txDB, stored),
+			txDB.EXPECT().ClaimRefreshToken(gomock.Any(), hash).Return(database.RefreshToken{}, sql.ErrNoRows))
+	}
+	// reuse expects both transactions up to the revoke: the reuse
+	// transaction reads the token, locks the user, and reads the token
+	// again under the lock.
+	reuse := func(txDB *database.MockQuerier) []any {
+		return append(claimMiss(txDB, revoked),
+			txDB.EXPECT().GetRefreshToken(gomock.Any(), hash).Return(revoked, nil),
+			txDB.EXPECT().LockUserForUpdate(gomock.Any(), userID).Return(database.User{ID: userID}, nil),
+			txDB.EXPECT().GetRefreshToken(gomock.Any(), hash).Return(revoked, nil))
+	}
+
 	cases := []struct {
 		name         string
 		setup        func(db, txDB *database.MockQuerier)
@@ -67,20 +96,29 @@ func TestHandlerRefreshErrorPaths(t *testing.T) {
 		wantRollback bool
 	}{
 		{
-			name: "success claims and creates in one tx",
+			name: "success locks the user, claims and creates in one tx",
 			setup: func(db, txDB *database.MockQuerier) {
-				gomock.InOrder(
+				gomock.InOrder(append(lockedUser(txDB, claimed),
 					txDB.EXPECT().ClaimRefreshToken(gomock.Any(), hash).Return(claimed, nil),
-					txDB.EXPECT().GetUserById(gomock.Any(), userID).Return(database.User{ID: userID}, nil),
 					txDB.EXPECT().CreateRefreshToken(gomock.Any(), gomock.Any()).DoAndReturn(captureHash),
-				)
+				)...)
 			},
 			wantCode:    http.StatusOK,
 			wantTxCalls: 1,
 		},
 		{
+			name: "stored token read infrastructure error is 500",
+			setup: func(db, txDB *database.MockQuerier) {
+				txDB.EXPECT().GetRefreshToken(gomock.Any(), hash).Return(database.RefreshToken{}, dbDown)
+			},
+			wantCode:     http.StatusInternalServerError,
+			wantTxCalls:  1,
+			wantRollback: true,
+		},
+		{
 			name: "claim infrastructure error is 500",
 			setup: func(db, txDB *database.MockQuerier) {
+				lockedUser(txDB, claimed)
 				txDB.EXPECT().ClaimRefreshToken(gomock.Any(), hash).Return(database.RefreshToken{}, dbDown)
 			},
 			wantCode:     http.StatusInternalServerError,
@@ -90,18 +128,18 @@ func TestHandlerRefreshErrorPaths(t *testing.T) {
 		{
 			name: "lookup after a claim miss fails is 500",
 			setup: func(db, txDB *database.MockQuerier) {
-				txDB.EXPECT().ClaimRefreshToken(gomock.Any(), hash).Return(database.RefreshToken{}, sql.ErrNoRows)
-				db.EXPECT().GetRefreshToken(gomock.Any(), hash).Return(database.RefreshToken{}, dbDown)
+				gomock.InOrder(append(claimMiss(txDB, revoked),
+					txDB.EXPECT().GetRefreshToken(gomock.Any(), hash).Return(database.RefreshToken{}, dbDown),
+				)...)
 			},
 			wantCode:     http.StatusInternalServerError,
-			wantTxCalls:  1,
+			wantTxCalls:  2,
 			wantRollback: true,
 		},
 		{
-			name: "unknown token is 401",
+			name: "unknown token is 401 without a second transaction",
 			setup: func(db, txDB *database.MockQuerier) {
-				txDB.EXPECT().ClaimRefreshToken(gomock.Any(), hash).Return(database.RefreshToken{}, sql.ErrNoRows)
-				db.EXPECT().GetRefreshToken(gomock.Any(), hash).Return(database.RefreshToken{}, sql.ErrNoRows)
+				txDB.EXPECT().GetRefreshToken(gomock.Any(), hash).Return(database.RefreshToken{}, sql.ErrNoRows)
 			},
 			wantCode:     http.StatusUnauthorized,
 			wantTxCalls:  1,
@@ -110,40 +148,78 @@ func TestHandlerRefreshErrorPaths(t *testing.T) {
 		{
 			name: "expired unrevoked token is 401 without revoke-all",
 			setup: func(db, txDB *database.MockQuerier) {
-				txDB.EXPECT().ClaimRefreshToken(gomock.Any(), hash).Return(database.RefreshToken{}, sql.ErrNoRows)
-				db.EXPECT().GetRefreshToken(gomock.Any(), hash).Return(database.RefreshToken{UserID: userID, ExpiresAt: time.Now().Add(-time.Hour)}, nil)
+				gomock.InOrder(append(claimMiss(txDB, expired),
+					txDB.EXPECT().GetRefreshToken(gomock.Any(), hash).Return(expired, nil),
+				)...)
 			},
 			wantCode:     http.StatusUnauthorized,
-			wantTxCalls:  1,
+			wantTxCalls:  2,
 			wantRollback: true,
 		},
 		{
-			name: "reuse revokes all then 401",
+			name: "reuse locks the user, revokes all and bumps the version in one tx, then 401",
 			setup: func(db, txDB *database.MockQuerier) {
-				txDB.EXPECT().ClaimRefreshToken(gomock.Any(), hash).Return(database.RefreshToken{}, sql.ErrNoRows)
-				db.EXPECT().GetRefreshToken(gomock.Any(), hash).Return(database.RefreshToken{UserID: userID, RevokedAt: sql.NullTime{Time: time.Now(), Valid: true}}, nil)
-				db.EXPECT().RevokeAllRefreshTokensForUser(gomock.Any(), userID).Return(nil)
+				gomock.InOrder(append(reuse(txDB),
+					txDB.EXPECT().RevokeAllRefreshTokensForUser(gomock.Any(), userID).Return(nil),
+					txDB.EXPECT().BumpUserTokenVersion(gomock.Any(), userID).Return(nil),
+				)...)
 			},
-			wantCode:     http.StatusUnauthorized,
-			wantTxCalls:  1,
-			wantRollback: true,
+			wantCode:    http.StatusUnauthorized,
+			wantTxCalls: 2,
 		},
 		{
 			name: "reuse with failing revoke-all is 500",
 			setup: func(db, txDB *database.MockQuerier) {
-				txDB.EXPECT().ClaimRefreshToken(gomock.Any(), hash).Return(database.RefreshToken{}, sql.ErrNoRows)
-				db.EXPECT().GetRefreshToken(gomock.Any(), hash).Return(database.RefreshToken{UserID: userID, RevokedAt: sql.NullTime{Time: time.Now(), Valid: true}}, nil)
-				db.EXPECT().RevokeAllRefreshTokensForUser(gomock.Any(), userID).Return(dbDown)
+				gomock.InOrder(append(reuse(txDB),
+					txDB.EXPECT().RevokeAllRefreshTokensForUser(gomock.Any(), userID).Return(dbDown),
+				)...)
 			},
 			wantCode:     http.StatusInternalServerError,
-			wantTxCalls:  1,
+			wantTxCalls:  2,
 			wantRollback: true,
 		},
 		{
-			name: "user lookup infrastructure error is 500 and rolls back the claim",
+			name: "reuse with failing version bump is 500 and rolls back the revoke",
 			setup: func(db, txDB *database.MockQuerier) {
-				txDB.EXPECT().ClaimRefreshToken(gomock.Any(), hash).Return(claimed, nil)
-				txDB.EXPECT().GetUserById(gomock.Any(), userID).Return(database.User{}, dbDown)
+				gomock.InOrder(append(reuse(txDB),
+					txDB.EXPECT().RevokeAllRefreshTokensForUser(gomock.Any(), userID).Return(nil),
+					txDB.EXPECT().BumpUserTokenVersion(gomock.Any(), userID).Return(dbDown),
+				)...)
+			},
+			wantCode:     http.StatusInternalServerError,
+			wantTxCalls:  2,
+			wantRollback: true,
+		},
+		{
+			name: "reuse with failing user lock is 500",
+			setup: func(db, txDB *database.MockQuerier) {
+				gomock.InOrder(append(claimMiss(txDB, revoked),
+					txDB.EXPECT().GetRefreshToken(gomock.Any(), hash).Return(revoked, nil),
+					txDB.EXPECT().LockUserForUpdate(gomock.Any(), userID).Return(database.User{}, dbDown),
+				)...)
+			},
+			wantCode:     http.StatusInternalServerError,
+			wantTxCalls:  2,
+			wantRollback: true,
+		},
+		{
+			name: "token deleted by a password change before the lock is 401 without revoke-all",
+			setup: func(db, txDB *database.MockQuerier) {
+				gomock.InOrder(append(claimMiss(txDB, revoked),
+					txDB.EXPECT().GetRefreshToken(gomock.Any(), hash).Return(revoked, nil),
+					txDB.EXPECT().LockUserForUpdate(gomock.Any(), userID).Return(database.User{ID: userID}, nil),
+					txDB.EXPECT().GetRefreshToken(gomock.Any(), hash).Return(database.RefreshToken{}, sql.ErrNoRows),
+				)...)
+			},
+			wantCode:     http.StatusUnauthorized,
+			wantTxCalls:  2,
+			wantRollback: true,
+		},
+		{
+			name: "user lock infrastructure error is 500 and rolls back",
+			setup: func(db, txDB *database.MockQuerier) {
+				txDB.EXPECT().GetRefreshToken(gomock.Any(), hash).Return(claimed, nil)
+				txDB.EXPECT().LockUserForUpdate(gomock.Any(), userID).Return(database.User{}, dbDown)
 			},
 			wantCode:     http.StatusInternalServerError,
 			wantTxCalls:  1,
@@ -152,8 +228,8 @@ func TestHandlerRefreshErrorPaths(t *testing.T) {
 		{
 			name: "missing user is 401",
 			setup: func(db, txDB *database.MockQuerier) {
-				txDB.EXPECT().ClaimRefreshToken(gomock.Any(), hash).Return(claimed, nil)
-				txDB.EXPECT().GetUserById(gomock.Any(), userID).Return(database.User{}, sql.ErrNoRows)
+				txDB.EXPECT().GetRefreshToken(gomock.Any(), hash).Return(claimed, nil)
+				txDB.EXPECT().LockUserForUpdate(gomock.Any(), userID).Return(database.User{}, sql.ErrNoRows)
 			},
 			wantCode:     http.StatusUnauthorized,
 			wantTxCalls:  1,
@@ -162,8 +238,8 @@ func TestHandlerRefreshErrorPaths(t *testing.T) {
 		{
 			name: "new token insert failure is 500 and rolls back the claim",
 			setup: func(db, txDB *database.MockQuerier) {
+				lockedUser(txDB, claimed)
 				txDB.EXPECT().ClaimRefreshToken(gomock.Any(), hash).Return(claimed, nil)
-				txDB.EXPECT().GetUserById(gomock.Any(), userID).Return(database.User{ID: userID}, nil)
 				txDB.EXPECT().CreateRefreshToken(gomock.Any(), gomock.Any()).Return(database.RefreshToken{}, dbDown)
 			},
 			wantCode:     http.StatusInternalServerError,
@@ -210,8 +286,9 @@ func TestHandlerRefreshErrorPaths(t *testing.T) {
 	}
 }
 
-// TestHandlerPasswordWritesInOneTx: reset and initial change run every write
-// (consume, password update, revoke all, new refresh token) on the
+// TestHandlerPasswordWritesInOneTx: reset and initial change run every step
+// (user lock, consume, password update, delete unused reset links, delete all
+// refresh tokens, new refresh token) on the
 // transaction Querier in one runner call; any failure returns an error from
 // the runner, which rolls everything back.
 func TestHandlerPasswordWritesInOneTx(t *testing.T) {
@@ -237,6 +314,21 @@ func TestHandlerPasswordWritesInOneTx(t *testing.T) {
 		if reset {
 			steps = append(steps, write{
 				func() *gomock.Call {
+					return txDB.EXPECT().GetPasswordResetTokenUser(gomock.Any(), gomock.Any()).Return(user.ID, nil)
+				},
+				func(c *gomock.Call) { c.Return(uuid.Nil, dbDown) },
+			})
+		}
+		// Both flows lock the user row before any write.
+		steps = append(steps, write{
+			func() *gomock.Call {
+				return txDB.EXPECT().LockUserForUpdate(gomock.Any(), user.ID).Return(user, nil)
+			},
+			func(c *gomock.Call) { c.Return(database.User{}, dbDown) },
+		})
+		if reset {
+			steps = append(steps, write{
+				func() *gomock.Call {
 					return txDB.EXPECT().ConsumePasswordResetToken(gomock.Any(), gomock.Any()).Return(database.PasswordResetToken{UserID: user.ID}, nil)
 				},
 				func(c *gomock.Call) { c.Return(database.PasswordResetToken{}, dbDown) },
@@ -251,7 +343,13 @@ func TestHandlerPasswordWritesInOneTx(t *testing.T) {
 			},
 			write{
 				func() *gomock.Call {
-					return txDB.EXPECT().RevokeAllRefreshTokensForUser(gomock.Any(), user.ID).Return(nil)
+					return txDB.EXPECT().DeleteUnusedPasswordResetTokensForUser(gomock.Any(), user.ID).Return(nil)
+				},
+				func(c *gomock.Call) { c.Return(dbDown) },
+			},
+			write{
+				func() *gomock.Call {
+					return txDB.EXPECT().DeleteRefreshTokensForUser(gomock.Any(), user.ID).Return(nil)
 				},
 				func(c *gomock.Call) { c.Return(dbDown) },
 			},
@@ -279,8 +377,8 @@ func TestHandlerPasswordWritesInOneTx(t *testing.T) {
 		reset bool
 		steps int
 	}{
-		{name: "reset", reset: true, steps: 4},
-		{name: "initial change", reset: false, steps: 3},
+		{name: "reset", reset: true, steps: 7},
+		{name: "initial change", reset: false, steps: 5},
 	} {
 		for failAt := -1; failAt < flow.steps; failAt++ {
 			name := flow.name + " success"
@@ -329,7 +427,7 @@ func TestHandlerPasswordWritesInOneTx(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		db := database.NewMockQuerier(ctrl)
 		txDB := database.NewMockQuerier(ctrl)
-		txDB.EXPECT().ConsumePasswordResetToken(gomock.Any(), gomock.Any()).Return(database.PasswordResetToken{}, sql.ErrNoRows)
+		txDB.EXPECT().GetPasswordResetTokenUser(gomock.Any(), gomock.Any()).Return(uuid.Nil, sql.ErrNoRows)
 		spy := &txSpy{txDB: txDB}
 		cfg := &apiConfig{DB: db, runTx: spy.run, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
 		b, _ := json.Marshal(map[string]string{"token": "nope", "new_password": "Newpass1!"})

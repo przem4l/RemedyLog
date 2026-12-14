@@ -43,9 +43,62 @@ func TestHandlerLogin(t *testing.T) {
 			},
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().GetUserByEmail(gomock.Any(), "test@example.com").Return(testUser, nil).Times(1)
+				db.EXPECT().LockUserForUpdate(gomock.Any(), testUser.ID).Return(testUser, nil).Times(1)
 				db.EXPECT().CreateRefreshToken(gomock.Any(), gomock.Any()).Return(database.RefreshToken{}, nil).Times(1)
 			},
 			expectedCode: http.StatusOK,
+		},
+		{
+			name: "Password changed after the check is 401 without a session",
+			reqBody: map[string]string{
+				"email":    "test@example.com",
+				"password": "password123",
+			},
+			setupMocks: func(db *database.MockQuerier) {
+				changed := testUser
+				changed.HashedPassword = "$2a$10$another"
+				db.EXPECT().GetUserByEmail(gomock.Any(), "test@example.com").Return(testUser, nil).Times(1)
+				db.EXPECT().LockUserForUpdate(gomock.Any(), testUser.ID).Return(changed, nil).Times(1)
+			},
+			expectedCode: http.StatusUnauthorized,
+		},
+		{
+			name: "Token version bumped after the check is 401 without a session",
+			reqBody: map[string]string{
+				"email":    "test@example.com",
+				"password": "password123",
+			},
+			setupMocks: func(db *database.MockQuerier) {
+				bumped := testUser
+				bumped.TokenVersion++
+				db.EXPECT().GetUserByEmail(gomock.Any(), "test@example.com").Return(testUser, nil).Times(1)
+				db.EXPECT().LockUserForUpdate(gomock.Any(), testUser.ID).Return(bumped, nil).Times(1)
+			},
+			expectedCode: http.StatusUnauthorized,
+		},
+		{
+			name: "User deleted after the check is 401",
+			reqBody: map[string]string{
+				"email":    "test@example.com",
+				"password": "password123",
+			},
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetUserByEmail(gomock.Any(), "test@example.com").Return(testUser, nil).Times(1)
+				db.EXPECT().LockUserForUpdate(gomock.Any(), testUser.ID).Return(database.User{}, sql.ErrNoRows).Times(1)
+			},
+			expectedCode: http.StatusUnauthorized,
+		},
+		{
+			name: "User lock error is 500",
+			reqBody: map[string]string{
+				"email":    "test@example.com",
+				"password": "password123",
+			},
+			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetUserByEmail(gomock.Any(), "test@example.com").Return(testUser, nil).Times(1)
+				db.EXPECT().LockUserForUpdate(gomock.Any(), testUser.ID).Return(database.User{}, errors.New("connection reset")).Times(1)
+			},
+			expectedCode: http.StatusInternalServerError,
 		},
 		{
 			name: "User Not Found",
@@ -79,6 +132,7 @@ func TestHandlerLogin(t *testing.T) {
 				userRequiresChange := testUser
 				userRequiresChange.RequiresPasswordChange = true
 				db.EXPECT().GetUserByEmail(gomock.Any(), "test@example.com").Return(userRequiresChange, nil).Times(1)
+				db.EXPECT().LockUserForUpdate(gomock.Any(), testUser.ID).Return(userRequiresChange, nil).Times(1)
 			},
 			expectedCode: http.StatusForbidden,
 		},
@@ -91,7 +145,7 @@ func TestHandlerLogin(t *testing.T) {
 
 			testDB := database.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
-			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
+			cfg := &apiConfig{DB: testDB, runTx: passthroughTx(testDB), Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
 
 			bodyBytes, _ := json.Marshal(tc.reqBody)
 			req := httptest.NewRequest("POST", "/api/login", bytes.NewReader(bodyBytes))
@@ -133,8 +187,9 @@ func TestHandlerRefresh(t *testing.T) {
 			name:        "Success",
 			tokenHeader: "Bearer valid_refresh_token",
 			setupMocks: func(db *database.MockQuerier) {
+				db.EXPECT().GetRefreshToken(gomock.Any(), auth.HashOpaqueToken("valid_refresh_token")).Return(validToken, nil).Times(1)
+				db.EXPECT().LockUserForUpdate(gomock.Any(), testUser.ID).Return(testUser, nil).Times(1)
 				db.EXPECT().ClaimRefreshToken(gomock.Any(), auth.HashOpaqueToken("valid_refresh_token")).Return(validToken, nil).Times(1)
-				db.EXPECT().GetUserById(gomock.Any(), testUser.ID).Return(testUser, nil).Times(1)
 				db.EXPECT().CreateRefreshToken(gomock.Any(), gomock.Any()).Return(database.RefreshToken{}, nil).Times(1)
 			},
 			expectedCode: http.StatusOK,
@@ -149,7 +204,6 @@ func TestHandlerRefresh(t *testing.T) {
 			name:        "Invalid Token",
 			tokenHeader: "Bearer invalid_token",
 			setupMocks: func(db *database.MockQuerier) {
-				db.EXPECT().ClaimRefreshToken(gomock.Any(), auth.HashOpaqueToken("invalid_token")).Return(database.RefreshToken{}, sql.ErrNoRows).Times(1)
 				db.EXPECT().GetRefreshToken(gomock.Any(), auth.HashOpaqueToken("invalid_token")).Return(database.RefreshToken{}, sql.ErrNoRows).Times(1)
 			},
 			expectedCode: http.StatusUnauthorized,
@@ -158,14 +212,16 @@ func TestHandlerRefresh(t *testing.T) {
 			name:        "Reuse Detected",
 			tokenHeader: "Bearer reused_token",
 			setupMocks: func(db *database.MockQuerier) {
-				db.EXPECT().ClaimRefreshToken(gomock.Any(), auth.HashOpaqueToken("reused_token")).Return(database.RefreshToken{}, sql.ErrNoRows).Times(1)
 				db.EXPECT().GetRefreshToken(gomock.Any(), auth.HashOpaqueToken("reused_token")).Return(database.RefreshToken{
 					TokenHash: auth.HashOpaqueToken("reused_token"),
 					UserID:    testUser.ID,
 					ExpiresAt: time.Now().Add(time.Hour),
 					RevokedAt: sql.NullTime{Time: time.Now(), Valid: true},
-				}, nil).Times(1)
+				}, nil).Times(3)
+				db.EXPECT().LockUserForUpdate(gomock.Any(), testUser.ID).Return(testUser, nil).Times(2)
+				db.EXPECT().ClaimRefreshToken(gomock.Any(), auth.HashOpaqueToken("reused_token")).Return(database.RefreshToken{}, sql.ErrNoRows).Times(1)
 				db.EXPECT().RevokeAllRefreshTokensForUser(gomock.Any(), testUser.ID).Return(nil).Times(1)
+				db.EXPECT().BumpUserTokenVersion(gomock.Any(), testUser.ID).Return(nil).Times(1)
 			},
 			expectedCode: http.StatusUnauthorized,
 		},
@@ -273,11 +329,28 @@ func TestHandlerChangeInitialPassword(t *testing.T) {
 			},
 			setupMocks: func(db *database.MockQuerier) {
 				db.EXPECT().GetUserByEmail(gomock.Any(), "test@example.com").Return(testUser, nil).Times(1)
+				db.EXPECT().LockUserForUpdate(gomock.Any(), testUser.ID).Return(testUser, nil).Times(1)
 				db.EXPECT().UpdateUserPassword(gomock.Any(), gomock.Any()).Return(testUser, nil).Times(1)
-				db.EXPECT().RevokeAllRefreshTokensForUser(gomock.Any(), testUser.ID).Return(nil).Times(1)
+				db.EXPECT().DeleteUnusedPasswordResetTokensForUser(gomock.Any(), testUser.ID).Return(nil).Times(1)
+				db.EXPECT().DeleteRefreshTokensForUser(gomock.Any(), testUser.ID).Return(nil).Times(1)
 				db.EXPECT().CreateRefreshToken(gomock.Any(), gomock.Any()).Return(database.RefreshToken{}, nil).Times(1)
 			},
 			expectedCode: http.StatusOK,
+		},
+		{
+			name: "Password changed after the check is 401 and writes nothing",
+			reqBody: map[string]string{
+				"email":        "test@example.com",
+				"old_password": "Oldpass1!",
+				"new_password": "Newpass1!",
+			},
+			setupMocks: func(db *database.MockQuerier) {
+				changed := testUser
+				changed.HashedPassword = "$2a$10$another"
+				db.EXPECT().GetUserByEmail(gomock.Any(), "test@example.com").Return(testUser, nil).Times(1)
+				db.EXPECT().LockUserForUpdate(gomock.Any(), testUser.ID).Return(changed, nil).Times(1)
+			},
+			expectedCode: http.StatusUnauthorized,
 		},
 	}
 
@@ -336,12 +409,14 @@ func TestHandlerForgotPassword(t *testing.T) {
 				testDB.EXPECT().GetUserByEmail(gomock.Any(), tc.email).Return(database.User{}, sql.ErrNoRows).Times(1)
 			} else {
 				testDB.EXPECT().GetUserByEmail(gomock.Any(), tc.email).Return(testUser, nil).Times(1)
+				testDB.EXPECT().LockUserForUpdate(gomock.Any(), testUser.ID).Return(testUser, nil).Times(1)
 				testDB.EXPECT().DeleteUnusedPasswordResetTokensForUser(gomock.Any(), testUser.ID).Return(nil).Times(1)
 				testDB.EXPECT().CreatePasswordResetToken(gomock.Any(), gomock.Any()).Return(database.PasswordResetToken{}, nil).Times(1)
 			}
 			mailer := &stubMailer{err: tc.smtpErr}
 			cfg := &apiConfig{
 				DB:         testDB,
+				runTx:      passthroughTx(testDB),
 				Logger:     slog.New(slog.NewJSONHandler(io.Discard, nil)),
 				JWTSecret:  "secret",
 				CorsOrigin: "http://localhost:8081",
@@ -424,9 +499,12 @@ func TestHandlerResetPassword(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 		testDB := database.NewMockQuerier(ctrl)
+		testDB.EXPECT().GetPasswordResetTokenUser(gomock.Any(), gomock.Any()).Return(testUser.ID, nil).Times(1)
+		testDB.EXPECT().LockUserForUpdate(gomock.Any(), testUser.ID).Return(testUser, nil).Times(1)
 		testDB.EXPECT().ConsumePasswordResetToken(gomock.Any(), gomock.Any()).Return(database.PasswordResetToken{UserID: testUser.ID}, nil).Times(1)
 		testDB.EXPECT().UpdateUserPassword(gomock.Any(), gomock.Any()).Return(testUser, nil).Times(1)
-		testDB.EXPECT().RevokeAllRefreshTokensForUser(gomock.Any(), testUser.ID).Return(nil).Times(1)
+		testDB.EXPECT().DeleteUnusedPasswordResetTokensForUser(gomock.Any(), testUser.ID).Return(nil).Times(1)
+		testDB.EXPECT().DeleteRefreshTokensForUser(gomock.Any(), testUser.ID).Return(nil).Times(1)
 		testDB.EXPECT().CreateRefreshToken(gomock.Any(), gomock.Any()).Return(database.RefreshToken{}, nil).Times(1)
 		cfg := &apiConfig{DB: testDB, runTx: passthroughTx(testDB), Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
 
@@ -444,7 +522,7 @@ func TestHandlerResetPassword(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 		testDB := database.NewMockQuerier(ctrl)
-		testDB.EXPECT().ConsumePasswordResetToken(gomock.Any(), gomock.Any()).Return(database.PasswordResetToken{}, sql.ErrNoRows).Times(1)
+		testDB.EXPECT().GetPasswordResetTokenUser(gomock.Any(), gomock.Any()).Return(uuid.Nil, sql.ErrNoRows).Times(1)
 		cfg := &apiConfig{DB: testDB, runTx: passthroughTx(testDB), Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
 
 		bodyBytes, _ := json.Marshal(map[string]string{"token": "nope", "new_password": "Newpass1!"})
@@ -477,7 +555,7 @@ func TestHandlerResetPassword(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 		testDB := database.NewMockQuerier(ctrl)
-		testDB.EXPECT().ConsumePasswordResetToken(gomock.Any(), auth.HashOpaqueToken("raw-reset-token")).Return(database.PasswordResetToken{}, sql.ErrNoRows).Times(1)
+		testDB.EXPECT().GetPasswordResetTokenUser(gomock.Any(), auth.HashOpaqueToken("raw-reset-token")).Return(uuid.Nil, sql.ErrNoRows).Times(1)
 		cfg := &apiConfig{DB: testDB, runTx: passthroughTx(testDB), Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
 
 		bodyBytes, _ := json.Marshal(map[string]string{"token": " raw-reset-token ", "new_password": "Newpass1!"})

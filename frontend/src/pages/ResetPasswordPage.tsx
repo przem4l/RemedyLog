@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router";
 
 import { useAuth } from "../auth/AuthProvider";
 import { BrandWordmark } from "../components/BrandWordmark";
@@ -10,16 +10,34 @@ import {
   usePasswordPolicy,
 } from "../auth/password";
 import { PasswordRequirements } from "../components/PasswordRequirements";
+import { takeResetToken } from "../auth/resetToken";
 
 export function ResetPasswordPage() {
   const { user, ready, resetPassword } = useAuth();
   const navigate = useNavigate();
-  const [params] = useSearchParams();
-  const token = params.get("token")?.trim() ?? "";
+  const location = useLocation();
+  // Read once; the effect below then removes the token from the URL.
+  const [token] = useState(() => takeResetToken(location.search).token);
   const [newPassword, setNewPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const policy = usePasswordPolicy();
+
+  // Strip the token only once the form will show. A signed-in user is sent
+  // to "/" below, which already drops it; navigating here as well would run
+  // after <Navigate> and put them back on a blank /reset-password.
+  useEffect(() => {
+    if (!ready || user) {
+      return;
+    }
+    const split = takeResetToken(location.search);
+    if (split.hadToken) {
+      navigate(
+        { pathname: location.pathname, search: split.search, hash: location.hash },
+        { replace: true },
+      );
+    }
+  }, [ready, user, location.pathname, location.search, location.hash, navigate]);
 
   if (!ready) {
     return null;

@@ -148,7 +148,7 @@ func (f *matrixFix) do(caller, method string, req matrixReq) matrixRes {
 		hr.Header.Set("Content-Type", contentType)
 	}
 	if caller != callerAnon {
-		token, err := auth.MakeJWT(f.id(caller), pgEnvJWTSecret, time.Hour)
+		token, err := auth.MakeJWT(f.id(caller), 0, pgEnvJWTSecret, time.Hour)
 		if err != nil {
 			f.e.t.Fatalf("jwt: %v", err)
 		}

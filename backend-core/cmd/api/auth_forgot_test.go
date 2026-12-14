@@ -89,6 +89,7 @@ func TestForgotPasswordResponsePath(t *testing.T) {
 	bg := &bgTracker{}
 	cfg := &apiConfig{
 		DB:            db,
+		runTx:         passthroughTx(db),
 		Logger:        slog.New(slog.NewJSONHandler(io.Discard, nil)),
 		JWTSecret:     "secret",
 		CorsOrigin:    "http://localhost:8081",
@@ -111,6 +112,7 @@ func TestForgotPasswordResponsePath(t *testing.T) {
 	var bgReqID string
 	db.EXPECT().GetUserByEmail(gomock.Any(), known.Email).Return(known, nil)
 	gomock.InOrder(
+		db.EXPECT().LockUserForUpdate(gomock.Any(), known.ID).Return(known, nil),
 		db.EXPECT().DeleteUnusedPasswordResetTokensForUser(gomock.Any(), known.ID).DoAndReturn(func(context.Context, uuid.UUID) error {
 			<-release
 			return nil

@@ -42,7 +42,7 @@ func bootstrapAdmin(ctx context.Context, db database.Querier, email, password st
 		return fmt.Errorf("bootstrap admin: %w", err)
 	}
 
-	hashed, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hashed, err := bcrypt.GenerateFromPassword([]byte(password), passwordHashCost)
 	if err != nil {
 		return fmt.Errorf("bootstrap admin: hash password: %w", err)
 	}

@@ -184,7 +184,7 @@ func (e *pgEnv) do(method, path string, caller database.User, body any) (int, []
 	if err != nil {
 		e.t.Fatalf("new request: %v", err)
 	}
-	token, err := auth.MakeJWT(caller.ID, pgEnvJWTSecret, time.Hour)
+	token, err := auth.MakeJWT(caller.ID, caller.TokenVersion, pgEnvJWTSecret, time.Hour)
 	if err != nil {
 		e.t.Fatalf("jwt: %v", err)
 	}

@@ -67,6 +67,18 @@ func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshToken
 	return i, err
 }
 
+const deleteRefreshTokensForUser = `-- name: DeleteRefreshTokensForUser :exec
+DELETE FROM refresh_tokens
+WHERE user_id = $1
+`
+
+// Used on a password change: a pre-change token is then unknown (plain 401),
+// not revoked, so presenting it later is not treated as reuse.
+func (q *Queries) DeleteRefreshTokensForUser(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, deleteRefreshTokensForUser, userID)
+	return err
+}
+
 const getRefreshToken = `-- name: GetRefreshToken :one
 SELECT token_hash, created_at, updated_at, user_id, expires_at, revoked_at FROM refresh_tokens
 WHERE token_hash = $1
