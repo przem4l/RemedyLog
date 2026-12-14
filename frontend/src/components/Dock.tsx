@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavLink, useLocation } from "react-router";
 
 import { BrandWordmark } from "./BrandWordmark";
@@ -108,6 +108,13 @@ export function Dock({ role }: { role: string }) {
   const location = useLocation();
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const open = menuFor === location.pathname;
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const nav = useRef<HTMLElement>(null);
+
+  function closeMenu() {
+    setMenuFor(null);
+    menuButton.current?.focus();
+  }
 
   useEffect(() => {
     if (!open) {
@@ -116,9 +123,10 @@ export function Dock({ role }: { role: string }) {
     if (window.matchMedia("(min-width: 768px)").matches) {
       return;
     }
+    nav.current?.querySelector<HTMLElement>(".dock-link")?.focus();
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        setMenuFor(null);
+        closeMenu();
       }
     }
     document.addEventListener("keydown", onKey);
@@ -133,6 +141,7 @@ export function Dock({ role }: { role: string }) {
   return (
     <>
       <button
+        ref={menuButton}
         className="dock-open"
         type="button"
         aria-expanded={open}
@@ -147,10 +156,10 @@ export function Dock({ role }: { role: string }) {
           className="dock-backdrop"
           type="button"
           aria-label="Close menu"
-          onClick={() => setMenuFor(null)}
+          onClick={closeMenu}
         />
       ) : null}
-      <nav id="app-dock" className={open ? "dock open" : "dock"} aria-label="Main">
+      <nav ref={nav} id="app-dock" className={open ? "dock open" : "dock"} aria-label="Main">
         <p className="dock-brand">
           <BrandWordmark />
         </p>

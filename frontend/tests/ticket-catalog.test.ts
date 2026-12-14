@@ -12,9 +12,12 @@ import {
   suggestionConfidencePct,
   suggestionHintText,
   suggestionIsWeak,
+  suggestionStatusText,
   ticketCatalog,
   ticketCategoryNames,
   ticketPriorities,
+  isTerminalStatus,
+  terminalTicketStatuses,
   ticketStatuses,
 } from "../src/tickets/catalog";
 
@@ -94,5 +97,33 @@ describe("ticket catalog", () => {
         false,
       ),
     ).toBe("Suggested category: Hardware · Printer · 81%");
+  });
+});
+
+describe("terminal ticket statuses", () => {
+  it("are Solved, Client Approved and Closed, as in the API", () => {
+    expect(terminalTicketStatuses).toEqual(["Solved", "Client Approved", "Closed"]);
+    expect(ticketStatuses.filter((status) => !isTerminalStatus(status))).toEqual(["Open"]);
+  });
+
+  it("treats an unknown status as active", () => {
+    expect(isTerminalStatus("Pending")).toBe(false);
+  });
+});
+
+describe("suggestion status text", () => {
+  it("names the suggested category in the status text even when applied", () => {
+    expect(
+      suggestionStatusText(
+        { category: "Hardware", subcategory: "Printer", category_confidence: 0.81 },
+        true,
+      ),
+    ).toBe("Suggested category applied: Hardware · Printer, 81% confidence");
+    expect(suggestionStatusText({ category: "Network", subcategory: "Wifi" }, false)).toBe(
+      "Suggested category: Network · Wifi",
+    );
+    expect(suggestionStatusText({ category: "Other", category_confidence: 0.22 }, true)).toBe(
+      "Suggested category applied: Other (low confidence, 22%)",
+    );
   });
 });

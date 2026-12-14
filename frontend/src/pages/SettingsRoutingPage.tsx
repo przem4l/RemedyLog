@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { Select } from "../components/Select";
 import { SettingsActions } from "../components/SettingsActions";
+import { focusFirstField } from "../components/focus";
 import { useConfirmAction } from "../components/useConfirmAction";
 import { formatRole } from "../rbac";
 import {
@@ -15,6 +16,7 @@ import {
 import { userRoles, type UserRoleFilter } from "../settings/users";
 import { subcategoriesFor, ticketCategoryNames } from "../tickets/catalog";
 import type { RoutingRule, User } from "../types/api";
+import { userPickerOptions } from "../users/display";
 
 export function SettingsRoutingPage() {
   const { client } = useAuth();
@@ -33,6 +35,9 @@ export function SettingsRoutingPage() {
   const [searchSubcategory, setSearchSubcategory] = useState("");
   const [roleFilter, setRoleFilter] = useState<UserRoleFilter>("all");
   const { request, dialog } = useConfirmAction(busy);
+  const formRef = useRef<HTMLFormElement>(null);
+  const openRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
   const assignees = useMemo(() => routingAssignees(users), [users]);
   const subs = useMemo(() => subcategoriesFor(category), [category]);
   const searchSubs = useMemo(() => subcategoriesFor(searchCategory), [searchCategory]);
@@ -56,8 +61,6 @@ export function SettingsRoutingPage() {
         }
         setRules(nextRules);
         setUsers(nextUsers);
-        const staff = routingAssignees(nextUsers);
-        setAssignedTo((current) => current || staff[0]?.id || "");
       } catch (err) {
         if (!cancelled) {
           setListError(err instanceof ApiError ? err.message : "Couldn't load routing.");
@@ -71,6 +74,15 @@ export function SettingsRoutingPage() {
       cancelled = true;
     };
   }, [client]);
+
+  useEffect(() => {
+    if (createOpen) {
+      focusFirstField(formRef.current);
+    } else if (wasOpen.current) {
+      openRef.current?.focus();
+    }
+    wasOpen.current = createOpen;
+  }, [createOpen]);
 
   function pickCategory(next: (typeof ticketCategoryNames)[number]) {
     setCategory(next);
@@ -86,6 +98,7 @@ export function SettingsRoutingPage() {
     setCreateOpen(false);
     setCategory(ticketCategoryNames[0]);
     setSubcategory("");
+    setAssignedTo("");
     setError("");
   }
 
@@ -144,6 +157,7 @@ export function SettingsRoutingPage() {
         </div>
         {!createOpen ? (
           <button
+            ref={openRef}
             className="pill ticket-create-submit"
             type="button"
             onClick={() => {
@@ -159,15 +173,24 @@ export function SettingsRoutingPage() {
       <p className="muted">
         Delete removes the rule; new tickets in that category go to the inbox.
       </p>
-      {error ? <p className="error">{error}</p> : null}
-      {flash ? <p className="muted">{flash}</p> : null}
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {flash ? (
+        <p className="muted" role="status">
+          {flash}
+        </p>
+      ) : null}
       {createOpen ? (
         <section className="user-create">
           <h2 className="ticket-section">Create rule</h2>
-          <form className="handover-form ticket-panel" onSubmit={onSubmit}>
+          <form ref={formRef} className="handover-form ticket-panel" onSubmit={onSubmit}>
             <label className="field">
               <span>Category</span>
               <Select
+                label="Category"
                 value={category}
                 onChange={(next) => pickCategory(next as (typeof ticketCategoryNames)[number])}
                 options={ticketCategoryNames.map((name) => ({ value: name, label: name }))}
@@ -176,6 +199,7 @@ export function SettingsRoutingPage() {
             <label className="field">
               <span>Subcategory</span>
               <Select
+                label="Subcategory"
                 value={subcategory}
                 onChange={setSubcategory}
                 disabled={subs.length === 0}
@@ -188,9 +212,10 @@ export function SettingsRoutingPage() {
             <label className="field">
               <span>Assignee</span>
               <Select
+                label="Assignee"
                 value={assignedTo}
                 onChange={setAssignedTo}
-                options={assignees.map((user) => ({ value: user.id, label: user.email }))}
+                options={userPickerOptions(assignees)}
               />
             </label>
             <div className="settings-actions">
@@ -214,8 +239,16 @@ export function SettingsRoutingPage() {
         </section>
       ) : null}
       <section>
-        {rules === null && !listError ? <p className="muted">Loading…</p> : null}
-        {listError ? <p className="error">{listError}</p> : null}
+        {rules === null && !listError ? (
+          <p className="muted" role="status">
+            Loading…
+          </p>
+        ) : null}
+        {listError ? (
+          <p className="error" role="alert">
+            {listError}
+          </p>
+        ) : null}
         {rules ? (
           <>
             <div className="users-toolbar">
@@ -254,6 +287,7 @@ export function SettingsRoutingPage() {
                 <label className="field">
                   <span>Search by category</span>
                   <Select
+                    label="Search by category"
                     value={searchCategory}
                     onChange={pickSearchCategory}
                     options={[
@@ -265,6 +299,7 @@ export function SettingsRoutingPage() {
                 <label className="field">
                   <span>Search by subcategory</span>
                   <Select
+                    label="Search by subcategory"
                     value={searchSubcategory}
                     onChange={setSearchSubcategory}
                     disabled={searchSubs.length === 0}

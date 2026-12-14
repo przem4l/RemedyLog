@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatBreachRate,
   parseQueueSearch,
+  queueCountText,
   queueFiltersFor,
   queueListOptions,
   queueMetrics,
@@ -249,5 +250,16 @@ describe("queue poll", () => {
     const current = [ticket({ id: "old" })];
     const next = [ticket({ id: "new" })];
     expect(queueTicketsAfterPoll(current, next, true)).toBe(next);
+  });
+});
+
+describe("queueCountText", () => {
+  it("announces how many tickets are shown", () => {
+    expect(queueCountText(1, false)).toBe("1 ticket shown.");
+    expect(queueCountText(25, true)).toBe("25 tickets shown, more available.");
+  });
+
+  it("stays silent for an empty list, which has its own empty-state text", () => {
+    expect(queueCountText(0, false)).toBe("");
   });
 });

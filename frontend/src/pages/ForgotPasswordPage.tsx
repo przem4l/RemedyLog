@@ -48,8 +48,16 @@ export function ForgotPasswordPage() {
         </p>
         <h1 className="auth-title">Forgot password</h1>
         <form onSubmit={(event) => void onSubmit(event)}>
-          {error ? <p className="error">{error}</p> : null}
-          {message ? <p className="muted">{message}</p> : null}
+          {error ? (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          ) : null}
+          {message ? (
+            <p className="muted" role="status">
+              {message}
+            </p>
+          ) : null}
           <label className="field">
             <span>Email</span>
             <input

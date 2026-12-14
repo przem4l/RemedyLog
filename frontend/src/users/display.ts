@@ -23,3 +23,13 @@ export function formatPerson(
   }
   return `${name} (${shortId(id)})`;
 }
+
+/** Options for an assignee/user picker; the empty first entry means nothing is chosen yet. */
+export function userPickerOptions(
+  users: { id: string; email: string }[],
+): { value: string; label: string }[] {
+  return [
+    { value: "", label: "Choose…" },
+    ...users.map((user) => ({ value: user.id, label: user.email })),
+  ];
+}

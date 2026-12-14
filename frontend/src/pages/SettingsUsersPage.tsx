@@ -1,10 +1,12 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 
+import { fieldErrorProps } from "../a11y";
 import { ApiError } from "../api/client";
 import { isPasswordValid, passwordRequirementsMessage, usePasswordPolicy } from "../auth/password";
 import { useAuth } from "../auth/AuthProvider";
 import { PasswordRequirements } from "../components/PasswordRequirements";
+import { focusFirstField } from "../components/focus";
 import { Select } from "../components/Select";
 import { SettingsActions } from "../components/SettingsActions";
 import { useConfirmAction } from "../components/useConfirmAction";
@@ -36,6 +38,11 @@ export function SettingsUsersPage() {
   const [roleFilter, setRoleFilter] = useState<UserRoleFilter>("all");
   const { request, dialog } = useConfirmAction(busy);
   const policy = usePasswordPolicy();
+  const errorId = useId();
+  const rulesId = useId();
+  const formRef = useRef<HTMLFormElement>(null);
+  const openRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
   const visible = users ? filterUsers(users, searchEmail, searchId, roleFilter) : [];
 
   useEffect(() => {
@@ -63,6 +70,16 @@ export function SettingsUsersPage() {
       cancelled = true;
     };
   }, [client]);
+
+  // "Create account" swaps with the form: focus its first field, then return to the button.
+  useEffect(() => {
+    if (createOpen) {
+      focusFirstField(formRef.current);
+    } else if (wasOpen.current) {
+      openRef.current?.focus();
+    }
+    wasOpen.current = createOpen;
+  }, [createOpen]);
 
   function closeCreate() {
     setCreateOpen(false);
@@ -134,6 +151,7 @@ export function SettingsUsersPage() {
         </div>
         {!createOpen ? (
           <button
+            ref={openRef}
             className="pill ticket-create-submit"
             type="button"
             onClick={() => {
@@ -146,13 +164,21 @@ export function SettingsUsersPage() {
           </button>
         ) : null}
       </div>
-      {error ? <p className="error">{error}</p> : null}
-      {flash ? <p className="muted">{flash}</p> : null}
+      {error ? (
+        <p className="error" role="alert" id={errorId}>
+          {error}
+        </p>
+      ) : null}
+      {flash ? (
+        <p className="muted" role="status">
+          {flash}
+        </p>
+      ) : null}
       {createOpen ? (
         <section className="user-create">
           <h2 className="ticket-section">Create account</h2>
           <p className="muted">New users must change password at first login.</p>
-          <form className="handover-form ticket-panel" onSubmit={onSubmit}>
+          <form ref={formRef} className="handover-form ticket-panel" onSubmit={onSubmit}>
             <label className="field">
               <span>Email</span>
               <input
@@ -167,15 +193,17 @@ export function SettingsUsersPage() {
               <input
                 type="password"
                 autoComplete="new-password"
+                {...fieldErrorProps(errorId, error === passwordRequirementsMessage, rulesId)}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 required
               />
             </label>
-            <PasswordRequirements password={password} />
+            <PasswordRequirements id={rulesId} password={password} />
             <label className="field">
               <span>Role</span>
               <Select
+                label="Role"
                 value={role}
                 onChange={(next) => setRole(next as (typeof userRoles)[number])}
                 options={userRoles.map((name) => ({ value: name, label: formatRole(name) }))}
@@ -198,8 +226,16 @@ export function SettingsUsersPage() {
         </section>
       ) : null}
       <section>
-        {users === null && !listError ? <p className="muted">Loading…</p> : null}
-        {listError ? <p className="error">{listError}</p> : null}
+        {users === null && !listError ? (
+          <p className="muted" role="status">
+            Loading…
+          </p>
+        ) : null}
+        {listError ? (
+          <p className="error" role="alert">
+            {listError}
+          </p>
+        ) : null}
         {users ? (
           <>
             <div className="users-toolbar">
@@ -275,6 +311,7 @@ export function SettingsUsersPage() {
                       <label className="user-role">
                         <span>Role</span>
                         <Select
+                          label={`Role for ${user.email}`}
                           value={user.role}
                           disabled={busy}
                           onChange={(next) => changeRole(user, next)}

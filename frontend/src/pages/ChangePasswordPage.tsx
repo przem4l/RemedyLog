@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 
+import { fieldErrorProps } from "../a11y";
 import { useAuth } from "../auth/AuthProvider";
 import { BrandWordmark } from "../components/BrandWordmark";
 import {
@@ -21,6 +22,8 @@ export function ChangePasswordPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const policy = usePasswordPolicy();
+  const errorId = useId();
+  const rulesId = useId();
 
   if (!ready) {
     return null;
@@ -55,7 +58,11 @@ export function ChangePasswordPage() {
         </p>
         <h1 className="auth-title">Update password</h1>
         <form onSubmit={(event) => void onSubmit(event)}>
-          {error ? <p className="error">{error}</p> : null}
+          {error ? (
+            <p className="error" role="alert" id={errorId}>
+              {error}
+            </p>
+          ) : null}
           <label className="field">
             <span>Email</span>
             <input
@@ -81,12 +88,13 @@ export function ChangePasswordPage() {
             <input
               type="password"
               autoComplete="new-password"
+              {...fieldErrorProps(errorId, error === passwordRequirementsMessage, rulesId)}
               value={newPassword}
               onChange={(event) => setNewPassword(event.target.value)}
               required
             />
           </label>
-          <PasswordRequirements password={newPassword} />
+          <PasswordRequirements id={rulesId} password={newPassword} />
           <button className="pill" type="submit" disabled={busy}>
             Update
           </button>

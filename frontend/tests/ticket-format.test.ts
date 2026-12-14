@@ -6,7 +6,6 @@ import {
   formatTicketMeta,
   shortId,
   slaKind,
-  statusProgress,
   ticketDetailMetrics,
 } from "../src/tickets/format";
 import type { Ticket } from "../src/types/api";
@@ -31,13 +30,6 @@ function ticket(overrides: Partial<Ticket> = {}): Ticket {
 const now = new Date("2026-09-08T12:00:00Z");
 
 describe("ticket format", () => {
-  it("maps workflow status to a 3/3 analog", () => {
-    expect(statusProgress("Open")).toBe("1/3");
-    expect(statusProgress("Solved")).toBe("2/3");
-    expect(statusProgress("Client Approved")).toBe("2/3");
-    expect(statusProgress("Closed")).toBe("3/3");
-  });
-
   it("shows remaining SLA, breach, and paused", () => {
     expect(formatSlaLabel(ticket({ sla_deadline: "2026-09-08T15:00:00Z" }), now)).toBe("3h left");
     expect(formatSlaLabel(ticket({ sla_deadline: "2026-09-08T12:20:00Z" }), now)).toBe("20m left");
@@ -63,9 +55,12 @@ describe("ticket format", () => {
     }
   });
 
-  it("joins priority, category, SLA, and progress", () => {
+  it("joins priority, category, SLA, and status name", () => {
     expect(formatTicketMeta(ticket({ sla_deadline: "2026-09-08T15:00:00Z" }), now)).toBe(
-      "High · Hardware/Printer · 3h left · 1/3",
+      "High · Hardware/Printer · 3h left · Open",
+    );
+    expect(formatTicketMeta(ticket({ status: "Client Approved" }), now)).toBe(
+      "High · Hardware/Printer · Client Approved",
     );
   });
 

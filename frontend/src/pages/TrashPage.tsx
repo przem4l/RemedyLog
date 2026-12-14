@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 
 import { ApiError } from "../api/client";
@@ -6,6 +6,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { Select } from "../components/Select";
 import { TicketActions } from "../components/TicketActions";
 import { TicketRow } from "../components/TicketRow";
+import { focusFirstField } from "../components/focus";
 import { useConfirmAction } from "../components/useConfirmAction";
 import { ticketCategoryNames, ticketPriorities, ticketStatuses } from "../tickets/catalog";
 import { queueSearchDebounceMs } from "../tickets/metrics";
@@ -52,6 +53,23 @@ export function TrashPage() {
   const draft = typed && typed.q === query.q ? typed.value : query.q;
   const viewer = user ?? { id: "", role: "client" };
   const { request, dialog } = useConfirmAction(busy || Boolean(busyId));
+  const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const deletePickRef = useRef<HTMLButtonElement>(null);
+  const restorePickRef = useRef<HTMLButtonElement>(null);
+  const cancelPickRef = useRef<HTMLButtonElement>(null);
+  const lastPicking = useRef<"delete" | "restore" | null>(null);
+
+  // Entering or leaving select mode swaps the head buttons; keep focus off <body>.
+  useEffect(() => {
+    if (picking) {
+      focusFirstField(listRef.current, cancelPickRef.current);
+    } else if (lastPicking.current) {
+      const entry = lastPicking.current === "restore" ? restorePickRef : deletePickRef;
+      (entry.current ?? searchRef.current)?.focus();
+    }
+    lastPicking.current = picking;
+  }, [picking]);
 
   function setQuery(patch: Partial<TrashQuery>, replace = false) {
     setSearchParams(writeTrashSearch({ ...query, ...patch }), { replace });
@@ -100,6 +118,7 @@ export function TrashPage() {
   function clearSearch() {
     setTyped({ value: "", q: query.q });
     setQuery({ q: "" }, true);
+    searchRef.current?.focus();
   }
 
   async function onAction(ticket: Ticket, action: TicketActionId) {
@@ -247,13 +266,19 @@ export function TrashPage() {
             >
               Select visible
             </button>
-            <button className="pill pill-inline" type="button" onClick={stopPicking}>
+            <button
+              ref={cancelPickRef}
+              className="pill pill-inline"
+              type="button"
+              onClick={stopPicking}
+            >
               Cancel
             </button>
           </div>
         ) : tickets && tickets.length > 0 ? (
           <div className="page-head-actions">
             <button
+              ref={deletePickRef}
               className="pill ticket-create-submit"
               type="button"
               disabled={busy || Boolean(busyId)}
@@ -262,6 +287,7 @@ export function TrashPage() {
               Delete
             </button>
             <button
+              ref={restorePickRef}
               className="pill ticket-create-submit pill-ok"
               type="button"
               disabled={busy || Boolean(busyId)}
@@ -272,12 +298,17 @@ export function TrashPage() {
           </div>
         ) : null}
       </div>
-      {flash ? <p className="muted">{flash}</p> : null}
+      {flash ? (
+        <p className="muted" role="status">
+          {flash}
+        </p>
+      ) : null}
       <section className="queue-controls" aria-label="Trash controls">
         <div className="queue-search field">
           <label htmlFor="trash-search">Search</label>
           <div className="queue-search-wrap">
             <input
+              ref={searchRef}
               id="trash-search"
               type="search"
               value={draft}
@@ -302,6 +333,7 @@ export function TrashPage() {
           <label className="field">
             <span>Status</span>
             <Select
+              label="Status"
               value={query.status}
               onChange={(next) => setQuery({ status: next })}
               options={[facetAll, ...ticketStatuses.map((name) => ({ value: name, label: name }))]}
@@ -310,6 +342,7 @@ export function TrashPage() {
           <label className="field">
             <span>Priority</span>
             <Select
+              label="Priority"
               value={query.priority}
               onChange={(next) => setQuery({ priority: next })}
               options={[
@@ -321,6 +354,7 @@ export function TrashPage() {
           <label className="field">
             <span>Category</span>
             <Select
+              label="Category"
               value={query.category}
               onChange={(next) => setQuery({ category: next })}
               options={[
@@ -332,6 +366,7 @@ export function TrashPage() {
           <label className="field">
             <span>Sort</span>
             <Select
+              label="Sort"
               value={query.sort}
               onChange={(next) => setQuery({ sort: next as TrashSort })}
               options={trashSorts.map((item) => ({ value: item.id, label: item.label }))}
@@ -339,14 +374,28 @@ export function TrashPage() {
           </label>
         </div>
       </section>
-      {error ? <p className="error">{error}</p> : null}
-      {actionError ? <p className="error">{actionError}</p> : null}
-      {tickets === null ? <p className="muted">Loading…</p> : null}
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {actionError ? (
+        <p className="error" role="alert">
+          {actionError}
+        </p>
+      ) : null}
+      {tickets === null ? (
+        <p className="muted" role="status">
+          Loading…
+        </p>
+      ) : null}
       {tickets && tickets.length === 0 && !error ? (
-        <p className="queue-empty muted">{trashEmptyMessage(query)}</p>
+        <p className="queue-empty muted" role="status">
+          {trashEmptyMessage(query)}
+        </p>
       ) : null}
       {tickets && tickets.length > 0 ? (
-        <ul className="ticket-list">
+        <ul className="ticket-list" ref={listRef}>
           {tickets.map((ticket) => {
             const actions = ticketActions(ticket, viewer);
             return (

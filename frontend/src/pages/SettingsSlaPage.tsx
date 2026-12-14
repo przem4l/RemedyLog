@@ -93,15 +93,27 @@ export function SettingsSlaPage() {
       <div className="page-col">
         <h1 className="queue-title">SLA</h1>
         <p className="muted">Changing a deadline recalculates open unassigned tickets.</p>
-        {error ? <p className="error">{error}</p> : null}
-        {flash ? <p className="muted">{flash}</p> : null}
-        {hours === null && !error ? <p className="muted">Loading…</p> : null}
+        {error ? (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {flash ? (
+          <p className="muted" role="status">
+            {flash}
+          </p>
+        ) : null}
+        {hours === null && !error ? (
+          <p className="muted" role="status">
+            Loading…
+          </p>
+        ) : null}
         {hours ? (
           <form className="settings-form" onSubmit={onSubmit}>
             <div className="ticket-panel">
               {slaPriorities.map((priority) => (
                 <label className="field" key={priority}>
-                  <span>{priority}</span>
+                  <span>{priority} (business hours)</span>
                   <NumberField
                     min={1}
                     step={1}

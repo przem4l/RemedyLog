@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { Select } from "../components/Select";
 import { SettingsActions } from "../components/SettingsActions";
+import { focusFirstField } from "../components/focus";
 import { useConfirmAction } from "../components/useConfirmAction";
 import { formatRole } from "../rbac";
 import { routingAssigneeLabel, routingAssignees } from "../settings/routing";
 import { userRoles, type UserRoleFilter } from "../settings/users";
 import { filterVipRoutings, vipClients } from "../settings/vip";
 import type { User, VIPRouting } from "../types/api";
+import { userPickerOptions } from "../users/display";
 
 export function SettingsVipPage() {
   const { client } = useAuth();
@@ -26,6 +28,9 @@ export function SettingsVipPage() {
   const [searchTechnician, setSearchTechnician] = useState("");
   const [roleFilter, setRoleFilter] = useState<UserRoleFilter>("all");
   const { request, dialog } = useConfirmAction(busy);
+  const formRef = useRef<HTMLFormElement>(null);
+  const openRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
   const clients = useMemo(() => vipClients(users), [users]);
   const technicians = useMemo(() => routingAssignees(users), [users]);
   const visible = routes
@@ -48,10 +53,6 @@ export function SettingsVipPage() {
         }
         setRoutes(nextRoutes);
         setUsers(nextUsers);
-        const nextClients = vipClients(nextUsers);
-        const nextTechs = routingAssignees(nextUsers);
-        setClientId((current) => current || nextClients[0]?.id || "");
-        setTechnicianId((current) => current || nextTechs[0]?.id || "");
       } catch (err) {
         if (!cancelled) {
           setListError(err instanceof ApiError ? err.message : "Couldn't load VIP routes.");
@@ -66,8 +67,19 @@ export function SettingsVipPage() {
     };
   }, [client]);
 
+  useEffect(() => {
+    if (createOpen) {
+      focusFirstField(formRef.current);
+    } else if (wasOpen.current) {
+      openRef.current?.focus();
+    }
+    wasOpen.current = createOpen;
+  }, [createOpen]);
+
   function closeCreate() {
     setCreateOpen(false);
+    setClientId("");
+    setTechnicianId("");
     setError("");
   }
 
@@ -122,6 +134,7 @@ export function SettingsVipPage() {
         </div>
         {!createOpen ? (
           <button
+            ref={openRef}
             className="pill ticket-create-submit"
             type="button"
             onClick={() => {
@@ -135,26 +148,36 @@ export function SettingsVipPage() {
         ) : null}
       </div>
       <p className="muted">VIP assignment beats a category routing rule.</p>
-      {error ? <p className="error">{error}</p> : null}
-      {flash ? <p className="muted">{flash}</p> : null}
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {flash ? (
+        <p className="muted" role="status">
+          {flash}
+        </p>
+      ) : null}
       {createOpen ? (
         <section className="user-create">
           <h2 className="ticket-section">Create route</h2>
-          <form className="handover-form ticket-panel" onSubmit={onSubmit}>
+          <form ref={formRef} className="handover-form ticket-panel" onSubmit={onSubmit}>
             <label className="field">
               <span>Client</span>
               <Select
+                label="Client"
                 value={clientId}
                 onChange={setClientId}
-                options={clients.map((user) => ({ value: user.id, label: user.email }))}
+                options={userPickerOptions(clients)}
               />
             </label>
             <label className="field">
               <span>Technician</span>
               <Select
+                label="Technician"
                 value={technicianId}
                 onChange={setTechnicianId}
-                options={technicians.map((user) => ({ value: user.id, label: user.email }))}
+                options={userPickerOptions(technicians)}
               />
             </label>
             <div className="settings-actions">
@@ -178,8 +201,16 @@ export function SettingsVipPage() {
         </section>
       ) : null}
       <section>
-        {routes === null && !listError ? <p className="muted">Loading…</p> : null}
-        {listError ? <p className="error">{listError}</p> : null}
+        {routes === null && !listError ? (
+          <p className="muted" role="status">
+            Loading…
+          </p>
+        ) : null}
+        {listError ? (
+          <p className="error" role="alert">
+            {listError}
+          </p>
+        ) : null}
         {routes ? (
           <>
             <div className="users-toolbar">

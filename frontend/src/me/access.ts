@@ -1,4 +1,5 @@
 import { can } from "../rbac";
+import { isTerminalStatus } from "../tickets/catalog";
 import type { Ticket } from "../types/api";
 
 export function canViewTechnician(viewer: { id: string; role: string }, targetId: string): boolean {
@@ -65,11 +66,7 @@ export function splitAssignedTickets(tickets: Ticket[]): { active: Ticket[]; res
   const active: Ticket[] = [];
   const resolved: Ticket[] = [];
   for (const ticket of tickets) {
-    if (
-      ticket.status === "Solved" ||
-      ticket.status === "Client Approved" ||
-      ticket.status === "Closed"
-    ) {
+    if (isTerminalStatus(ticket.status)) {
       resolved.push(ticket);
     } else {
       active.push(ticket);

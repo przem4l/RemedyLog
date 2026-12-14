@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ConfirmDialog } from "../src/components/ConfirmDialog";
 import { Select } from "../src/components/Select";
+import { focusFirstField } from "../src/components/focus";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -113,5 +114,45 @@ describe("confirmation keyboard access", () => {
     key(dialog, "Escape");
     act(() => dialog.click());
     expect(container.querySelector('[role="dialog"]')).toBe(dialog);
+  });
+});
+
+describe("Select accessible name", () => {
+  it("names the trigger by its label and current value", () => {
+    act(() =>
+      root.render(
+        createElement(Select, {
+          label: "Role for a@b.local",
+          value: "mid",
+          onChange: () => {},
+          options: [
+            { value: "junior", label: "Junior" },
+            { value: "mid", label: "Mid" },
+          ],
+        }),
+      ),
+    );
+    const trigger = container.querySelector<HTMLButtonElement>(".field-select-trigger")!;
+    const ids = (trigger.getAttribute("aria-labelledby") ?? "").split(" ");
+    expect(ids).toHaveLength(2);
+    const name = ids.map((id) => document.getElementById(id)?.textContent).join(" ");
+    expect(name).toBe("Role for a@b.local Mid");
+  });
+});
+
+describe("focusFirstField", () => {
+  it("focuses the first enabled control, else the fallback", () => {
+    const form = document.createElement("form");
+    form.innerHTML =
+      '<button type="button" disabled>off</button><input id="first" /><button type="submit">Go</button>';
+    container.append(form);
+    focusFirstField(form);
+    expect(document.activeElement?.id).toBe("first");
+
+    const empty = document.createElement("div");
+    const fallback = document.createElement("button");
+    container.append(empty, fallback);
+    focusFirstField(empty, fallback);
+    expect(document.activeElement).toBe(fallback);
   });
 });

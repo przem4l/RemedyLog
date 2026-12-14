@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 
+import { fieldErrorProps } from "../a11y";
 import { ApiError } from "../api/client";
 import { AnalyticsCharts } from "../analytics/AnalyticsCharts";
 import { parseAnalyticsRange, writeAnalyticsRange } from "../analytics/range";
@@ -59,6 +60,8 @@ export function MePage() {
   const [assignedHasMore, setAssignedHasMore] = useState(false);
   const [assignedBusy, setAssignedBusy] = useState(false);
   const policy = usePasswordPolicy();
+  const passwordErrorId = useId();
+  const passwordRulesId = useId();
 
   useEffect(() => {
     if (!user || !targetId || section === "password") {
@@ -242,8 +245,16 @@ export function MePage() {
       <main className="page page-app">
         <div className="page-col">
           <h1 className="queue-title">Password</h1>
-          {flash ? <p className="muted">{flash}</p> : null}
-          {passwordError ? <p className="error">{passwordError}</p> : null}
+          {flash ? (
+            <p className="muted" role="status">
+              {flash}
+            </p>
+          ) : null}
+          {passwordError ? (
+            <p className="error" role="alert" id={passwordErrorId}>
+              {passwordError}
+            </p>
+          ) : null}
           <form className="settings-form" onSubmit={(event) => void onPasswordSubmit(event)}>
             <div className="ticket-panel">
               <label className="field" htmlFor="account-old-password">
@@ -263,12 +274,17 @@ export function MePage() {
                   id="account-new-password"
                   type="password"
                   autoComplete="new-password"
+                  {...fieldErrorProps(
+                    passwordErrorId,
+                    passwordError === passwordRequirementsMessage,
+                    passwordRulesId,
+                  )}
                   value={newPassword}
                   onChange={(event) => setNewPassword(event.target.value)}
                   required
                 />
-                <PasswordRequirements password={newPassword} />
               </label>
+              <PasswordRequirements id={passwordRulesId} password={newPassword} />
             </div>
             <SettingsActions backTo="/account" backLabel="Back to account">
               <button className="pill ticket-create-submit" type="submit" disabled={busy}>
@@ -285,7 +301,11 @@ export function MePage() {
     return (
       <main className="page page-app">
         <h1 className="queue-title">Activity</h1>
-        {error ? <p className="error">{error}</p> : null}
+        {error ? (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        ) : null}
         {!can(user.role, "junior") ? (
           <p className="section-empty muted">Activity is for technicians.</p>
         ) : (
@@ -295,7 +315,11 @@ export function MePage() {
                 <MetricStrip cells={metrics} />
               </div>
             ) : null}
-            {!metrics && !error ? <p className="muted">Loading…</p> : null}
+            {!metrics && !error ? (
+              <p className="muted" role="status">
+                Loading…
+              </p>
+            ) : null}
             {charts}
           </>
         )}
@@ -314,15 +338,25 @@ export function MePage() {
           </h2>
           <ProfileFacts email={user.email} role={user.role} />
         </section>
-        <section className="account-section" aria-labelledby="account-workload-title">
-          <h2 id="account-workload-title" className="ticket-section">
-            Workload
-          </h2>
-          <p className="muted">Assigned work on this account.</p>
-          {error ? <p className="error">{error}</p> : null}
-          {metrics ? <MetricStrip cells={metrics} /> : null}
-          {!metrics && !error ? <p className="muted">Loading…</p> : null}
-        </section>
+        {can(user.role, "junior") ? (
+          <section className="account-section" aria-labelledby="account-workload-title">
+            <h2 id="account-workload-title" className="ticket-section">
+              Workload
+            </h2>
+            <p className="muted">Assigned work on this account.</p>
+            {error ? (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            ) : null}
+            {metrics ? <MetricStrip cells={metrics} /> : null}
+            {!metrics && !error ? (
+              <p className="muted" role="status">
+                Loading…
+              </p>
+            ) : null}
+          </section>
+        ) : null}
         <section className="account-section" aria-labelledby="account-pages-title">
           <h2 id="account-pages-title" className="ticket-section">
             Pages
@@ -354,7 +388,11 @@ export function MePage() {
   return (
     <main className="page page-app">
       <h1 className="queue-title">{profile?.email ?? "Technician"}</h1>
-      {error ? <p className="error">{error}</p> : null}
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
       {!error ? (
         <>
           <section className="account-section" aria-labelledby="account-profile-title">
@@ -364,7 +402,9 @@ export function MePage() {
             {profile ? (
               <ProfileFacts email={profile.email} role={profile.role} />
             ) : (
-              <p className="muted">Loading…</p>
+              <p className="muted" role="status">
+                Loading…
+              </p>
             )}
           </section>
           <section className="account-section" aria-labelledby="account-overview-title">
@@ -372,7 +412,13 @@ export function MePage() {
               Workload
             </h2>
             <p className="muted">Assigned tickets on this account, including paused.</p>
-            {metrics ? <MetricStrip cells={metrics} /> : <p className="muted">Loading…</p>}
+            {metrics ? (
+              <MetricStrip cells={metrics} />
+            ) : (
+              <p className="muted" role="status">
+                Loading…
+              </p>
+            )}
           </section>
           {charts}
           <section
@@ -391,8 +437,16 @@ export function MePage() {
                 </Link>
               ) : null}
             </div>
-            {assignedError ? <p className="error">{assignedError}</p> : null}
-            {assigned === null && !assignedError ? <p className="muted">Loading…</p> : null}
+            {assignedError ? (
+              <p className="error" role="alert">
+                {assignedError}
+              </p>
+            ) : null}
+            {assigned === null && !assignedError ? (
+              <p className="muted" role="status">
+                Loading…
+              </p>
+            ) : null}
             {assigned && assigned.length === 0 && !assignedError ? (
               <p className="section-empty muted">No assigned tickets.</p>
             ) : null}

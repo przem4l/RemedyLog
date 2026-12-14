@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 
 import { canClaimTicket, canOpenTicket } from "../tickets/access";
-import { formatPurgeLabel, formatSlaLabel, slaKind, statusProgress } from "../tickets/format";
+import { formatPurgeLabel, formatSlaLabel, slaKind } from "../tickets/format";
 import type { Ticket } from "../types/api";
 import { CategoryThumb } from "./CategoryThumb";
 
@@ -28,7 +28,7 @@ function TicketCopy({ ticket, now }: { ticket: Ticket; now?: Date }) {
           </>
         ) : null}
         {" · "}
-        {statusProgress(ticket.status)}
+        {ticket.status}
       </span>
     </span>
   );

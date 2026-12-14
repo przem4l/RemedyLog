@@ -1,5 +1,7 @@
 import { can } from "../rbac";
 import type { Ticket } from "../types/api";
+import { canTrashTicket } from "./access";
+import { isTerminalStatus } from "./catalog";
 
 export type TicketLifecycleId =
   "assign" | "unassign" | "suspend" | "resume" | "resolve" | "client_approve" | "close";
@@ -14,10 +16,6 @@ export type TicketAction = {
 
 const primaryOrder: TicketActionId[] = ["resolve", "client_approve", "close"];
 
-function isActiveStatus(status: string): boolean {
-  return status !== "Solved" && status !== "Client Approved" && status !== "Closed";
-}
-
 export function ticketActions(
   ticket: Ticket,
   user: { id: string; role: string },
@@ -26,11 +24,12 @@ export function ticketActions(
   const senior = can(user.role, "senior");
   const mine = ticket.assigned_to === user.id;
   const owned = ticket.user_id === user.id;
-  const active = isActiveStatus(ticket.status);
+  const trashable = canTrashTicket(ticket, user);
+  const active = !isTerminalStatus(ticket.status);
   const available: TicketAction[] = [];
 
   if (ticket.deleted_at) {
-    if (!(owned || senior)) {
+    if (!trashable) {
       return { primary: null, overflow: [] };
     }
     return {
@@ -64,7 +63,7 @@ export function ticketActions(
   if (senior && ticket.status === "Client Approved") {
     available.push({ id: "close", label: "Close" });
   }
-  if (owned || senior) {
+  if (trashable) {
     available.push({ id: "delete", label: "Delete" });
   }
 

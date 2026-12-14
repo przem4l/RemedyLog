@@ -1,23 +1,10 @@
 import type { Ticket } from "../types/api";
+import { isTerminalStatus } from "./catalog";
 import type { MetricCell } from "./metrics";
-
-export function statusProgress(status: string): string {
-  switch (status) {
-    case "Closed":
-      return "3/3";
-    case "Client Approved":
-    case "Solved":
-      return "2/3";
-    default:
-      return "1/3";
-  }
-}
 
 /** Resolved or closed work has no running SLA; the queue "breached" filter skips it too. */
 function slaStopped(ticket: Ticket): boolean {
-  return (
-    ticket.status === "Solved" || ticket.status === "Client Approved" || ticket.status === "Closed"
-  );
+  return isTerminalStatus(ticket.status);
 }
 
 export function slaKind(ticket: Ticket, now = new Date()): "muted" | "accent" | "danger" | "warn" {
@@ -88,7 +75,7 @@ export function formatTicketMeta(ticket: Ticket, now = new Date()): string {
   const category = ticket.subcategory
     ? `${ticket.category}/${ticket.subcategory}`
     : ticket.category;
-  return [ticket.priority, category, formatSlaLabel(ticket, now), statusProgress(ticket.status)]
+  return [ticket.priority, category, formatSlaLabel(ticket, now), ticket.status]
     .filter((part) => part.length > 0)
     .join(" · ");
 }

@@ -82,7 +82,7 @@ The console uses a dark layout with role-aware navigation.
 
 | Area | Behavior |
 | --- | --- |
-| Queue | All / Mine / Inbox / Paused / Breached, search, filters, and bulk trash. Polls every 20 seconds while the tab is visible; failed polls preserve existing rows. |
+| Queue | All / Mine / Inbox / Paused / Breached, search, filters, and bulk trash (rows offer a checkbox only when you created the ticket or are senior+). Polls every 20 seconds while the tab is visible; failed polls preserve existing rows. |
 | Ticket | Comments, image attachments, claim, suspend/resume, handovers, and resolve/approve/close. Junior+ may read live tickets; writing the thread requires creator, assignee, or senior+. |
 | Trash | Restore or permanently delete individual tickets or a selection. Creator or senior+ only; each bulk call succeeds or fails independently. |
 | Analytics | Senior+. Live Overview, Capacity, and Inbox; date-filtered Categories and Volume. Capacity links to technician accounts. |

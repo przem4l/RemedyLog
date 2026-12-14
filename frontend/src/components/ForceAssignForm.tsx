@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 
 import { Select } from "./Select";
 import type { User } from "../types/api";
+import { userPickerOptions } from "../users/display";
 
 export function ForceAssignForm({
   users,
@@ -18,7 +19,7 @@ export function ForceAssignForm({
   onSubmit: (assignedTo: string) => Promise<void>;
   onCancel: () => void;
 }) {
-  const [assignedTo, setAssignedTo] = useState(users[0]?.id ?? "");
+  const [assignedTo, setAssignedTo] = useState("");
 
   async function onSend(event: FormEvent) {
     event.preventDefault();
@@ -30,15 +31,20 @@ export function ForceAssignForm({
 
   return (
     <form className="handover-form" onSubmit={(event) => void onSend(event)}>
-      {error ? <p className="error">{error}</p> : null}
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
       {users.length === 0 ? <p className="muted">No technicians available.</p> : null}
       {users.length > 0 ? (
         <label className="field">
           <span>Assignee</span>
           <Select
+            label="Assignee"
             value={assignedTo}
             onChange={setAssignedTo}
-            options={users.map((user) => ({ value: user.id, label: user.email }))}
+            options={userPickerOptions(users)}
           />
         </label>
       ) : null}
