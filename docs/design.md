@@ -6,7 +6,9 @@ Three invariants that look easy to “simplify” and should not be.
 
 Pause does **not** shift `sla_deadline` by wall-clock `NOW() - suspended_at`. The clock is business hours only (default Mon–Fri 09:00–17:00, `Europe/Warsaw`).
 
-On resume, remaining time is the business duration from `suspended_at` to the old deadline; that remainder is added from the resume instant.
+On resume, remaining time is the business duration from `suspended_at` to the old deadline; that remainder is added from the resume instant. If the result is before the old deadline, the old deadline stays: a pause never moves the deadline earlier. That happens when the old deadline is outside business hours, for example a pause at Fri 20:00 with the deadline at Sat 00:00 and a resume at Fri 21:00 (no business time is left, so the remainder would end at the resume instant). The business time between the two candidates is zero, so the remainder is still preserved.
+
+Business days are found by calendar date, not by adding 24 hours, so an opening time near midnight works on the 23- and 25-hour days of a DST change.
 
 ```mermaid
 flowchart LR
@@ -18,10 +20,14 @@ flowchart LR
   B --> Rem[remaining business time]
   R --> Add[AddBusinessDuration]
   Rem --> Add
-  Add --> N[new sla_deadline]
+  Add --> M[max with old sla_deadline]
+  D --> M
+  M --> N[new sla_deadline]
 ```
 
-Code: `backend-core/internal/sla/business_hours.go` (`ExtendDeadlineAfterPause`). Wired from `backend-core/cmd/api/sla_helpers.go` (`deadlineAfterSuspend`) on resume, unassign, force-assign, handover accept, and restore-unassigned. Each of those `UPDATE`s also compares `suspended_at` with the value the new deadline was computed from (`expected_suspended_at`), so a concurrent suspend or resume makes it match no row (409) instead of writing a stale deadline.
+Code: `backend-core/internal/sla/business_hours.go` (`ExtendDeadlineAfterPause`). Wired from `backend-core/cmd/api/sla_helpers.go` (`deadlineAfterSuspend`) on resume, unassign, force-assign, handover accept, and restore-unassigned. Each of those `UPDATE`s also compares `suspended_at` and `sla_deadline` with the values the new deadline was computed from (`expected_suspended_at`, `expected_sla_deadline`, both `IS NOT DISTINCT FROM`), so a concurrent change makes it match no row (409) instead of writing a stale deadline. `suspended_at` alone is not enough: a suspend and a resume that both finish between the read and the update leave it NULL again, while the deadline was extended. Comparing `sla_deadline` also catches an SLA policy change that rewrote the deadline of an unassigned ticket.
+
+Tests: `internal/sla/business_hours_property_test.go` (seeded property tests against a calendar-date oracle: business hours in `Europe/Warsaw` and `America/New_York` across their DST changes, in `Asia/Kolkata` (a fixed +05:30 offset, no DST) and in `UTC`; input instants include sub-minute times and times expressed in another zone than the business hours), `internal/database/guards_integration_test.go` (`TestSuspendedAtCompareAndSet`), `cmd/api/cas_sla_deadline_pg_test.go` (a suspend and resume committed between each handler's read and its update).
 
 ## Cap + assign in one transaction
 
@@ -44,14 +50,17 @@ sequenceDiagram
   Tx->>U: lock assignee
   Tx->>C: GetActiveTicketsCount
   alt at cap or not staff
-    Tx-->>H: rollback, 409
+    Tx-->>H: rollback, 409 (claim, force-assign, handover)
+    Note over H: auto-route, restore: continue unassigned
   else under cap
     Tx->>T: assign or create
     Tx-->>H: COMMIT
   end
 ```
 
-Code: `backend-core/cmd/api/tx.go` (`withTx`; fails closed with `errTxUnavailable` when no transaction runner is configured), `backend-core/cmd/api/limits.go` (`lockAndCheckUserLimit`), `backend-core/sql/queries/users.sql`. Callers: claim/force-assign and auto-route create in `handler_tickets.go` (assignee chosen by `selectAutoAssignee` in `ticket_routing.go`; an at-cap or non-staff candidate falls through to unassigned); handover accept / admin accept / reassign in `handler_handovers.go` (`forceAssignHandoverTicket`); restore in `handler_tickets_trash.go` (`restoreTicketTx`: an assignee at cap or no longer staff gets the ticket back unassigned). Role demotion to `client` in `handler_user.go` takes the same user lock, so it cannot race an assignment, and is refused (409) while the user has active tickets. A cap failure is 409 on every path; losing the `assigned_to IS NULL` race on claim stays 403.
+Code: `backend-core/cmd/api/tx.go` (`withTx`; fails closed with `errTxUnavailable` when no transaction runner is configured), `backend-core/cmd/api/limits.go` (`lockAndCheckUserLimit`), `backend-core/sql/queries/users.sql`. Callers: claim/force-assign and auto-route create in `handler_tickets.go` (assignee chosen by `selectAutoAssignee` in `ticket_routing.go`; an at-cap or non-staff candidate falls through to unassigned); handover accept / admin accept / reassign in `handler_handovers.go` (`forceAssignHandoverTicket`); restore in `handler_tickets_trash.go` (`restoreTicketTx`: an assignee at cap or no longer staff gets the ticket back unassigned). Role demotion to `client` in `handler_user.go` takes the same user lock, so it cannot race an assignment, and is refused (409) while the user has active tickets. A cap failure is 409 on claim, force-assign, and handover accept; auto-route create tries the next candidate and otherwise creates the ticket unassigned; restore brings the ticket back unassigned. Losing the `assigned_to IS NULL` race on claim stays 403. A staff role with no `role_settings` row is a configuration fault: `checkUserLimit` returns `errRoleLimitMissing` (it does not wrap `sql.ErrNoRows`, which the assign handlers read as a lost race), and every assign path answers 500.
+
+Tests: `cmd/api/invariant_cap_assign_pg_test.go` (`TestInvariantClaimRaceOneWinnerPG`: N concurrent claims of one ticket, exactly one 200 and the rest 403; `TestInvariantCapHoldsUnderConcurrentAssignPG`: concurrent claims and force-assigns to one technician give exactly cap successes and never overshoot), `cmd/api/invariant_role_limit_missing_pg_test.go` (`TestInvariantMissingRoleLimitIsServerErrorPG`, claim and force-assign).
 
 ## Refresh rotation and reuse
 
@@ -84,6 +93,8 @@ flowchart TD
   B -->|DB error| X
   C -->|DB error| X
 ```
+
+**Parallel presentations of one token.** Requests that present the same refresh token at once serialize on the user row lock. One claims it (200); each other one then finds it revoked, which is reuse (401), and that also ends the session the winner just received. There is no grace window, so a client must not refresh in parallel. The SPA single-flights refresh per tab (`refreshInFlight` in `frontend/src/api/client.ts`, one client per `AuthProvider`). A duplicated browser tab gets a copy of `sessionStorage` and so the same refresh token; the second tab to refresh ends both sessions. Tests: `cmd/api/invariant_refresh_reuse_pg_test.go` (`TestInvariantRefreshReuseSequencePG`, `TestInvariantConcurrentRefreshSameTokenPG`).
 
 Code: `backend-core/sql/queries/refresh_tokens.sql` (`ClaimRefreshToken`, `RevokeAllRefreshTokensForUser`, `DeleteRefreshTokensForUser`), `users.sql` (`BumpUserTokenVersion`); `backend-core/cmd/api/handler_auth.go` (`handlerLogin`, `handlerRefresh`, `respondUnclaimableRefresh`, `replacePasswordTx`).
 

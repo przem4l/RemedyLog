@@ -514,16 +514,16 @@ stateDiagram-v2
 | `CreateTicket` | none | `status='Open'`, optional `assigned_to` |
 | `AssignTicket` | `assigned_to IS NULL` | sets assignee (claim) |
 | `SuspendTicket` | `assigned_to = actor`, not suspended, non-terminal | `is_suspended`, `suspended_at = NOW()` |
-| `ResumeTicket` | `assigned_to = actor`, suspended, `suspended_at` unchanged since read | clears suspension, writes new `sla_deadline` |
-| `UnassignTicketOwner` | `assigned_to = actor`, non-terminal, `suspended_at` unchanged | clears assignee and suspension, writes `sla_deadline` |
-| `UnassignTicketAdmin` | `assigned_to IS NOT NULL`, non-terminal, `suspended_at` unchanged | same, senior+; also restore-unassigned |
-| `ForceAssignTicket` | non-terminal, `suspended_at` unchanged | sets assignee, clears suspension, writes `sla_deadline` |
-| `TransferAssignedTicket` | `assigned_to = from_user`, non-terminal, `suspended_at` unchanged | handover accept, admin accept, admin reassign |
+| `ResumeTicket` | `assigned_to = actor`, suspended, `suspended_at` and `sla_deadline` unchanged since read | clears suspension, writes new `sla_deadline` |
+| `UnassignTicketOwner` | `assigned_to = actor`, non-terminal, `suspended_at` and `sla_deadline` unchanged | clears assignee and suspension, writes `sla_deadline` |
+| `UnassignTicketAdmin` | `assigned_to IS NOT NULL`, non-terminal, `suspended_at` and `sla_deadline` unchanged | same, senior+; also restore-unassigned |
+| `ForceAssignTicket` | non-terminal, `suspended_at` and `sla_deadline` unchanged | sets assignee, clears suspension, writes `sla_deadline` |
+| `TransferAssignedTicket` | `assigned_to = from_user`, non-terminal, `suspended_at` and `sla_deadline` unchanged | handover accept, admin accept, admin reassign |
 | `ResolveTicket` | `assigned_to = actor`, non-terminal, not suspended | `status='Solved'` |
 | `ClientApproveTicket` | `user_id = actor`, `status='Solved'` | `status='Client Approved'` |
 | `CloseTicket` | `status='Client Approved'` | `status='Closed'` (route requires senior) |
 
-"Non-terminal" means `status NOT IN ('Solved','Client Approved','Closed')`, the same set as `isTerminalTicketStatus`. Every assignment write runs under `lockAndCheckUserLimit` in a transaction (claim, force-assign, auto-route create, handover accept/admin accept/reassign, restore). Resume, unassign, force-assign, and handover transfer recompute `sla_deadline` with `deadlineAfterSuspend` from a row read after the lock, and pass that row's `suspended_at` as `expected_suspended_at`, so a concurrent suspend or resume makes the update match no row (409). A handover whose ticket became terminal, or whose target is no longer staff, is cancelled in the same transaction and answered 409; a cap refusal rolls back and leaves it Pending.
+"Non-terminal" means `status NOT IN ('Solved','Client Approved','Closed')`, the same set as `isTerminalTicketStatus`. Every assignment write runs under `lockAndCheckUserLimit` in a transaction (claim, force-assign, auto-route create, handover accept/admin accept/reassign, restore). Resume, unassign, force-assign, and handover transfer recompute `sla_deadline` with `deadlineAfterSuspend` from a row read after the lock, and pass that row's `suspended_at` and `sla_deadline` as `expected_suspended_at` and `expected_sla_deadline`, so a concurrent suspend, resume, or deadline rewrite makes the update match no row (409). A ticket hard-deleted during a handover transfer is answered 409 (`errHandoverAssignmentChanged`). A handover whose ticket became terminal, or whose target is no longer staff, is cancelled in the same transaction and answered 409; a cap refusal rolls back and leaves it Pending.
 
 Trash is orthogonal to status. `SoftDeleteTicket` sets `deleted_at` and `deleted_by` (`WHERE deleted_at IS NULL`); status, assignee, and SLA fields are untouched. A trashed ticket keeps `assigned_to` but does not count toward the assignee's cap, so restore (`restoreTicketTx`) locks the assignee first: under cap, `RestoreTicket` clears the trash fields; at cap, no longer staff, or deleted, the ticket comes back unassigned through `UnassignTicketAdmin`. `DeleteTicket` (`WHERE deleted_at IS NOT NULL`) hard-deletes (permanent delete from trash, or `purgeExpiredTrash` for tickets trashed more than 30 days ago) and cascades to comments, attachments rows, handovers, and audit logs; attachment blobs are deleted afterwards.
 
@@ -537,7 +537,7 @@ sequenceDiagram
   participant API
   participant DB
   SPA->>API: POST /api/login
-  Note over API: per-IP bucket (middleware), then per-email bucket; 429 when empty
+  Note over API: per-IP bucket (middleware), then per-email bucket, 429 when empty
   API->>DB: GetUserByEmail
   Note over API: bcrypt compare, dummy hash when user is missing
   API->>DB: BEGIN, LockUserForUpdate
@@ -554,7 +554,7 @@ sequenceDiagram
   end
   SPA->>API: GET /api/..., Bearer access token
   API->>DB: GetUserById
-  Note over API: 401 when the user is missing or tv differs from users.token_version; other DB errors 500
+  Note over API: 401 when the user is missing or tv differs from users.token_version, other DB errors 500
   SPA->>API: POST /api/refresh, Bearer R1
   API->>DB: BEGIN, GetRefreshToken sha256 R1, LockUserForUpdate
   API->>DB: ClaimRefreshToken sha256 R1
@@ -649,7 +649,7 @@ sequenceDiagram
   end
 ```
 
-Force-assign follows the same pattern with the target user locked and `ForceAssignTicket`. Handover accept uses `forceAssignHandoverTicket`. A cap failure is 409 on every path. Invariant: [`design.md`](design.md#cap--assign-in-one-transaction).
+Force-assign follows the same pattern with the target user locked and `ForceAssignTicket`. Handover accept uses `forceAssignHandoverTicket`. A cap failure is 409 on claim, force-assign, and handover; auto-route create falls through to the next candidate or creates the ticket unassigned (§7.2), and restore brings the ticket back unassigned (§6). Invariant: [`design.md`](design.md#cap--assign-in-one-transaction).
 
 ### 7.4 SLA pause and resume
 
@@ -663,11 +663,11 @@ sequenceDiagram
   H->>DB: resume: GetTicketById
   H->>DB: GetBusinessHoursSettings
   H->>S: ExtendDeadlineAfterPause old deadline, suspended_at, now
-  S-->>H: now plus remaining business time
-  H->>DB: ResumeTicket with new sla_deadline WHERE suspended_at = read value
+  S-->>H: max(old deadline, now plus remaining business time)
+  H->>DB: ResumeTicket with new sla_deadline WHERE suspended_at and sla_deadline = read values
 ```
 
-The same helper (`deadlineAfterSuspend`) runs on unassign, force-assign, handover transfer, and restore-unassigned, each with the same `suspended_at` compare-and-set. Invariant: [`design.md`](design.md#sla-remaining-business-time).
+The same helper (`deadlineAfterSuspend`) runs on unassign, force-assign, handover transfer, and restore-unassigned, each with the same compare-and-set on `suspended_at` and `sla_deadline`. Invariant: [`design.md`](design.md#sla-remaining-business-time).
 
 ## 8. Frontend structure
 
@@ -759,9 +759,7 @@ These are properties of the current code, not intended behavior.
 | Gap | Where | Effect |
 | --- | --- | --- |
 | `/metrics` has no authentication | `SetupRouter` in `main.go` | Anyone who reaches the API port reads `http_requests_total`, `http_request_duration_seconds`, `active_tickets_count`, and the default Go and process collectors. Compose publishes the port on the host; the Kubernetes HTTPRoute does not route `/metrics`. `/debug/pprof` is senior-only but served by the API itself |
-| `suspended_at` guard misses a full suspend-and-resume | `ResumeTicket`, `UnassignTicket*`, `ForceAssignTicket`, `TransferAssignedTicket` | A suspend and a resume that both finish between the read and the update leave `suspended_at` NULL again, so the update applies a deadline computed before that pause |
-| A pause entirely outside business hours can move the deadline earlier | `ExtendDeadlineAfterPause` in `internal/sla` | With no business time between the pause and the old deadline, the new deadline is the resume time, so wall-clock comparisons show the ticket as breached sooner |
-| A missing `role_settings` row for a staff role is reported as a conflict | `handlerTicketsAssign` (403), `handlerTicketsForceAssign` (409) | Both treat the wrapped `sql.ErrNoRows` from `checkUserLimit` as a lost race instead of a 500 |
+| Parallel refreshes of one token end the session | `handlerRefresh`, `respondUnclaimableRefresh`; `frontend/src/api/client.ts` (`refreshInFlight`) | There is no grace window: when one refresh token is presented twice at once, the requests serialize on the user row lock, one rotates it (200) and each other one finds it revoked and is handled as reuse (401), which also ends the session the winner just received. The SPA single-flights refresh within one tab (one `createApiClient` per `AuthProvider`), but a duplicated browser tab copies `sessionStorage`, so two tabs hold the same refresh token; the first refresh in one of them signs both out once the other refreshes. Pinned by `TestInvariantConcurrentRefreshSameTokenPG` |
 | Rate limits are per process | `authRateLimiter` in `middleware_rate_limit.go` | Each API pod has its own buckets, so with 2-3 replicas the effective limit is 2-3 times the configured one, and a restart empties them. A flood of more than 20,000 new keys in one class within its refill time evicts the least recently used buckets of that class, including limited ones. `TRUSTED_PROXY_CIDRS` must match the Envoy pod network; if it is empty behind a proxy, all clients share the proxy's buckets |
 | Client IP in Kubernetes depends on the Envoy Service | `k8s/gateway.yaml`, `TRUSTED_PROXY_CIDRS` | The API sees the real client only if Envoy does. That needs the Envoy Gateway Service to preserve the source IP (`externalTrafficPolicy: Local`, or PROXY protocol from the load balancer). With SNAT (the default `Cluster` policy) Envoy sees the node IP, so all clients share one per-IP rate-limit bucket and one `client_ip` in logs. Planned for stage 5 |
 | RWO uploads PVC with 2 backend replicas | `k8s/backend-deployment.yaml`, `backend-uploads-pvc.yaml`, `backend-hpa.yaml` | The volume is mounted even when S3 is configured; on a multi-node cluster the second pod may not schedule or mount it |
@@ -770,3 +768,99 @@ These are properties of the current code, not intended behavior.
 | Active-tickets gauge is per pod | `main.go`, `Inc`/`Dec` in ticket and trash handlers | Each pod starts from the database count and then tracks only its own requests; values diverge across replicas |
 | Case-insensitive email uniqueness has no index | `CreateUser` (`WHERE NOT EXISTS … lower(email)`), `users.email` `UNIQUE` | New emails are stored lowercased, so two concurrent creates of the same address still hit the unique constraint. Rows created before normalization may differ only by case; `GetUserByEmail` then returns the oldest, and the other account cannot log in |
 | SMTP without auth or required TLS | `mailer.go` (`smtp.SendMail(addr, nil, ...)`) | No credentials; TLS only if the server offers STARTTLS; no implicit TLS. The send goroutine is not cancelled when the request context ends |
+
+## 13. Claims and the tests that hold them
+
+Behavioural claims from `README.md`, [`design.md`](design.md), and the project's working rules, each with the code that implements it and the tests that fail if it stops being true. Go tests are in `backend-core/cmd/api` unless a package is named; `*PG` tests run the real router (or SQL) on Postgres. Python tests are in `service-ml/tests`, frontend tests in `frontend/tests`. Tests named `TestClaims*`, `test_claims_*.py`, and `claims-*.test.ts` were written for this audit. Tests named `TestInvariant*`, `TestProperty*`, and the SLA compare-and-set tests were written for the three design invariants.
+
+Status: **tested** (an existing test holds it); **added** (a claims test now holds it); **corrected** (the claim was false or overstated; the wording here and in the README now matches the code, and the test pins the actual behaviour); **added (invariant)** (one of the three design invariants; concurrency or property tests were added and what they found was fixed); **limitation** (not covered by CI; stated in the README).
+
+### Auth and sessions
+
+| Claim | Code | Tests | Status |
+| --- | --- | --- | --- |
+| Forgot password answers the same 200 for every email; the JSON never has `reset_token` | `handlerForgotPassword` | `TestHandlerForgotPassword`, `TestForgotPasswordResponsePath`, `TestResetTokenLifecyclePG` | tested |
+| Reset tokens are stored as SHA-256, used once, one unused link per user | `handlerResetPassword`, `replacePasswordTx`, `auth.HashOpaqueToken` | `TestResetTokenLifecyclePG`, `TestForgotPasswordReplaceIsAtomicPG`, `TestHashOpaqueToken` (`internal/auth`) | tested |
+| Access JWT 1 h, refresh token 60 days, reset link 1 h | `accessTokenTTL`, `issueTokens`, `handlerForgotPassword` (`handler_auth.go`) | `TestClaimsTokenLifetimesPG` | added |
+| Only the SHA-256 of a refresh token is stored | `refresh_tokens.token_hash` | `TestRefreshTokensStoredHashedPG`, `TestRefreshTokenHashMigrationPG` | tested |
+| Refresh rotates; a reused token revokes every session of the user, then 401; parallel presentations of one token give one 200, and the rest are reuse (§12) | `handlerRefresh`, `respondUnclaimableRefresh` | `TestRefreshReuseEndsAccessTokensPG`, `TestRefreshReuseBumpFailureIs500PG`, `TestRefreshRollbackKeepsTokenPG`, `TestHandlerRefresh`, `TestInvariantRefreshReuseSequencePG`, `TestInvariantConcurrentRefreshSameTokenPG` | added (invariant) |
+| Sign out revokes that refresh token only; the access token lives until `exp` | `handlerRevoke` | `TestLogoutKeepsAccessTokenUntilExpiryPG`, `TestHandlerRevoke` | tested |
+| A password reset or first-login change ends every session, access tokens and earlier reset links included | `replacePasswordTx`, `middlewareAuth` (`tv`) | `TestPasswordChangeRevokesAccessTokensPG`, `TestPasswordChangeOldRefreshIsUnknownPG`, `TestPasswordChangeEndsPendingResetLinksPG`, `TestPasswordWritesAtomicPG` | tested |
+| A login racing a reset or reuse revocation gets 401 and creates no session | `handlerLogin`, `handlerChangeInitialPassword` | `TestLoginAfterConcurrentRevocationPG`, `TestChangeInitialPasswordAfterConcurrentResetPG` | tested |
+| Auth endpoints answer 429 per IP in three classes and per email; unknown emails count like known ones; forgot over the per-email limit is the same 200 with no mail | `middleware_rate_limit.go` | `TestAuthRateLimitPG`, `TestMiddlewareAuthRateLimit` | tested |
+| The role is read from the database on every request | `middlewareAuth` | `TestDemotedUserLosesRoleAtOncePG` | tested |
+| The bootstrap admin and users created by an admin must change the password at first login (login 403) | `bootstrapAdmin`, `CreateUser` (`requires_password_change = TRUE`) | `TestBootstrapAdmin`, `TestClaimsFirstLoginRequiresPasswordChangePG` | added |
+| Migrations create no user | `sql/schema` | `TestClaimsMigrationDefaultsPG` | added |
+| The SPA keeps the access token in memory and the refresh token in `sessionStorage` only | `frontend/src/auth/session.ts` | `claims-spa.test.ts` | added |
+| The SPA refreshes once on 401 (shared across requests) and clears the session only when refresh is 401 | `frontend/src/api/client.ts` | `client.test.ts`, `session-recovery.test.ts` | tested |
+
+### Configuration and demo data
+
+| Claim | Code | Tests | Status |
+| --- | --- | --- | --- |
+| `ENV=production` refuses a `JWT_SECRET` under 32 bytes and an empty or `*` `CORS_ORIGIN`, before the database is opened | `run`, `validateJWTSecret`, `validateCORSOrigin` | `TestValidateJWTSecret`, `TestValidateCORSOrigin`, `TestClaimsProductionStartupRefusesWeakConfig` | added (wiring) |
+| `SEED_DEMO` is ignored when `ENV=production` | `seedDemo` | `TestSeedDemoIgnoredInProduction` | tested |
+| Shutdown waits for background jobs until the deadline, then logs and returns, even without a configured logger | `cfg.shutdown`, `waitBackground` | `TestInvariantShutdownWithoutLogger`, `TestWaitBackground`, `TestShutdownWaitsOnlyAfterCleanServerStop` | added (invariant) |
+| The demo lab has 7 accounts, 44 tickets over about 14 days, 3 pending handovers, 4 routing rules, 2 VIP mappings; assigned Open tickets stay under the caps; a restart adds back missing demo tickets and keeps the existing ones | `seed.go` | `TestSeedDemo`, `TestDemoCatalog`, `TestSeedDemoLeavesExistingUserUntouched`, `TestClaimsDemoSeedNumbers` | added |
+| Kubernetes runs with `ENV: production` and `SEED_DEMO: "0"`, keeps `/metrics` off the HTTPRoute, and isolates ML with NetworkPolicies | `k8s/` | none (CI does not apply the manifests) | limitation |
+
+### Access rules
+
+| Claim | Code | Tests | Status |
+| --- | --- | --- | --- |
+| Staff read any live ticket; the list for junior and mid is own, assigned, and unassigned Open | `hasTicketAccess`, list queries | `TestRBACMatrixPG` | tested |
+| Junior and mid cannot comment or attach before they are assigned (403) | `canWorkTicket`, `loadActiveTicketWithAccess` | `TestRBACMatrixPG` ("visible but not workable"), `TestHandlerCommentsCreateBeforeAssign`, `TestHandlerAttachmentsCreateBeforeAssign` | tested |
+| Trash, restore, and permanent delete: creator or senior+; a junior assignee who does not own the ticket gets 403 | `canDeleteTicket` | `TestRBACMatrixPG`, `TestCanDeleteTicket` | tested |
+| Bulk trash, restore, and delete are a loop of single calls; one 403 does not undo the others | `frontend/src/tickets/bulk.ts`, per-ticket handlers | `ticket-bulk.test.ts`, `TestClaimsBulkTrashIsIndependentPG` | added (server side) |
+| There is no bulk endpoint that skips `canDeleteTicket` | `SetupRouter` | `TestRBACMatrixCoversEveryRoute` (every route needs matrix rows) | tested |
+| Senior+ manage SLA, business hours, and routing; only admins change role limits, users, and VIP mappings | `SetupRouter` gates | `TestRBACMatrixPG` | corrected (README said seniors manage role limits) |
+| Analytics overview is senior+; assigned Open counts as in progress, trashed tickets are left out | `GetTeamStats` | `TestRBACMatrixPG`, `TestClaimsAnalyticsInProgressPG` | added |
+| Nobody changes their own role; demotion to client is 409 while the user has active tickets | `handlerUsersUpdateRole` | `TestRBACMatrixPG`, `TestDemoteUserWithActiveTicketsPG`, `TestDemotionWaitsForAssigneeLockPG` | tested |
+| Only staff can be assignees (rules, VIP, force-assign, handover target) | `isStaffRole` | `TestAssigneeMustBeStaffWritePG`, `TestAutoRouteSkipsNonStaffPG`, `TestHandoverTargetDemotedPG` | tested |
+
+### Workload, routing, and SLA
+
+| Claim | Code | Tests | Status |
+| --- | --- | --- | --- |
+| Default caps: junior 3, mid 5, senior 10, admin 999 | migration `006` | `TestClaimsMigrationDefaultsPG` | added |
+| Cap check and assignment in one transaction under `LockUserForUpdate`; concurrent assignments never exceed the cap; `withTx` fails closed; a staff role without a `role_settings` row is 500 | `lockAndCheckUserLimit`, `checkUserLimit` (`errRoleLimitMissing`), `withTx` | `TestCapExceededIsConflictPG`, `TestRestoreWaitsForAssigneeLockPG`, `TestHandoverAcceptReadsTicketAfterAssigneeLockPG`, `TestWithTxFailsClosed`, `TestInvariantCapHoldsUnderConcurrentAssignPG`, `TestInvariantMissingRoleLimitIsServerErrorPG` | added (invariant) |
+| Claim is `UPDATE … WHERE assigned_to IS NULL`; losing the race is 403 and never overwrites | `AssignTicket`, `handlerTicketsAssign` | `TestLifecycleAuthorizationOrderPG` ("assign already assigned stays 403"), `TestHandlerTicketsAssign`, `TestInvariantClaimRaceOneWinnerPG` | added (invariant) |
+| "A cap refusal is 409" on every assignment path | `respondUserLimit`, `selectAutoAssignee`, `restoreTicketTx` | `TestCapExceededIsConflictPG`, `TestRestoreRespectsCapPG`, `TestHandlerTicketsCreateAutoRouting` | corrected: 409 on claim, force-assign, handover; auto-route falls through, restore comes back unassigned |
+| VIP mapping wins over routing rules, still under the cap; a category+subcategory rule wins over a category-only rule | `selectAutoAssignee`, `GetAllRoutingRules` | `TestHandlerTicketsCreateAutoRouting`, `TestRoutingPrecedencePG`, `TestGetAllRoutingRulesOrder` (`internal/database`) | tested |
+| Default business hours are Mon-Fri 09:00-17:00, `Europe/Warsaw` | migration `017`, `sla.ParseConfig` | `TestParseConfigDefaults` (`internal/sla`), `TestClaimsMigrationDefaultsPG` | added |
+| Suspend pauses the clock; resume keeps the remaining business time and never moves the deadline earlier; business days are stepped by calendar date across DST; the write is a compare-and-set on `suspended_at` and `sla_deadline` | `sla.ExtendDeadlineAfterPause`, `nextBusinessDayStart`, `deadlineAfterSuspend` | `TestExtendDeadlineAfterPauseAcrossWeekend`, `TestPropertyBusinessDurationBetween`, `TestPropertyBusinessDurationAdditive`, `TestPropertyBusinessDurationZeroOutsideWindow`, `TestPropertyAddBusinessDuration`, `TestPropertyExtendDeadlineAfterPause`, `TestExtendDeadlineAfterPauseNeverShortens`, `TestBusinessHoursAroundDSTDayLength` (`internal/sla`), `TestHandlerTicketsResume`, `TestSuspendedAtCompareAndSet` (`internal/database`), `TestHandlerTicketsForceAssignSuspendedAtCAS`, `TestHandlerHandoversAdminReassignPreservesSLA`, `TestSLADeadlineCASAfterSuspendResumePG` | added (invariant) |
+| A handover whose ticket was hard-deleted after the handover was read is 409, not 500 | `forceAssignHandoverTicket` (`errHandoverAssignmentChanged`) | `TestHandoverTicketDeletedAfterReadPG` | added (invariant) |
+
+### Lifecycle, trash, audit, mail
+
+| Claim | Code | Tests | Status |
+| --- | --- | --- | --- |
+| `Open` → `Solved` → `Client Approved` → `Closed`, each step only from the previous one; any other step is 409 and leaves the status unchanged | handler pre-checks, `tickets.sql` guards | `TestClaimsLifecycleAndAuditPG`, `TestLifecycleAuthorizationOrderPG` | added (full chain, every refused step) |
+| Trash keeps a ticket 30 days, then the purge deletes it with its comments and audit rows | `purgeExpiredTrash`, `DeleteTicket` | `TestClaimsTrashPurgePG`, `TestDeleteTicketOnlyRemovesTrashed` (`internal/database`) | added |
+| Restore with the assignee at cap or no longer staff brings the ticket back unassigned | `restoreTicketTx` | `TestRestoreRespectsCapPG` | tested |
+| "Immutable `audit_logs` per ticket action" | `audit.go`, handlers | `TestClaimsLifecycleAndAuditPG`, `TestClaimsAuditHasNoUpdateOrDeleteQuery`, `TestHandlerHandoversCreate` | corrected: append-only in the application, best-effort, deleted with the ticket; a handover request now writes `TICKET_HANDOVER_REQUESTED` (it wrote nothing before) |
+| "Claim and accepted handover mail the new assignee" | `notifyAssigned`, `notifyAssignedID` skip the actor | `TestClaimsTicketMailPG`, `TestHandlerTicketsAssignTicketMail` | corrected: a claim and a handover accepted by its addressee send no mail |
+| Auto-route, force-assign, and a senior's handover accept or reassign mail the new assignee; a comment mails the other party; the actor never gets mail; suspend, resume, handover request, resolve, approve, close, and trash send none | `mailer.go`, handlers | `TestClaimsTicketMailPG`, `TestNotifyAssignedSkipsUnassignedAndSelf`, `TestNotifyCommentSkipsSelf` | added |
+| An SMTP error is logged and the write stands; without `SMTP_HOST` nothing is sent | `notifyUserTicket`, `sendPasswordResetMail` | `TestClaimsTicketMailPG`, `TestHandlerForgotPassword`, `TestNotifyAssignedIDSkipsSelfAndNilMailer` | tested |
+
+### Attachments and headers
+
+| Claim | Code | Tests | Status |
+| --- | --- | --- | --- |
+| JPEG, PNG, WEBP only, detected from the bytes; other extensions 415; one file per request; at most 20 per ticket (409); over the size limit 413; `MAX_UPLOAD_SIZE_BYTES` 1 to 10485760 | `upload_policy.go`, `createAttachmentCapped`, `validateGlobalSetting` | `TestUploadValidationPG`, `TestAttachmentCapWiringPG`, `TestAttachmentCapLockPG`, `TestInputValidationPG/settings` | tested |
+| Downloads are `nosniff`, `inline` only for the three image types | `handlerAttachmentFile` | `TestHandlerAttachmentFileHeaders` | tested |
+| `S3_BUCKET` switches the store to S3; the default is `./uploads` | `blob.NewStore` | `TestNewStoreEmptyBucketUsesDir`, `TestNewStoreWithBucketUsesS3`, `TestNewStoreBucketRequiresKeys` (`internal/blob`) | tested |
+| Security headers on every `/api` response | `middlewareSecurityHeaders` | `TestAPISecurityHeaders` | tested |
+
+### ML and the SPA
+
+| Claim | Code | Tests | Status |
+| --- | --- | --- | --- |
+| The classifier is TF-IDF + Multinomial Naive Bayes, with no LLM dependency | `service-ml/app/model.py` | `test_shipped_model_is_tfidf_and_multinomial_nb`, `test_no_llm_dependency` | added |
+| Trained on 1227 labelled rows; the shipped `model.pkl` knows exactly the dataset labels | `app/data/data.csv`, `model.pkl` | `test_dataset_has_the_readme_row_count`, `test_shipped_model_knows_exactly_the_dataset_labels` | added |
+| Category confidence under 0.40 returns `Other`; subcategory under 0.15 is omitted | `select_category` | `test_categorize_unknown_fallback`, `test_select_category_omits_weak_subcategory`, `test_category_threshold_boundary`, `test_subcategory_threshold_boundary` | added (boundaries) |
+| Held-out category accuracy is at least 65% | model | `test_heldout_category_accuracy` | tested |
+| ML input is 1-255 / 1-4000 characters (422); the API truncates to those limits first | `TicketRequest`, `handlerTicketsSuggestCategory` | `test_categorize_title_too_long`, `test_categorize_description_too_long`, `TestSuggestCategoryMLInput` | tested |
+| An ML error or outage makes the suggestion 503; ticket create never calls ML | `handlerTicketsSuggestCategory`, `handlerTicketsCreate` | `TestHandlerTicketsSuggestCategory`, `TestClaimsMLOutagePG` | added |
+| Ticket create, the SPA form, and the ML labels use the same category tree | `ticketCatalog`, `frontend/src/tickets/catalog.ts`, `data.csv` | `TestClaimsCatalogMatchesMLAndSPA` | added |
+| The queue polls every 20 s while the tab is visible; a failed poll keeps the rows | `queuePollMs`, `HomePage.tsx` | `claims-spa.test.ts`, `ticket-metrics.test.ts` | added (interval) |
