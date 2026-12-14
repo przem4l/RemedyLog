@@ -36,7 +36,7 @@ cp .env.example .env
 docker compose up --build -d
 ```
 
-Then open **[http://localhost:8081](http://localhost:8081)** — that is the React console. Compose also starts the Go API (`8080`), PostgreSQL (`5433`), Mailpit (`8025`), Prometheus (`9090`), Grafana (`3000`), and Jaeger (`16686`). Goose migrations run as a one-shot service before the API comes up. The ML process stays on the compose network (no host port); the API talks to it internally. SMTP stays internal (`mailpit:1025`); only the Mailpit UI is published. After a claim, force-assign, auto-route, accepted handover, or a comment, the same inbox at **[http://localhost:8025](http://localhost:8025)** shows those notices — not only password-reset mail.
+Then open **[http://localhost:8081](http://localhost:8081)** — that is the React console. Compose also starts the Go API (`8080`), PostgreSQL (`5433`), Mailpit (`8025`), Prometheus (`9090`), Grafana (`3000`), and Jaeger (`16686`). Goose migrations run as a one-shot service before the API comes up. The ML process stays on the compose network (no host port); the API talks to it internally. SMTP stays internal (`mailpit:1025`); only the Mailpit UI is published. After a force-assign, an auto-route, a handover accepted or reassigned by a senior, or a comment, the same inbox at **[http://localhost:8025](http://localhost:8025)** shows those notices — not only password-reset mail.
 
 Health checks:
 
@@ -72,7 +72,7 @@ Kubernetes keeps `SEED_DEMO: "0"`. Users created later in Settings must **Update
 3. Sign in as `client@ghost.local`. Create a ticket, request a category suggestion, and attach an image. You can override the suggested category.
 4. Sign in as `junior@ghost.local`. Open an unassigned ticket, claim it, add a comment, suspend/resume it, and request a handover to another technician. Accept the handover from that technician's account. Role caps can block a claim or transfer.
 5. Complete a ticket through resolve, client approval, and close. As its creator or senior+, move a ticket to Trash and restore it.
-6. Open Mailpit to inspect assignment/comment mail or complete a password reset. Then use the [observability walkthrough](#observability-walkthrough) to inspect the requests behind the demo.
+6. Open Mailpit to inspect assignment/comment mail or complete a password reset (a self-claim sends no mail; auto-route, force-assign, and comments do). Then use the [observability walkthrough](#observability-walkthrough) to inspect the requests behind the demo.
 
 ## Usage
 
@@ -86,7 +86,7 @@ The console uses a dark layout with role-aware navigation.
 | Ticket | Comments, image attachments, claim, suspend/resume, handovers, and resolve/approve/close. Junior+ may read live tickets; writing the thread requires creator, assignee, or senior+. |
 | Trash | Restore or permanently delete individual tickets or a selection. Creator or senior+ only; each bulk call succeeds or fails independently. |
 | Analytics | Senior+. Live Overview, Capacity, and Inbox; date-filtered Categories and Volume. Capacity links to technician accounts. |
-| Settings | Senior+ manage SLA, business hours, routing, and role limits. Admins also manage users and VIP mappings. |
+| Settings | Senior+ manage SLA, business hours, and routing, and see role limits read-only. Admins also change role limits and manage users and VIP mappings. |
 | Account | Profile, workload, tickets, technician activity, password change, and sign out. Login includes first-login password change and password recovery. |
 
 ### Platform
@@ -96,12 +96,12 @@ The console uses a dark layout with role-aware navigation.
 | **Category suggest** | `scikit-learn` TF-IDF + Multinomial Naive Bayes on 1227 labeled helpdesk rows — a classifier, not an LLM. Suggests category/subcategory before create; the client can accept or override. Weak scores fall back to `"Other"`. Tests keep a held-out set (phrases absent from `data.csv`) at ≥65% category accuracy. |
 | **Auto-routing & VIP** | Category/subcategory rules assign a technician. VIP client→technician mappings win, still subject to workload limits. |
 | **SLA** | Deadlines from `sla_settings` counted in business hours (default Mon–Fri 09:00–17:00, `Europe/Warsaw`). Suspend pauses the clock; resume keeps **remaining** business time. |
-| **Workload & RBAC** | Five roles (`client`, `junior`, `mid`, `senior`, `admin`) with concurrent-ticket caps (defaults junior 3, mid 5, senior 10, admin 999). Assign, force-assign, VIP/auto-route, handover accept, and restore from trash check the cap in a transaction; a cap refusal is 409. Only staff (junior+) can be assignees. |
+| **Workload & RBAC** | Five roles (`client`, `junior`, `mid`, `senior`, `admin`) with concurrent-ticket caps (defaults junior 3, mid 5, senior 10, admin 999). Assign, force-assign, VIP/auto-route, handover accept, and restore from trash check the cap in a transaction. A cap refusal is 409 on claim, force-assign, and handover; auto-route then tries the next candidate or leaves the ticket unassigned, and restore brings the ticket back unassigned. Only staff (junior+) can be assignees. |
 | **Handovers** | Formal transfer: request → accept/reject, with senior+ admin resolve. |
 | **Lifecycle** | `Open` → `Solved` → `Client Approved` → `Closed`. Analytics treats assigned `Open` as in progress. The creator or senior+ can move a ticket to trash (30 days, then purge) or restore it. |
-| **Audit** | Immutable `audit_logs` per ticket action. |
+| **Audit** | Append-only `audit_logs` (no API or query updates or deletes a row) for each ticket action: create, auto-route, claim, unassign, force-assign, suspend, resume, comment, attachment, handover request and outcome, resolve, approve, close, trash, restore. Rows are written after the change, best-effort, and are deleted with the ticket on permanent delete or purge. |
 | **Auth** | JWT access (1h, memory) + rotating refresh tokens (60d, `sessionStorage`; the database stores only their SHA-256). Reload keeps the session; closing the tab signs you out. Sign out revokes that refresh token only; the access token in memory is dropped by the SPA but stays valid until it expires (at most 1h). A password reset or first-login change ends every session at once, access tokens included, and makes any reset link mailed before it invalid. Auth endpoints answer 429 `Too many requests` per client IP in three separate classes (login and change-password; forgot and reset; refresh and sign out), plus a per-email limit on login and change-password that treats unknown emails exactly like known ones. Over the forgot-password per-email limit the answer is the same 200, with no mail. Behind a reverse proxy set `TRUSTED_PROXY_CIDRS` (see [Kubernetes](#kubernetes)). `GET /api/password-policy` is public; the SPA checklist uses that JSON. |
-| **Ticket mail** | After a successful write (not inside the cap+assign lock): create that auto-assigns (VIP/rule), claim, force-assign, and accepted handover mail the **new assignee**; a comment mails the other party (client ↔ assignee). The actor never gets mail for their own action. SMTP failure is logged; the ticket still saves. No `SMTP_HOST`: the API still starts and sends nothing. Compose: open **[http://localhost:8025](http://localhost:8025)**. There is no mail on suspend, trash, or close. |
+| **Ticket mail** | After a successful write (not inside the cap+assign lock): create that auto-assigns (VIP/rule), force-assign, and a handover accepted or reassigned by a senior mail the **new assignee**; a comment mails the other party (client ↔ assignee). The actor never gets mail for their own action, so a claim and a handover accepted by its addressee send none. SMTP failure is logged; the ticket still saves. No `SMTP_HOST`: the API still starts and sends nothing. Compose: open **[http://localhost:8025](http://localhost:8025)**. There is no mail on suspend, trash, or close. |
 | **Attachments** | JPEG/PNG/WEBP only, detected from the file bytes; a name with another extension (`.exe`, `.svg`, `.html`, …) is refused (415). One file per request, at most 20 per ticket (409). Size limit from `MAX_UPLOAD_SIZE_BYTES` (1 to 10485760, i.e. 10 MiB); a larger file is 413. Default store is the local folder `./uploads`. Set `S3_BUCKET` (plus endpoint/keys) and bytes go to an S3-compatible bucket instead — same UI. Compose default `up` stays on the folder. Optional SeaweedFS: `docker compose --profile seaweed -f docker-compose.yml -f docker-compose.seaweed.yml up --build -d` (S3 at `http://localhost:8333`). |
 | **Forgot password** | Same 200 for every email (no enumeration). Tokens are SHA-256, 1h TTL, one unused token per user. The JSON never includes `reset_token`. Locally Compose sends a plaintext mail through Mailpit; open **[http://localhost:8025](http://localhost:8025)** and follow `/reset-password?token=…`. The token write and the mail run after the response, so known and unknown emails answer the same way; SMTP errors are logged only. Production (`k8s` ConfigMap `ENV: production`) has no Mailpit; without `SMTP_HOST` the API still starts and still never returns the token. |
 
@@ -115,7 +115,7 @@ Prometheus, Grafana, and Mailpit are **Compose only**. They are not in [`k8s/`](
 | --- | --- | --- |
 | Prometheus | [http://localhost:9090](http://localhost:9090) | — |
 | Grafana | [http://localhost:3000](http://localhost:3000) — `admin` / `admin` (set `GRAFANA_ADMIN_PASSWORD` in `.env` to change the password; it applies when Grafana first creates its volume). Datasource Prometheus is provisioned; home dashboard **RemedyLog** (API HTTP rate/latency, ML `ml_categorize_*`, Go goroutines, process RSS). | — |
-| Mailpit | [http://localhost:8025](http://localhost:8025) — reset mail **and** ticket notices (assign, comment, handover accept). SMTP is inside the compose network. | — (no `SMTP_HOST`; forgot-password still 200, no token in JSON; ticket mail is skipped) |
+| Mailpit | [http://localhost:8025](http://localhost:8025) — reset mail **and** ticket notices (assignment by someone else, comment). SMTP is inside the compose network. | — (no `SMTP_HOST`; forgot-password still 200, no token in JSON; ticket mail is skipped) |
 | Jaeger | [http://localhost:16686](http://localhost:16686) | `k8s/jaeger.yaml` |
 | `/metrics` | [http://localhost:8080/metrics](http://localhost:8080/metrics) | cluster-internal (not on the HTTPRoute) |
 | `/debug/pprof/` | senior+ on the API | cluster-internal, senior+ |
@@ -261,6 +261,8 @@ kubectl cp "remedylog/${POD}:${FILE}" ./remedylog.sql
 - SMTP is optional and best-effort. Without it, password recovery still returns the same response but delivers no mail.
 - Prometheus, Grafana, and Mailpit are included in Compose only. Kubernetes deployment and registry publication are separate operations; CD does not deploy to a cluster.
 - Multiple backend replicas need shared attachment storage such as S3/SeaweedFS. The local upload directory on an RWO volume is unsuitable for that setup.
+- CI does not apply the Kubernetes manifests, so their settings (`ENV: production`, `SEED_DEMO: "0"`, NetworkPolicies, `/metrics` kept off the HTTPRoute) are checked only by reading them. The Go tests pin what the API does with those values.
+- Behaviour claims and the tests that hold them are listed in [`docs/architecture.md`](docs/architecture.md#13-claims-and-the-tests-that-hold-them).
 
 ## Development and checks
 
