@@ -118,6 +118,7 @@ type User struct {
 	HashedPassword         string
 	Role                   string
 	RequiresPasswordChange bool
+	TokenVersion           int32
 }
 
 type VipRouting struct {

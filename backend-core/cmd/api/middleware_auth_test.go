@@ -29,9 +29,9 @@ func TestMiddlewareAuth(t *testing.T) {
 	}
 
 	validUserID := uuid.New()
-	validToken, _ := auth.MakeJWT(validUserID, cfg.JWTSecret, time.Hour)
+	validToken, _ := auth.MakeJWT(validUserID, 0, cfg.JWTSecret, time.Hour)
 	missingUserID := uuid.New()
-	missingUserToken, _ := auth.MakeJWT(missingUserID, cfg.JWTSecret, time.Hour)
+	missingUserToken, _ := auth.MakeJWT(missingUserID, 0, cfg.JWTSecret, time.Hour)
 
 	testDB.EXPECT().GetUserById(gomock.Any(), validUserID).Return(database.User{
 		ID: validUserID,
@@ -109,11 +109,11 @@ func TestMiddlewareRequireRole(t *testing.T) {
 
 	clientID := uuid.New()
 	juniorID := uuid.New()
-	clientToken, err := auth.MakeJWT(clientID, cfg.JWTSecret, time.Hour)
+	clientToken, err := auth.MakeJWT(clientID, 0, cfg.JWTSecret, time.Hour)
 	if err != nil {
 		t.Fatalf("make client jwt: %v", err)
 	}
-	juniorToken, err := auth.MakeJWT(juniorID, cfg.JWTSecret, time.Hour)
+	juniorToken, err := auth.MakeJWT(juniorID, 0, cfg.JWTSecret, time.Hour)
 	if err != nil {
 		t.Fatalf("make junior jwt: %v", err)
 	}

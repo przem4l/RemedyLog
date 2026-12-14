@@ -11,53 +11,55 @@ import (
 	"github.com/google/uuid"
 )
 
-// MakeJWT creates a new signed JWT access token for a given user ID with an expiration duration.
-func MakeJWT(userID uuid.UUID, tokenSecret string, expiresIn time.Duration) (string, error) {
-	signingKey := []byte(tokenSecret)
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{
-		Issuer:    "remedylog",
-		IssuedAt:  jwt.NewNumericDate(time.Now().UTC()),
-		ExpiresAt: jwt.NewNumericDate(time.Now().UTC().Add(expiresIn)),
-		Subject:   userID.String(),
-	})
-	return token.SignedString(signingKey)
+// jwtIssuer is the iss claim of every access token.
+const jwtIssuer = "remedylog"
+
+// accessClaims are the claims of an access token. TokenVersion ("tv") is the
+// user's token_version when the token was signed; a token without the claim
+// (signed before the claim existed) counts as version 0.
+type accessClaims struct {
+	jwt.RegisteredClaims
+	TokenVersion int32 `json:"tv"`
 }
 
-// ValidateJWT validates the given JWT token string and returns the contained user UUID if valid.
-func ValidateJWT(tokenString, tokenSecret string) (uuid.UUID, error) {
-	claimsStruct := jwt.RegisteredClaims{}
-	token, err := jwt.ParseWithClaims(
-		tokenString,
-		&claimsStruct,
-		func(token *jwt.Token) (interface{}, error) {
-			if token.Method != jwt.SigningMethodHS256 {
-				return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
-			}
-			return []byte(tokenSecret), nil
+// MakeJWT signs an HS256 access token for userID that carries tokenVersion
+// and expires after expiresIn.
+func MakeJWT(userID uuid.UUID, tokenVersion int32, tokenSecret string, expiresIn time.Duration) (string, error) {
+	now := time.Now().UTC()
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, accessClaims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    jwtIssuer,
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(expiresIn)),
+			Subject:   userID.String(),
 		},
+		TokenVersion: tokenVersion,
+	})
+	return token.SignedString([]byte(tokenSecret))
+}
+
+// ValidateJWT checks an access token and returns its user ID and token
+// version. Only HS256 is accepted (no "none", no other HMAC size with the
+// same secret); exp is required and must be in the future; iss must be
+// "remedylog"; sub must be a UUID.
+func ValidateJWT(tokenString, tokenSecret string) (uuid.UUID, int32, error) {
+	claims := accessClaims{}
+	_, err := jwt.ParseWithClaims(
+		tokenString,
+		&claims,
+		func(*jwt.Token) (any, error) { return []byte(tokenSecret), nil },
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithExpirationRequired(),
+		jwt.WithIssuer(jwtIssuer),
 	)
 	if err != nil {
-		return uuid.Nil, err
+		return uuid.Nil, 0, err
 	}
-
-	userIDString, err := token.Claims.GetSubject()
+	id, err := uuid.Parse(claims.Subject)
 	if err != nil {
-		return uuid.Nil, err
+		return uuid.Nil, 0, fmt.Errorf("invalid user ID")
 	}
-
-	issuer, err := token.Claims.GetIssuer()
-	if err != nil {
-		return uuid.Nil, err
-	}
-	if issuer != "remedylog" {
-		return uuid.Nil, fmt.Errorf("invalid issuer")
-	}
-
-	id, err := uuid.Parse(userIDString)
-	if err != nil {
-		return uuid.Nil, fmt.Errorf("invalid user ID")
-	}
-	return id, nil
+	return id, claims.TokenVersion, nil
 }
 
 // MakeRefreshToken generates a random 256-bit (32-byte) hex-encoded string used as a refresh token.

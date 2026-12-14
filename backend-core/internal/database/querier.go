@@ -14,6 +14,8 @@ import (
 
 type Querier interface {
 	AssignTicket(ctx context.Context, arg AssignTicketParams) (Ticket, error)
+	// Ends every access token of the user (refresh token reuse).
+	BumpUserTokenVersion(ctx context.Context, id uuid.UUID) error
 	ClaimRefreshToken(ctx context.Context, tokenHash string) (RefreshToken, error)
 	ClientApproveTicket(ctx context.Context, arg ClientApproveTicketParams) (Ticket, error)
 	CloseTicket(ctx context.Context, id uuid.UUID) (Ticket, error)
@@ -36,6 +38,9 @@ type Querier interface {
 	// any letter case already exists.
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	CreateVIPRouting(ctx context.Context, arg CreateVIPRoutingParams) (VipRouting, error)
+	// Used on a password change: a pre-change token is then unknown (plain 401),
+	// not revoked, so presenting it later is not treated as reuse.
+	DeleteRefreshTokensForUser(ctx context.Context, userID uuid.UUID) error
 	DeleteRoutingRule(ctx context.Context, id uuid.UUID) (int64, error)
 	// Hard delete only removes a ticket that is already in the trash.
 	DeleteTicket(ctx context.Context, id uuid.UUID) (int64, error)
@@ -68,6 +73,10 @@ type Querier interface {
 	GetInboxPriorityCounts(ctx context.Context) ([]GetInboxPriorityCountsRow, error)
 	GetOldestInboxTickets(ctx context.Context) ([]GetOldestInboxTicketsRow, error)
 	GetOldestTicketCreatedAt(ctx context.Context, assigneeID uuid.NullUUID) (time.Time, error)
+	// Reads the owner of a reset token without locking it, so reset can lock the
+	// user row before it consumes the token (users first, like every other
+	// credential write).
+	GetPasswordResetTokenUser(ctx context.Context, tokenHash string) (uuid.UUID, error)
 	GetPendingHandoversForUser(ctx context.Context, toUser uuid.UUID) ([]TicketHandover, error)
 	GetRefreshToken(ctx context.Context, tokenHash string) (RefreshToken, error)
 	GetRoleLimitByRole(ctx context.Context, roleName string) (RoleSetting, error)
@@ -116,6 +125,8 @@ type Querier interface {
 	UpdateRoleLimit(ctx context.Context, arg UpdateRoleLimitParams) (RoleSetting, error)
 	UpdateSLAHours(ctx context.Context, arg UpdateSLAHoursParams) (SlaSetting, error)
 	UpdateTicketSLADeadline(ctx context.Context, arg UpdateTicketSLADeadlineParams) error
+	// Bumping token_version makes every access token issued before the change
+	// fail in middlewareAuth.
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) (User, error)
 	UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) (User, error)
 }

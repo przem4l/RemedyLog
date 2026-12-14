@@ -16,7 +16,27 @@ FROM nginx:1.27-alpine
 RUN apk add --no-cache wget \
 	&& rm -f /etc/nginx/conf.d/default.conf
 
+# The CSP connect-src needs the API origin when the API is cross-origin
+# (Compose: VITE_API_URL=http://localhost:8080). Empty means same-origin
+# (k8s), and 'self' is enough. Anything but a plain http(s) origin (no path,
+# no trailing slash, no quotes) fails the build, so it cannot break or widen
+# the header. nginx -t runs as root here, so the files it creates under /tmp
+# are removed for the nginx user.
+ARG VITE_API_URL=
 COPY nginx.conf /etc/nginx/nginx.conf
+RUN set -eu; \
+	api_origin=""; \
+	if [ -n "$VITE_API_URL" ]; then \
+		if ! printf '%s\n' "$VITE_API_URL" | grep -Eqx 'https?://([A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*|\[[0-9A-Fa-f:.]+\])(:[0-9]{1,5})?'; then \
+			echo "VITE_API_URL must be a plain http(s) origin like http://localhost:8080, got: $VITE_API_URL" >&2; \
+			exit 1; \
+		fi; \
+		api_origin=" $VITE_API_URL"; \
+	fi; \
+	sed -i "s|__API_ORIGIN__|$api_origin|" /etc/nginx/nginx.conf; \
+	if grep -q "__API_ORIGIN__" /etc/nginx/nginx.conf; then exit 1; fi; \
+	nginx -t; \
+	rm -rf /tmp/nginx-error.log /tmp/nginx.pid /tmp/*_temp
 COPY --from=build --chown=nginx:nginx /app/dist /usr/share/nginx/html
 
 USER nginx

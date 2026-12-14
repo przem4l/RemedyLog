@@ -15,3 +15,10 @@ WHERE token_hash = $1
   AND used_at IS NULL
   AND expires_at > NOW()
 RETURNING *;
+
+-- name: GetPasswordResetTokenUser :one
+-- Reads the owner of a reset token without locking it, so reset can lock the
+-- user row before it consumes the token (users first, like every other
+-- credential write).
+SELECT user_id FROM password_reset_tokens
+WHERE token_hash = $1;

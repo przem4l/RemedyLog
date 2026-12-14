@@ -167,7 +167,7 @@ func seedDemo(ctx context.Context, db *sql.DB, env string, logger *slog.Logger) 
 			return fmt.Errorf("lookup %s: %w", email, err)
 		}
 
-		hash, err := bcrypt.GenerateFromPassword([]byte(role), bcrypt.DefaultCost)
+		hash, err := bcrypt.GenerateFromPassword([]byte(role), passwordHashCost)
 		if err != nil {
 			return fmt.Errorf("hash password for %s: %w", email, err)
 		}

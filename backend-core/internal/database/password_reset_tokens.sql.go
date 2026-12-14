@@ -67,3 +67,18 @@ func (q *Queries) DeleteUnusedPasswordResetTokensForUser(ctx context.Context, us
 	_, err := q.db.ExecContext(ctx, deleteUnusedPasswordResetTokensForUser, userID)
 	return err
 }
+
+const getPasswordResetTokenUser = `-- name: GetPasswordResetTokenUser :one
+SELECT user_id FROM password_reset_tokens
+WHERE token_hash = $1
+`
+
+// Reads the owner of a reset token without locking it, so reset can lock the
+// user row before it consumes the token (users first, like every other
+// credential write).
+func (q *Queries) GetPasswordResetTokenUser(ctx context.Context, tokenHash string) (uuid.UUID, error) {
+	row := q.db.QueryRowContext(ctx, getPasswordResetTokenUser, tokenHash)
+	var user_id uuid.UUID
+	err := row.Scan(&user_id)
+	return user_id, err
+}

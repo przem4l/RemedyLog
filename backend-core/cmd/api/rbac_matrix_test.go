@@ -230,9 +230,10 @@ func routeGate(t *testing.T, fset *token.FileSet, expr ast.Expr) string {
 				t.Fatalf("%s: unknown role %q", pos, role)
 			}
 			return role
-		case sel.Sel.Name == "middlewareAuthRateLimit" && len(e.Args) == 1:
-			// Rate limiting is not an access gate: the gate is the wrapped handler's.
-			return routeGate(t, fset, e.Args[0])
+		case sel.Sel.Name == "middlewareAuthRateLimit" && len(e.Args) == 2:
+			// Rate limiting is not an access gate: the gate is the wrapped
+			// handler's. Args[0] is the rate class.
+			return routeGate(t, fset, e.Args[1])
 		default:
 			t.Fatalf("%s: unknown route wrapper cfg.%s with %d args; teach routeGate about it", pos, sel.Sel.Name, len(e.Args))
 		}

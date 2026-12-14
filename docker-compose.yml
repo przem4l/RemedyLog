@@ -58,6 +58,9 @@ services:
       SMTP_PORT: "1025"
       SMTP_FROM: "noreply@remedylog.local"
       PUBLIC_URL: "http://localhost:8081"
+      # The API is published straight to the host, with no proxy in front:
+      # X-Forwarded-For must not be trusted here.
+      TRUSTED_PROXY_CIDRS: ""
     depends_on:
       db:
         condition: service_healthy
@@ -118,7 +121,7 @@ services:
       - "3000:3000"
     environment:
       GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/remedylog.json
     volumes:

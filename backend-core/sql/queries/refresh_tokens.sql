@@ -33,3 +33,9 @@ SET revoked_at = NOW(),
     updated_at = NOW()
 WHERE user_id = $1
   AND revoked_at IS NULL;
+
+-- name: DeleteRefreshTokensForUser :exec
+-- Used on a password change: a pre-change token is then unknown (plain 401),
+-- not revoked, so presenting it later is not treated as reuse.
+DELETE FROM refresh_tokens
+WHERE user_id = $1;

@@ -22,7 +22,7 @@ func TestMiddlewareLogger(t *testing.T) {
 		nextHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusCreated)
 		})
-		middlewareLogger(logger, nextHandler).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://testing/api/v1/test", nil))
+		middlewareLogger(logger, nil, nextHandler).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://testing/api/v1/test", nil))
 
 		logOutput := buf.String()
 		if !strings.Contains(logOutput, `"msg":"Served request"`) {
@@ -44,7 +44,7 @@ func TestMiddlewareLogger(t *testing.T) {
 		nextHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusUnauthorized)
 		})
-		middlewareLogger(logger, nextHandler).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "http://testing/api/login", nil))
+		middlewareLogger(logger, nil, nextHandler).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "http://testing/api/login", nil))
 
 		logOutput := buf.String()
 		if !strings.Contains(logOutput, `"msg":"Client error processing request"`) {
@@ -66,7 +66,7 @@ func TestMiddlewareLogger(t *testing.T) {
 		nextHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusInternalServerError)
 		})
-		middlewareLogger(logger, nextHandler).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://testing/api/boom", nil))
+		middlewareLogger(logger, nil, nextHandler).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "http://testing/api/boom", nil))
 
 		logOutput := buf.String()
 		if !strings.Contains(logOutput, `"level":"ERROR"`) {

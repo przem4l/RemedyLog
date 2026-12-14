@@ -48,6 +48,9 @@ type apiConfig struct {
 	Mailer      mailSender
 	Blobs       blob.Store
 	authLimiter *authRateLimiter
+	// trustedProxies are the peers whose X-Forwarded-For names the client
+	// (TRUSTED_PROXY_CIDRS); used by the auth rate limits and the request log.
+	trustedProxies trustedProxies
 	// runBackground runs work off the request path; nil means a plain
 	// goroutine. Tests set it to wait for the work deterministically.
 	runBackground func(fn func())
@@ -185,6 +188,11 @@ func run() error {
 	}
 	publicURL := strings.TrimSpace(os.Getenv("PUBLIC_URL"))
 
+	proxies, err := parseTrustedProxies(os.Getenv("TRUSTED_PROXY_CIDRS"))
+	if err != nil {
+		return err
+	}
+
 	var mailer mailSender
 	smtpHost := strings.TrimSpace(os.Getenv("SMTP_HOST"))
 	if smtpHost != "" {
@@ -239,7 +247,8 @@ func run() error {
 		PublicURL:                  publicURL,
 		Mailer:                     mailer,
 		Blobs:                      blobs,
-		authLimiter:                newAuthRateLimiter(),
+		authLimiter:                newAuthRateLimiter(time.Now),
+		trustedProxies:             proxies,
 		ActiveTicketsGauge:         activeGauge,
 		HTTPRequestsTotal:          httpTotal,
 		HTTPRequestDurationSeconds: httpDuration,
@@ -379,13 +388,13 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 	mux.HandleFunc("GET /api/users", cfg.middlewareAuth(cfg.handlerUsersGet))
 	mux.HandleFunc("GET /api/users/list", cfg.middlewareRequireRole("junior", cfg.handlerUsersList))
 	mux.HandleFunc("PUT /api/users/{id}/role", cfg.middlewareRequireRole("admin", cfg.handlerUsersUpdateRole))
-	mux.HandleFunc("POST /api/users/change-password", cfg.middlewareAuthRateLimit(cfg.handlerChangeInitialPassword))
-	mux.HandleFunc("POST /api/users/forgot-password", cfg.middlewareAuthRateLimit(cfg.handlerForgotPassword))
-	mux.HandleFunc("POST /api/users/reset-password", cfg.middlewareAuthRateLimit(cfg.handlerResetPassword))
+	mux.HandleFunc("POST /api/users/change-password", cfg.middlewareAuthRateLimit(limitCredentialsIP, cfg.handlerChangeInitialPassword))
+	mux.HandleFunc("POST /api/users/forgot-password", cfg.middlewareAuthRateLimit(limitRecoveryIP, cfg.handlerForgotPassword))
+	mux.HandleFunc("POST /api/users/reset-password", cfg.middlewareAuthRateLimit(limitRecoveryIP, cfg.handlerResetPassword))
 
-	mux.HandleFunc("POST /api/login", cfg.middlewareAuthRateLimit(cfg.handlerLogin))
-	mux.HandleFunc("POST /api/refresh", cfg.middlewareAuthRateLimit(cfg.handlerRefresh))
-	mux.HandleFunc("POST /api/revoke", cfg.middlewareAuthRateLimit(cfg.handlerRevoke))
+	mux.HandleFunc("POST /api/login", cfg.middlewareAuthRateLimit(limitCredentialsIP, cfg.handlerLogin))
+	mux.HandleFunc("POST /api/refresh", cfg.middlewareAuthRateLimit(limitSessionIP, cfg.handlerRefresh))
+	mux.HandleFunc("POST /api/revoke", cfg.middlewareAuthRateLimit(limitSessionIP, cfg.handlerRevoke))
 
 	mux.HandleFunc("POST /api/tickets", cfg.middlewareAuth(cfg.handlerTicketsCreate))
 	mux.HandleFunc("GET /api/tickets", cfg.middlewareAuth(cfg.handlerTicketsGet))
@@ -438,5 +447,5 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 	mux.HandleFunc("POST /api/handovers/{id}/respond", cfg.middlewareAuth(cfg.handlerHandoversRespond))
 	mux.HandleFunc("PUT /api/handovers/{id}/admin_resolve", cfg.middlewareRequireRole("senior", cfg.handlerHandoversAdminResolve))
 
-	return otelhttp.NewHandler(cfg.middlewareCors(middlewareRequestID(cfg.middlewareMetrics(middlewareLogger(cfg.Logger, mux)))), "remedylog-api")
+	return otelhttp.NewHandler(cfg.middlewareCors(middlewareRequestID(cfg.middlewareMetrics(middlewareLogger(cfg.Logger, cfg.trustedProxies, middlewareSecurityHeaders(mux))))), "remedylog-api")
 }

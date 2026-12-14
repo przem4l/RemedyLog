@@ -11,6 +11,19 @@ import (
 	"github.com/google/uuid"
 )
 
+const bumpUserTokenVersion = `-- name: BumpUserTokenVersion :exec
+UPDATE users
+SET token_version = token_version + 1,
+    updated_at = NOW()
+WHERE id = $1
+`
+
+// Ends every access token of the user (refresh token reuse).
+func (q *Queries) BumpUserTokenVersion(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, bumpUserTokenVersion, id)
+	return err
+}
+
 const countUsers = `-- name: CountUsers :one
 SELECT COUNT(*) FROM users
 `
@@ -26,7 +39,7 @@ const createUser = `-- name: CreateUser :one
 INSERT INTO users (id, created_at, updated_at, email, hashed_password, role, requires_password_change)
 SELECT gen_random_uuid(), NOW(), NOW(), $1::varchar, $2::varchar, $3::varchar, TRUE
 WHERE NOT EXISTS (SELECT 1 FROM users WHERE lower(email) = lower($1::varchar))
-RETURNING id, created_at, updated_at, email, hashed_password, role, requires_password_change
+RETURNING id, created_at, updated_at, email, hashed_password, role, requires_password_change, token_version
 `
 
 type CreateUserParams struct {
@@ -48,12 +61,13 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.HashedPassword,
 		&i.Role,
 		&i.RequiresPasswordChange,
+		&i.TokenVersion,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, created_at, updated_at, email, hashed_password, role, requires_password_change FROM users WHERE lower(email) = lower($1::varchar)
+SELECT id, created_at, updated_at, email, hashed_password, role, requires_password_change, token_version FROM users WHERE lower(email) = lower($1::varchar)
 ORDER BY created_at, id
 LIMIT 1
 `
@@ -71,12 +85,13 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.HashedPassword,
 		&i.Role,
 		&i.RequiresPasswordChange,
+		&i.TokenVersion,
 	)
 	return i, err
 }
 
 const getUserById = `-- name: GetUserById :one
-SELECT id, created_at, updated_at, email, hashed_password, role, requires_password_change FROM users WHERE id = $1
+SELECT id, created_at, updated_at, email, hashed_password, role, requires_password_change, token_version FROM users WHERE id = $1
 `
 
 func (q *Queries) GetUserById(ctx context.Context, id uuid.UUID) (User, error) {
@@ -90,12 +105,13 @@ func (q *Queries) GetUserById(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.HashedPassword,
 		&i.Role,
 		&i.RequiresPasswordChange,
+		&i.TokenVersion,
 	)
 	return i, err
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, created_at, updated_at, email, hashed_password, role, requires_password_change FROM users
+SELECT id, created_at, updated_at, email, hashed_password, role, requires_password_change, token_version FROM users
 ORDER BY email
 `
 
@@ -116,6 +132,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 			&i.HashedPassword,
 			&i.Role,
 			&i.RequiresPasswordChange,
+			&i.TokenVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -131,7 +148,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 }
 
 const lockUserForUpdate = `-- name: LockUserForUpdate :one
-SELECT id, created_at, updated_at, email, hashed_password, role, requires_password_change FROM users WHERE id = $1 FOR UPDATE
+SELECT id, created_at, updated_at, email, hashed_password, role, requires_password_change, token_version FROM users WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockUserForUpdate(ctx context.Context, id uuid.UUID) (User, error) {
@@ -145,17 +162,19 @@ func (q *Queries) LockUserForUpdate(ctx context.Context, id uuid.UUID) (User, er
 		&i.HashedPassword,
 		&i.Role,
 		&i.RequiresPasswordChange,
+		&i.TokenVersion,
 	)
 	return i, err
 }
 
 const updateUserPassword = `-- name: UpdateUserPassword :one
-UPDATE users 
-SET hashed_password = $1, 
+UPDATE users
+SET hashed_password = $1,
     requires_password_change = FALSE,
+    token_version = token_version + 1,
     updated_at = NOW()
 WHERE id = $2
-RETURNING id, created_at, updated_at, email, hashed_password, role, requires_password_change
+RETURNING id, created_at, updated_at, email, hashed_password, role, requires_password_change, token_version
 `
 
 type UpdateUserPasswordParams struct {
@@ -163,6 +182,8 @@ type UpdateUserPasswordParams struct {
 	ID             uuid.UUID
 }
 
+// Bumping token_version makes every access token issued before the change
+// fail in middlewareAuth.
 func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) (User, error) {
 	row := q.db.QueryRowContext(ctx, updateUserPassword, arg.HashedPassword, arg.ID)
 	var i User
@@ -174,6 +195,7 @@ func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPassword
 		&i.HashedPassword,
 		&i.Role,
 		&i.RequiresPasswordChange,
+		&i.TokenVersion,
 	)
 	return i, err
 }
@@ -183,7 +205,7 @@ UPDATE users
 SET role = $1,
     updated_at = NOW()
 WHERE id = $2
-RETURNING id, created_at, updated_at, email, hashed_password, role, requires_password_change
+RETURNING id, created_at, updated_at, email, hashed_password, role, requires_password_change, token_version
 `
 
 type UpdateUserRoleParams struct {
@@ -202,6 +224,7 @@ func (q *Queries) UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) 
 		&i.HashedPassword,
 		&i.Role,
 		&i.RequiresPasswordChange,
+		&i.TokenVersion,
 	)
 	return i, err
 }

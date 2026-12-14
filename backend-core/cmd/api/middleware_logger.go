@@ -73,7 +73,9 @@ func redactIP(address string) string {
 	return fmt.Sprintf("%d.%d.%d.x", ipv4[0], ipv4[1], ipv4[2])
 }
 
-func middlewareLogger(logger *slog.Logger, next http.Handler) http.Handler {
+// middlewareLogger logs one line per request. client_ip is the client as
+// resolved through proxies (see trustedProxies.clientAddr), redacted.
+func middlewareLogger(logger *slog.Logger, proxies trustedProxies, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 
@@ -104,7 +106,7 @@ func middlewareLogger(logger *slog.Logger, next http.Handler) http.Handler {
 			"path", r.URL.Path,
 			"response_status", wrapper.statusCode,
 			"duration", time.Since(start),
-			"client_ip", redactIP(r.RemoteAddr),
+			"client_ip", redactIP(proxies.clientIP(r)),
 			"request_body_bytes", reqSpy.bytesRead,
 			"response_body_bytes", wrapper.bytesWritten,
 			"request_id", requestid.FromContext(r.Context()),

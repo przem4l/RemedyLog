@@ -65,7 +65,7 @@ func TestJWT(t *testing.T) {
 	userID := uuid.New()
 	duration := time.Hour
 
-	tokenString, err := MakeJWT(userID, secret, duration)
+	tokenString, err := MakeJWT(userID, 7, secret, duration)
 	if err != nil {
 		t.Fatalf("MakeJWT failed: %v", err)
 	}
@@ -73,21 +73,24 @@ func TestJWT(t *testing.T) {
 		t.Fatalf("MakeJWT returned empty string")
 	}
 
-	parsedID, err := ValidateJWT(tokenString, secret)
+	parsedID, version, err := ValidateJWT(tokenString, secret)
 	if err != nil {
 		t.Errorf("ValidateJWT failed for valid token: %v", err)
 	}
 	if parsedID != userID {
 		t.Errorf("ValidateJWT returned wrong user ID. Expected %v, got %v", userID, parsedID)
 	}
+	if version != 7 {
+		t.Errorf("ValidateJWT token version = %d, want 7", version)
+	}
 
-	_, err = ValidateJWT(tokenString, "wrong-secret")
+	_, _, err = ValidateJWT(tokenString, "wrong-secret")
 	if err == nil {
 		t.Errorf("ValidateJWT should fail with wrong secret")
 	}
 
-	expiredToken, _ := MakeJWT(userID, secret, -time.Hour)
-	_, err = ValidateJWT(expiredToken, secret)
+	expiredToken, _ := MakeJWT(userID, 0, secret, -time.Hour)
+	_, _, err = ValidateJWT(expiredToken, secret)
 	if err == nil {
 		t.Errorf("ValidateJWT should fail with expired token")
 	}
@@ -105,7 +108,7 @@ func TestValidateJWTRejectsUnexpectedAlg(t *testing.T) {
 	enc := base64.RawURLEncoding.EncodeToString
 	noneToken := enc(header) + "." + enc(claims) + "."
 
-	_, err := ValidateJWT(noneToken, secret)
+	_, _, err := ValidateJWT(noneToken, secret)
 	if err == nil {
 		t.Fatalf("ValidateJWT should reject tokens with alg=none")
 	}
