@@ -97,7 +97,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "sum(rate(http_requests_total{status=~\"5..\"}[5m]))",
+          "expr": "sum(rate(http_requests_total{status=~\"5..\"}[5m])) or (0 * sum(up{job=\"remedylog_backend\"} == 1))",
           "legendFormat": "5xx",
           "refId": "A"
         }
@@ -161,7 +161,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "sum by (status) (rate(ml_categorize_requests_total[5m]))",
+          "expr": "sum by (status) (rate(ml_categorize_requests_total[5m])) or label_replace(0 * sum(up{job=\"remedylog_ml\"} == 1), \"status\", \"ok\", \"\", \"\")",
           "legendFormat": "{{status}}",
           "refId": "A"
         }
