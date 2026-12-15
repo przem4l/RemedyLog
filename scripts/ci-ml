@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # Check-only mirror of the Python jobs in .github/workflows/ci.yaml
-# (ml-tests, ml-style). CI uses Python 3.14. This script never installs
-# packages; it uses an active virtualenv or service-ml/.venv. Tools run as
+# (ml-tests, ml-style). CI uses the Python version in
+# service-ml/.python-version; a different major.minor only warns. This
+# script never installs packages; it uses an active virtualenv or service-ml/.venv. Tools run as
 # "$venv/bin/python -m", with no PATH lookup, so a venv whose console-script
 # shebangs point at an old path still works.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT/service-ml"
+
+want_py="$(head -n1 .python-version | tr -d '[:space:]')"
+want_minor="$(echo "$want_py" | cut -d. -f1,2)"
 
 if [[ -n "${VIRTUAL_ENV:-}" ]]; then
   venv="$VIRTUAL_ENV"
@@ -19,14 +23,15 @@ elif [[ -x .venv/bin/python ]]; then
   venv="$ROOT/service-ml/.venv"
 else
   echo "ci-ml: no virtualenv. In service-ml run:" >&2
-  echo "  python3.14 -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt" >&2
+  echo "  python$want_minor -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt" >&2
   exit 1
 fi
 py="$venv/bin/python"
 
 version="$("$py" -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
-if [[ "$version" != "3.14" ]]; then
-  echo "ci-ml: warning: $venv uses Python $version, CI uses 3.14" >&2
+if [[ "$version" != "$want_minor" ]]; then
+  echo "ci-ml: warning: $venv uses Python $version, CI uses $want_py (service-ml/.python-version)." >&2
+  echo "  To match, recreate it: python$want_minor -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt" >&2
 fi
 
 echo "== black --check"

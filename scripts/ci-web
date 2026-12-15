@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Check-only mirror of the frontend jobs in .github/workflows/ci.yaml
-# (frontend-tests, frontend-style) plus a production build. CI uses Node 22.
+# (frontend-tests, frontend-style) plus a production build. CI uses the
+# Node version in frontend/.nvmrc; a different major version only warns.
 # This script never installs packages or rewrites files. Every tool runs
 # through a package.json script, so it resolves from node_modules/.bin and a
 # partial install fails instead of downloading a package.
@@ -13,9 +14,11 @@ if [[ ! -d node_modules ]]; then
   exit 1
 fi
 
-node_major="$(node -p 'process.versions.node.split(".")[0]')"
-if [[ "$node_major" != "22" ]]; then
-  echo "ci-web: warning: Node $node_major, CI uses Node 22" >&2
+want_node="$(head -n1 .nvmrc | tr -d '[:space:]')"
+want_node="${want_node#v}"
+have_node="$(node -p 'process.versions.node')"
+if [[ "${have_node%%.*}" != "${want_node%%.*}" ]]; then
+  echo "ci-web: warning: Node $have_node, CI uses Node $want_node (frontend/.nvmrc)" >&2
 fi
 
 echo "== npm run format:check"

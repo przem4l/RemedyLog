@@ -1,4 +1,6 @@
-FROM node:22-alpine AS build
+# Base images pinned by multi-arch index digest. Bump the node tag together
+# with frontend/.nvmrc.
+FROM node:26.15.0-alpine3.25@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
@@ -11,10 +13,11 @@ ENV VITE_API_URL=$VITE_API_URL
 
 RUN npm run build
 
-FROM nginx:1.27-alpine
+FROM nginx:1.30.9-alpine-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682
 
-RUN apk add --no-cache wget \
-	&& rm -f /etc/nginx/conf.d/default.conf
+# busybox wget (part of the image) serves the healthcheck. nginx.conf has no
+# error_page, so the stock 50x.html is dropped with the default server.
+RUN rm -f /etc/nginx/conf.d/default.conf /usr/share/nginx/html/50x.html
 
 # The CSP connect-src needs the API origin when the API is cross-origin
 # (Compose: VITE_API_URL=http://localhost:8080). Empty means same-origin
@@ -37,12 +40,14 @@ RUN set -eu; \
 	if grep -q "__API_ORIGIN__" /etc/nginx/nginx.conf; then exit 1; fi; \
 	nginx -t; \
 	rm -rf /tmp/nginx-error.log /tmp/nginx.pid /tmp/*_temp
-COPY --from=build --chown=nginx:nginx /app/dist /usr/share/nginx/html
+# The SPA stays root-owned: the nginx user (uid 101) can read it but not
+# overwrite it.
+COPY --from=build /app/dist /usr/share/nginx/html
 
 USER nginx
 
 EXPOSE 8080
 
-HEALTHCHECK CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:8080/ || exit 1
+HEALTHCHECK CMD wget -q -T 3 --spider http://127.0.0.1:8080/ || exit 1
 
 CMD ["nginx", "-g", "daemon off;"]

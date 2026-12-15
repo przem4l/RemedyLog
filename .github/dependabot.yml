@@ -1,0 +1,30 @@
+version: 2
+
+# Base images are pinned as tag@digest in each Dockerfile. The Go, Node and
+# Python tags must move together with backend-core/go.mod (toolchain line),
+# frontend/.nvmrc and service-ml/.python-version: scripts/check-versions
+# fails CI otherwise, so update those files in the same PR.
+updates:
+  - package-ecosystem: docker
+    directory: /backend-core
+    schedule:
+      interval: monthly
+    groups:
+      backend-images:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /service-ml
+    schedule:
+      interval: monthly
+    groups:
+      ml-images:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /frontend
+    schedule:
+      interval: monthly
+    groups:
+      frontend-images:
+        patterns: ["*"]

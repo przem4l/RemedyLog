@@ -36,7 +36,7 @@ cp .env.example .env
 docker compose up --build -d
 ```
 
-Then open **[http://localhost:8081](http://localhost:8081)** — that is the React console. Compose also starts the Go API (`8080`), PostgreSQL (`5433`), Mailpit (`8025`), Prometheus (`9090`), Grafana (`3000`), and Jaeger (UI `16686`, OTLP `4317` gRPC and `4318` HTTP). Goose migrations run as a one-shot service before the API comes up. The ML process stays on the compose network (no host port); the API talks to it internally. SMTP stays internal (`mailpit:1025`); only the Mailpit UI is published. After a force-assign, an auto-route, a handover accepted or reassigned by a senior, or a comment, the same inbox at **[http://localhost:8025](http://localhost:8025)** shows those notices — not only password-reset mail.
+Then open **[http://localhost:8081](http://localhost:8081)** — that is the React console. Compose also starts the Go API (`8080`), PostgreSQL (`5433`), Mailpit (`8025`), Prometheus (`9090`), Grafana (`3000`), and Jaeger (UI `16686`, OTLP `4317` gRPC and `4318` HTTP). Goose migrations run as a one-shot service before the API comes up. The ML process stays on the compose network (no host port); the API talks to it internally. SMTP stays internal (`mailpit:1025`); only the Mailpit UI is published. Every published port binds to `127.0.0.1`; set `HOST_BIND_ADDR=0.0.0.0` in the root `.env` to bind all interfaces. The default credentials (Postgres `password`, Grafana `admin` / `admin`) are lab defaults meant for loopback. Opening the SPA from another machine also needs the `VITE_API_URL` build arg and the backend `PUBLIC_URL` in `docker-compose.yml` to name a host that machine can reach. After a force-assign, an auto-route, a handover accepted or reassigned by a senior, or a comment, the same inbox at **[http://localhost:8025](http://localhost:8025)** shows those notices — not only password-reset mail.
 
 Health checks:
 
@@ -154,7 +154,9 @@ For a recorded demo, show request rate, API/ML latency, and one trace while expl
 
 ### CI / CD
 
-Pushes and PRs to `main` run [`.github/workflows/ci.yaml`](.github/workflows/ci.yaml): Go tests + fmt/vet/staticcheck/gosec, Python pytest + black/flake8, frontend Vitest + Prettier + ESLint + `tsc`.
+Pushes and PRs to `main` run [`.github/workflows/ci.yaml`](.github/workflows/ci.yaml): `scripts/check-versions` (job `versions`), Go tests + fmt/vet/staticcheck/gosec, Python pytest + black/flake8, frontend Vitest + Prettier + ESLint + `tsc`. The setup steps read the Go, Node, and Python versions from `backend-core/go.mod`, `frontend/.nvmrc`, and `service-ml/.python-version`.
+
+Base images in the three Dockerfiles are pinned as tag@digest. [`.github/dependabot.yml`](.github/dependabot.yml) checks them monthly and opens one grouped PR per Dockerfile directory. A Go, Node, or Python tag bump must change the `toolchain` line in `go.mod`, `.nvmrc`, or `.python-version` in the same PR, or the `versions` job fails.
 
 After a green CI on `main`, [`.github/workflows/cd.yaml`](.github/workflows/cd.yaml) builds and pushes:
 
@@ -273,7 +275,7 @@ kubectl cp "remedylog/${POD}:${FILE}" ./remedylog.sql
 | `service-ml/tests/` | API, training, classification, and held-out accuracy tests |
 | `grafana/`, `prometheus.yml` | Provisioned dashboard, datasource, and scrape configuration |
 | `k8s/` | Deployment, storage, networking, migration, and backup manifests |
-| `scripts/` | Local check scripts that mirror CI (`ci-go`, `ci-ml`, `ci-web`, `ci-gen`, `ci-all`) |
+| `scripts/` | Local check scripts that mirror CI (`check-versions`, `ci-go`, `ci-ml`, `ci-web`, `ci-gen`, `ci-all`) |
 | `docs/` | [`architecture.md`](docs/architecture.md) (components, deployment, flows, trade-offs) and [`design.md`](docs/design.md) (invariants) |
 
 ## Scope and limitations
@@ -288,7 +290,7 @@ kubectl cp "remedylog/${POD}:${FILE}" ./remedylog.sql
 
 ## Development and checks
 
-Local checks use Go 1.26, Node.js 22, and Python 3.14, matching CI. Go integration and API end-to-end tests start PostgreSQL through Testcontainers and require a running Docker daemon.
+Local checks use the versions CI reads: Go 1.27.5 (`toolchain` line in `backend-core/go.mod`), Node.js 26.15.0 (`frontend/.nvmrc`), and Python 3.14.11 (`service-ml/.python-version`). With the default `GOTOOLCHAIN=auto`, an older local `go` downloads Go 1.27.5 on first use; `scripts/ci-go` prints the Go it runs with. `scripts/ci-web` and `scripts/ci-ml` warn when the local Node major or Python minor version differs. Go integration and API end-to-end tests start PostgreSQL through Testcontainers and require a running Docker daemon.
 
 ### Clone
 
@@ -300,18 +302,20 @@ cp .env.example .env
 
 ### Tools
 
-Install these versions into `$(go env GOPATH)/bin`. CI installs the same staticcheck and gosec; it does not install sqlc or mockgen.
+Install these versions into `$(go env GOPATH)/bin`. CI installs the same staticcheck and gosec; it does not install sqlc or mockgen. Run `go install` inside `backend-core` so the `toolchain` line in `go.mod` selects the Go that builds the tools; a staticcheck built by an older local Go cannot read the export data of the newer toolchain.
 
 ```bash
-go install honnef.co/go/tools/cmd/staticcheck@2026.1
-go install github.com/securego/gosec/v2/cmd/gosec@v2.28.0
+cd backend-core
+go install honnef.co/go/tools/cmd/staticcheck@2026.2.2
+go install github.com/securego/gosec/v2/cmd/gosec@v2.30.0
 go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
 go install go.uber.org/mock/mockgen@v0.6.0
+cd ..
 ```
 
 `sqlc` reads `backend-core/sqlc.yaml` and writes `backend-core/internal/database`. `mockgen` runs from the `//go:generate` lines in `internal/database/generate.go` and `internal/mlclient/client.go`. Their versions match the headers of the generated files and `go.uber.org/mock` in `go.mod`.
 
-staticcheck 2026.1 fails under Go 1.27 with `export data version 5 is greater than maximum supported version 2`. If `go version` reports a Go newer than 1.26, run the Go checks with `GOTOOLCHAIN=go1.26.0`, for example `GOTOOLCHAIN=go1.26.0 scripts/ci-go`. The `go` command downloads that toolchain on first use.
+`scripts/ci-go` fails when the installed staticcheck or gosec is not exactly the version above.
 
 ### Check scripts
 
@@ -319,11 +323,12 @@ staticcheck 2026.1 fails under Go 1.27 with `export data version 5 is greater th
 
 | Script | What it runs |
 | --- | --- |
+| `scripts/check-versions` | Fails when a Dockerfile base-image tag differs from the `go.mod` `toolchain` line, `.nvmrc`, or `.python-version`; when a `setup-go`, `setup-node`, or `setup-python` step in `ci.yaml` does not read exactly those files; or when the staticcheck or gosec version in `ci.yaml` differs from the pin in `scripts/ci-go`. |
 | `scripts/ci-go` | gofmt check, `go vet`, staticcheck, gosec, `go test -cover`, and a build of `./cmd/api`. Needs Docker for Testcontainers. |
 | `scripts/ci-ml` | `black --check`, flake8, and pytest, inside an active virtualenv or `service-ml/.venv`. |
 | `scripts/ci-web` | `npm run format:check` (Prettier), `npm run lint` (ESLint), `npm run typecheck` (`tsc --noEmit`), `npm test` (Vitest), and `npm run build`. Needs `frontend/node_modules` from `npm ci`. |
 | `scripts/ci-gen` | Regenerates sqlc code and mocks in place, then fails if `backend-core/internal/database` or `backend-core/internal/mlclient` differs from the Git index or has untracked files. CI does not run this step. |
-| `scripts/ci-all` | `ci-gen`, `ci-go`, `ci-ml`, and `ci-web` in that order. |
+| `scripts/ci-all` | `check-versions`, `ci-gen`, `ci-go`, `ci-ml`, and `ci-web` in that order. |
 
 The build steps in `ci-go` and `ci-web` and the whole of `ci-gen` go beyond what CI checks today.
 
@@ -343,7 +348,7 @@ To run the API on the host, start Postgres from Compose and apply migrations (`d
 
 ### Python ML service
 
-Create the virtualenv with Python 3.14 explicitly. A newer system `python3` may have no scikit-learn wheels yet.
+Create the virtualenv with Python 3.14 (`service-ml/.python-version`) explicitly. A newer system `python3` may have no scikit-learn wheels yet.
 
 ```bash
 cd service-ml
