@@ -143,9 +143,9 @@ func rbacMatrixRows() []matrixRow {
 	}
 
 	rows := []matrixRow{
-		// Infrastructure. /metrics and /debug/pprof exposure is roadmap
-		// stage 3e; the rows pin today's behaviour.
-		r("GET /metrics", callerAnon, "public (stage 3e)", http.StatusOK, fixed("/metrics")),
+		// Infrastructure. Restricting /metrics and /debug/pprof exposure is
+		// not done yet; the rows pin current behaviour.
+		r("GET /metrics", callerAnon, "public (current behaviour)", http.StatusOK, fixed("/metrics")),
 		r("GET /debug/pprof/", callerAnon, "", http.StatusUnauthorized, fixed("/debug/pprof/")),
 		r("GET /debug/pprof/", callerMid, "", http.StatusForbidden, fixed("/debug/pprof/")),
 		r("GET /debug/pprof/", callerSenior, "", http.StatusOK, fixed("/debug/pprof/")),

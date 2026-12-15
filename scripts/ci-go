@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Check-only mirror of the Go jobs in .github/workflows/ci.yaml
+# (backend-tests, backend-style) plus a build of the API binary.
+# CI pins Go 1.26.0, staticcheck 2026.1 and gosec v2.28.0. If the local Go
+# is newer and staticcheck 2026.1 cannot read it, run with
+# GOTOOLCHAIN=go1.26.0 scripts/ci-go.
+# go test needs a running Docker daemon: the *_pg_test.go files start
+# Postgres with Testcontainers.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT/backend-core"
+
+if ! command -v go >/dev/null 2>&1; then
+  echo "ci-go: go not found. Install Go 1.26.0 from https://go.dev/dl/" >&2
+  exit 1
+fi
+need() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    echo "ci-go: $1 not found. Install: go install $2" >&2
+    exit 1
+  fi
+}
+need staticcheck honnef.co/go/tools/cmd/staticcheck@2026.1
+need gosec github.com/securego/gosec/v2/cmd/gosec@v2.28.0
+
+echo "== gofmt -l"
+unformatted="$(gofmt -l .)"
+if [[ -n "$unformatted" ]]; then
+  echo "ci-go: files need gofmt:" >&2
+  echo "$unformatted" >&2
+  exit 1
+fi
+echo "== go vet"
+go vet ./...
+echo "== staticcheck"
+staticcheck ./...
+echo "== gosec"
+gosec -exclude-dir=internal/database ./...
+echo "== go test"
+go test -cover ./...
+echo "== go build"
+go build -o /dev/null ./cmd/api
+
+echo "ci-go: OK"

@@ -3,3 +3,12 @@ dist
 .git
 .env
 .env.*
+
+# Test output, logs, editor and OS files
+coverage/
+.eslintcache
+**/*.log
+.idea/
+.vscode/
+**/*.swp
+**/.DS_Store

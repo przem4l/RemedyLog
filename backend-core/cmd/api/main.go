@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -16,7 +17,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
 	"github.com/lmittmann/tint"
 	"github.com/mattn/go-isatty"
@@ -72,7 +72,7 @@ func main() {
 func run() error {
 	// Load .env before reading ENV or initializing tracing; log the result
 	// once the logger exists.
-	dotenvErr := godotenv.Load(".env", "../.env")
+	dotenvErr := loadDotenv(".env", "../.env")
 
 	sensitiveKeys := []string{"password", "key", "api_key", "apikey", "secret", "pin", "creditcardno", "old_password", "new_password", "user", "token", "refresh_token", "access_token", "authorization", "reset_token"}
 
@@ -142,8 +142,11 @@ func run() error {
 	)
 	slog.SetDefault(logger)
 
-	if dotenvErr != nil {
+	switch {
+	case errors.Is(dotenvErr, errNoDotenv):
 		logger.Warn(".env file not found, relying on environment variables")
+	case dotenvErr != nil:
+		logger.Warn("Failed to load .env file, relying on environment variables", "error", dotenvErr)
 	}
 
 	shutdownTracing, err := initTracing(context.Background())

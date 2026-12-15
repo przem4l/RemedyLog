@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Check-only mirror of the frontend jobs in .github/workflows/ci.yaml
+# (frontend-tests, frontend-style) plus a production build. CI uses Node 22.
+# This script never installs packages or rewrites files. Every tool runs
+# through a package.json script, so it resolves from node_modules/.bin and a
+# partial install fails instead of downloading a package.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT/frontend"
+
+if [[ ! -d node_modules ]]; then
+  echo "ci-web: frontend/node_modules is missing. In frontend run: npm ci" >&2
+  exit 1
+fi
+
+node_major="$(node -p 'process.versions.node.split(".")[0]')"
+if [[ "$node_major" != "22" ]]; then
+  echo "ci-web: warning: Node $node_major, CI uses Node 22" >&2
+fi
+
+echo "== npm run format:check"
+npm run format:check
+echo "== npm run lint"
+npm run lint
+echo "== npm run typecheck"
+npm run typecheck
+echo "== npm test"
+npm test
+echo "== npm run build"
+npm run build
+
+echo "ci-web: OK"
