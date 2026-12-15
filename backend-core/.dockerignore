@@ -6,9 +6,23 @@
 
 /api
 backend-core
+cmd/api/api
+
+# Host-run artifacts of the API
+uploads/
+logs/
 
 *_test.go
 tests/
 
 .venv/
-__pycache__/
+**/__pycache__/
+
+# Test output, logs, editor and OS files
+coverage*
+*.out
+**/*.log
+.idea/
+.vscode/
+**/*.swp
+**/.DS_Store

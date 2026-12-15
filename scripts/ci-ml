@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Check-only mirror of the Python jobs in .github/workflows/ci.yaml
+# (ml-tests, ml-style). CI uses Python 3.14. This script never installs
+# packages; it uses an active virtualenv or service-ml/.venv. Tools run as
+# "$venv/bin/python -m", with no PATH lookup, so a venv whose console-script
+# shebangs point at an old path still works.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT/service-ml"
+
+if [[ -n "${VIRTUAL_ENV:-}" ]]; then
+  venv="$VIRTUAL_ENV"
+  if [[ ! -x "$venv/bin/python" ]]; then
+    echo "ci-ml: VIRTUAL_ENV=$venv has no executable bin/python." >&2
+    echo "  Deactivate it or recreate it, then run this script again." >&2
+    exit 1
+  fi
+elif [[ -x .venv/bin/python ]]; then
+  venv="$ROOT/service-ml/.venv"
+else
+  echo "ci-ml: no virtualenv. In service-ml run:" >&2
+  echo "  python3.14 -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt" >&2
+  exit 1
+fi
+py="$venv/bin/python"
+
+version="$("$py" -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+if [[ "$version" != "3.14" ]]; then
+  echo "ci-ml: warning: $venv uses Python $version, CI uses 3.14" >&2
+fi
+
+echo "== black --check"
+"$py" -m black --check app/ tests/
+echo "== flake8"
+"$py" -m flake8 app/ tests/ --count --max-line-length=88 --show-source --statistics
+echo "== pytest"
+"$py" -m pytest
+
+echo "ci-ml: OK"

@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Fails when generated code in backend-core/internal/database or
+# backend-core/internal/mlclient is stale. It regenerates in place (sqlc
+# generate, then go generate for the gomock mocks in both directories) and
+# then compares the result with the Git index. On failure, review and keep
+# or discard the regenerated files yourself. Tool versions match the
+# generated headers and go.mod: sqlc v1.31.1, mockgen v0.6.0.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+need() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    echo "ci-gen: $1 not found. Install: go install $2" >&2
+    exit 1
+  fi
+}
+need sqlc github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
+need mockgen go.uber.org/mock/mockgen@v0.6.0
+
+echo "== sqlc generate"
+(cd "$ROOT/backend-core" && sqlc generate)
+gen_dirs=(backend-core/internal/database backend-core/internal/mlclient)
+for dir in "${gen_dirs[@]}"; do
+  echo "== go generate (${dir#backend-core/})"
+  (cd "$ROOT/$dir" && go generate .)
+done
+
+cd "$ROOT"
+if ! git diff --exit-code -- "${gen_dirs[@]}"; then
+  echo "ci-gen: generated code in ${gen_dirs[*]} differs from the index" >&2
+  exit 1
+fi
+untracked="$(git ls-files --others --exclude-standard -- "${gen_dirs[@]}")"
+if [[ -n "$untracked" ]]; then
+  echo "ci-gen: untracked files in ${gen_dirs[*]}:" >&2
+  echo "$untracked" >&2
+  exit 1
+fi
+
+echo "ci-gen: OK"

@@ -9,12 +9,20 @@ env/
 venv/
 requirements-dev.txt
 
-__pycache__/
-*.py[cod]
-*$py.class
+**/__pycache__/
+**/*.py[cod]
+**/*$py.class
 .pytest_cache/
 .coverage
 htmlcov/
 .mypy_cache/
 
 tests/
+
+# Coverage, logs, editor and OS files
+coverage.xml
+**/*.log
+.idea/
+.vscode/
+**/*.swp
+**/.DS_Store

@@ -10,7 +10,7 @@
 package mlclient
 
 import (
-	"context"
+	context "context"
 	reflect "reflect"
 
 	gomock "go.uber.org/mock/gomock"

@@ -13,7 +13,7 @@ flowchart LR
   FE --> API["Go API :8080"]
   API --> DB[(PostgreSQL)]
   API --> ML["Python ML :8000"]
-  API --> Mailpit["Mailpit :8025"]
+  API --> Mailpit["Mailpit SMTP :1025"]
   API --> OTEL[Jaeger]
   API --> Prom[Prometheus]
   Prom --> Graf[Grafana]
@@ -36,7 +36,7 @@ cp .env.example .env
 docker compose up --build -d
 ```
 
-Then open **[http://localhost:8081](http://localhost:8081)** — that is the React console. Compose also starts the Go API (`8080`), PostgreSQL (`5433`), Mailpit (`8025`), Prometheus (`9090`), Grafana (`3000`), and Jaeger (`16686`). Goose migrations run as a one-shot service before the API comes up. The ML process stays on the compose network (no host port); the API talks to it internally. SMTP stays internal (`mailpit:1025`); only the Mailpit UI is published. After a force-assign, an auto-route, a handover accepted or reassigned by a senior, or a comment, the same inbox at **[http://localhost:8025](http://localhost:8025)** shows those notices — not only password-reset mail.
+Then open **[http://localhost:8081](http://localhost:8081)** — that is the React console. Compose also starts the Go API (`8080`), PostgreSQL (`5433`), Mailpit (`8025`), Prometheus (`9090`), Grafana (`3000`), and Jaeger (UI `16686`, OTLP `4317` gRPC and `4318` HTTP). Goose migrations run as a one-shot service before the API comes up. The ML process stays on the compose network (no host port); the API talks to it internally. SMTP stays internal (`mailpit:1025`); only the Mailpit UI is published. After a force-assign, an auto-route, a handover accepted or reassigned by a senior, or a comment, the same inbox at **[http://localhost:8025](http://localhost:8025)** shows those notices — not only password-reset mail.
 
 Health checks:
 
@@ -59,7 +59,7 @@ Compose sets `SEED_DEMO=1`. On API startup (and only then, never when `ENV=produ
 | `client2@ghost.local` | `client2` | client |
 | `client3@ghost.local` | `client3` | client |
 
-Start as **`senior@ghost.local` / `senior`**: open the queue (`[demo]` tickets, including unassigned Open), Analytics (live Overview / Capacity / Inbox; 14-day Categories and Volume), a technician account from Capacity, Handovers (pending), and Settings (routing and VIP already populated). Switch to `client@ghost.local` to create a ticket; `junior@ghost.local` to open an unassigned ticket (read-only until claim), then claim and request a handover. Extra clients exist so VIP and owner mix can be tested.
+Start as **`senior@ghost.local` / `senior`**: open the queue (`[demo]` tickets, including unassigned Open), Analytics (live Overview / Capacity / Inbox; 14-day Categories and Volume), a technician account from Capacity, Handovers (pending), and Settings (routing and VIP already populated). Switch to `client@ghost.local` to create a ticket, and to `mid@ghost.local` to open an unassigned ticket (read-only until claim), then claim it and request a handover. The seeded junior already holds three open tickets, its cap, so a claim as `junior@ghost.local` returns 409 until one of them is resolved. Extra clients exist so VIP and owner mix can be tested.
 
 On a fresh database, migrations do not create users. With `SEED_DEMO` disabled, set both `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` to create the first administrator at API startup. Bootstrap only runs when the users table is empty and validates the password against the API policy. The first login requires **Update password**. `POST /api/users` requires an existing admin, so the UI cannot create the first account.
 
@@ -70,9 +70,25 @@ Kubernetes keeps `SEED_DEMO: "0"`. Users created later in Settings must **Update
 1. Sign in as `senior@ghost.local`. Browse the queue, filter Inbox / Paused / Breached, and open a seeded ticket.
 2. Open Analytics. Overview, Capacity, and Inbox show the current state; changing the date range affects Categories and Volume. Open a technician account from Capacity.
 3. Sign in as `client@ghost.local`. Create a ticket, request a category suggestion, and attach an image. You can override the suggested category.
-4. Sign in as `junior@ghost.local`. Open an unassigned ticket, claim it, add a comment, suspend/resume it, and request a handover to another technician. Accept the handover from that technician's account. Role caps can block a claim or transfer.
-5. Complete a ticket through resolve, client approval, and close. As its creator or senior+, move a ticket to Trash and restore it.
-6. Open Mailpit to inspect assignment/comment mail or complete a password reset (a self-claim sends no mail; auto-route, force-assign, and comments do). Then use the [observability walkthrough](#observability-walkthrough) to inspect the requests behind the demo.
+4. Sign in as `mid@ghost.local` (four of five open tickets after the seed). Open an unassigned ticket, claim it, add a comment, suspend/resume it, and request a handover to another technician. Accept the handover from that technician's account. Role caps can block a claim or transfer: `junior@ghost.local` starts at its cap of three, so its claim returns 409.
+5. Complete a ticket through resolve, client approval, and close (close is senior+). As its creator or senior+, move a ticket to Trash and restore it.
+6. Open Mailpit to inspect assignment/comment mail or complete a password reset (a self-claim sends no mail; auto-route, force-assign, a handover accepted or reassigned by a senior, and comments do). Then use the [observability walkthrough](#observability-walkthrough) to inspect the requests behind the demo.
+
+### Screenshots
+
+Taken from the seeded Compose demo at 1440 px wide.
+
+![Ticket queue signed in as senior, listing seeded demo tickets with the All, Mine, Inbox, Paused, and Breached filters](docs/images/screenshot-queue.png)
+
+The queue as `senior@ghost.local`.
+
+![Ticket detail with SLA chips above the comment thread](docs/images/screenshot-ticket.png)
+
+A ticket with its SLA chips and comment thread.
+
+![Analytics page for a senior with the Overview, Capacity, Inbox, and Categories sections](docs/images/screenshot-analytics.png)
+
+Analytics as senior: Overview, Capacity, Inbox, and 14-day Categories.
 
 ## Usage
 
@@ -86,7 +102,7 @@ The console uses a dark layout with role-aware navigation.
 | Ticket | Comments, image attachments, claim, suspend/resume, handovers, and resolve/approve/close. Junior+ may read live tickets; writing the thread requires creator, assignee, or senior+. |
 | Trash | Restore or permanently delete individual tickets or a selection. Creator or senior+ only; each bulk call succeeds or fails independently. |
 | Analytics | Senior+. Live Overview, Capacity, and Inbox; date-filtered Categories and Volume. Capacity links to technician accounts. |
-| Settings | Senior+ manage SLA, business hours, and routing, and see role limits read-only. Admins also change role limits and manage users and VIP mappings. |
+| Settings | Senior+ manage SLA, business hours, the upload size limit, and routing, and see role limits read-only. Admins also change role limits and manage users and VIP mappings. |
 | Account | Profile, workload, tickets, technician activity, password change, and sign out. Login includes first-login password change and password recovery. |
 
 ### Platform
@@ -102,7 +118,7 @@ The console uses a dark layout with role-aware navigation.
 | **Audit** | Append-only `audit_logs` (no API or query updates or deletes a row) for each ticket action: create, auto-route, claim, unassign, force-assign, suspend, resume, comment, attachment, handover request and outcome, resolve, approve, close, trash, restore. Rows are written after the change, best-effort, and are deleted with the ticket on permanent delete or purge. |
 | **Auth** | JWT access (1h, memory) + rotating refresh tokens (60d, `sessionStorage`; the database stores only their SHA-256). Reload keeps the session; closing the tab signs you out. Sign out revokes that refresh token only; the access token in memory is dropped by the SPA but stays valid until it expires (at most 1h). A password reset or first-login change ends every session at once, access tokens included, and makes any reset link mailed before it invalid. Auth endpoints answer 429 `Too many requests` per client IP in three separate classes (login and change-password; forgot and reset; refresh and sign out), plus a per-email limit on login and change-password that treats unknown emails exactly like known ones. Over the forgot-password per-email limit the answer is the same 200, with no mail. Behind a reverse proxy set `TRUSTED_PROXY_CIDRS` (see [Kubernetes](#kubernetes)). `GET /api/password-policy` is public; the SPA checklist uses that JSON. |
 | **Ticket mail** | After a successful write (not inside the cap+assign lock): create that auto-assigns (VIP/rule), force-assign, and a handover accepted or reassigned by a senior mail the **new assignee**; a comment mails the other party (client ↔ assignee). The actor never gets mail for their own action, so a claim and a handover accepted by its addressee send none. SMTP failure is logged; the ticket still saves. No `SMTP_HOST`: the API still starts and sends nothing. Compose: open **[http://localhost:8025](http://localhost:8025)**. There is no mail on suspend, trash, or close. |
-| **Attachments** | JPEG/PNG/WEBP only, detected from the file bytes; a name with another extension (`.exe`, `.svg`, `.html`, …) is refused (415). One file per request, at most 20 per ticket (409). Size limit from `MAX_UPLOAD_SIZE_BYTES` (1 to 10485760, i.e. 10 MiB); a larger file is 413. Default store is the local folder `./uploads`. Set `S3_BUCKET` (plus endpoint/keys) and bytes go to an S3-compatible bucket instead — same UI. Compose default `up` stays on the folder, mounted from the named volume `uploads_data` at `/app/uploads`, so rebuilding or recreating the API keeps attachments and `docker compose down -v` deletes them. Optional SeaweedFS: `docker compose --profile seaweed -f docker-compose.yml -f docker-compose.seaweed.yml up --build -d` (S3 at `http://localhost:8333`). Stop it with `docker compose --profile seaweed down`; a plain `down` skips profile services, so `remedylog-seaweed` keeps running and the network cannot be removed. The container name is fixed, so a later `--profile seaweed up` from another Compose project or checkout fails with a name conflict (the same project reuses the container). |
+| **Attachments** | JPEG/PNG/WEBP only, detected from the file bytes; a name with another extension (`.exe`, `.svg`, `.html`, …) is refused (415). One file per request, at most 20 per ticket (409). The size limit is the global setting `MAX_UPLOAD_SIZE_BYTES` (default 5242880, i.e. 5 MiB, from migration `009`; senior+ change it in Settings within 1 to 10485760, i.e. 10 MiB); a larger file is 413. It is a database row, not an environment variable. Default store is the local folder `./uploads`. Set `S3_BUCKET` (plus endpoint/keys) and bytes go to an S3-compatible bucket instead — same UI. Compose default `up` stays on the folder, mounted from the named volume `uploads_data` at `/app/uploads`, so rebuilding or recreating the API keeps attachments and `docker compose down -v` deletes them. Optional SeaweedFS: `docker compose --profile seaweed -f docker-compose.yml -f docker-compose.seaweed.yml up --build -d` (S3 at `http://localhost:8333`). Stop it with `docker compose --profile seaweed down`; a plain `down` skips profile services, so `remedylog-seaweed` keeps running and the network cannot be removed. The container name is fixed, so a later `--profile seaweed up` from another Compose project or checkout fails with a name conflict (the same project reuses the container). |
 | **Forgot password** | Same 200 for every email (no enumeration). Tokens are SHA-256, 1h TTL, one unused token per user. The JSON never includes `reset_token`. Locally Compose sends a plaintext mail through Mailpit; open **[http://localhost:8025](http://localhost:8025)** and follow `/reset-password?token=…`. The token write and the mail run after the response, so known and unknown emails answer the same way; SMTP errors are logged only. Production (`k8s` ConfigMap `ENV: production`) has no Mailpit; without `SMTP_HOST` the API still starts and still never returns the token. |
 
 SLA remaining time on resume, the assign cap transaction, and refresh-token reuse are spelled out in [`docs/design.md`](docs/design.md) — do not “simplify” those paths without reading it.
@@ -194,7 +210,7 @@ Image tags in the Deployments and migrate Job are the SemVer in [`VERSION`](VERS
 - `k8s/frontend-deployment.yaml`
 - `k8s/migrate-job.yaml`
 
-Attachments go to in-cluster SeaweedFS (`k8s/seaweed.yaml`, S3 on port 8333) when `S3_BUCKET` is set in `secrets.yaml` (same `S3_*` vars as Compose). Keys in the secret must match the Seaweed ConfigMap identities. Leave PVC `backend-uploads-pvc` in the manifests; unused disk is fine. Do not raise backend replicas while uploads still live on that RWO volume — a second pod will not see (or may not mount) the files. With S3 set, backend HPA is `minReplicas: 2` / `maxReplicas: 3` and PDB `minAvailable: 1` (RollingUpdate already uses `maxUnavailable: 0`). External S3 is the same secret with a different `S3_ENDPOINT` (and NetworkPolicy egress to that endpoint, not `app: seaweed`).
+Attachments go to in-cluster SeaweedFS (`k8s/seaweed.yaml`, S3 on port 8333) when `S3_BUCKET` is set in `secrets.yaml` (same `S3_*` vars as Compose). Keys in the secret must match the Seaweed ConfigMap identities. Leave PVC `backend-uploads-pvc` in the manifests; unused disk is fine. Do not raise backend replicas while uploads still live on that RWO volume — a second pod will not see (or may not mount) the files. The backend HPA is always `minReplicas: 2` / `maxReplicas: 3` and the PDB `minAvailable: 1` (RollingUpdate already uses `maxUnavailable: 0`), so the manifests assume `S3_BUCKET` is set, as it is in `secrets.example.yaml`. External S3 is the same secret with a different `S3_ENDPOINT` (and NetworkPolicy egress to that endpoint, not `app: seaweed`).
 
 **3. Gateway**
 
@@ -229,7 +245,7 @@ kubectl apply -f k8s/backend-deployment.yaml -f k8s/backend-hpa.yaml
 
 On an empty new `db-0`, wait until the pod is Ready, restore the same way, then apply backend. Skip `db-migrate` if the dump already has the schema. This lab uses `pg_dump` / `psql`, not a PVC snapshot.
 
-CronJob `db-backup` (02:00 UTC) writes the same dump onto PVC `db-backup-pvc` and keeps the last seven files. That volume is still in the cluster — copy a dump off it if the node dies. Run one now, then pull the file while the job pod is around:
+CronJob `db-backup` (`0 2 * * *`; no `timeZone` is set, so 02:00 in the controller's time zone, UTC on most clusters) writes the same dump onto PVC `db-backup-pvc` and keeps the last seven files. That volume is still in the cluster — copy a dump off it if the node dies. Run one now, then pull the file while the job pod is around:
 
 ```bash
 kubectl create job -n remedylog --from=cronjob/db-backup db-backup-now
@@ -252,13 +268,14 @@ kubectl cp "remedylog/${POD}:${FILE}" ./remedylog.sql
 | `service-ml/tests/` | API, training, classification, and held-out accuracy tests |
 | `grafana/`, `prometheus.yml` | Provisioned dashboard, datasource, and scrape configuration |
 | `k8s/` | Deployment, storage, networking, migration, and backup manifests |
+| `scripts/` | Local check scripts that mirror CI (`ci-go`, `ci-ml`, `ci-web`, `ci-gen`, `ci-all`) |
 | `docs/` | [`architecture.md`](docs/architecture.md) (components, deployment, flows, trade-offs) and [`design.md`](docs/design.md) (invariants) |
 
 ## Scope and limitations
 
-- ML is a small English-language text classifier. The held-out accuracy floor is a test criterion, not a measured production accuracy claim.
-- Compose is the reproducible local demo. Its sample credentials and configuration are for local development. Production mode requires a JWT secret of at least 32 characters, an explicit CORS origin, and demo seed disabled.
-- SMTP is optional and best-effort. Without it, password recovery still returns the same response but delivers no mail.
+- ML is a small English-language text classifier (TF-IDF with English stop words + Multinomial Naive Bayes), not an LLM. It only suggests a category; the client can override it. The held-out accuracy floor is a test criterion, not a measured production accuracy claim.
+- Compose is the reproducible local demo. Its sample credentials and configuration are for local development. Production mode requires a JWT secret of at least 32 bytes, an explicit CORS origin, and demo seed disabled.
+- SMTP is optional and best-effort. Without `SMTP_HOST`, password recovery still returns the same response but delivers no mail. With `SMTP_HOST` set, `SMTP_FROM` is required and `SMTP_PORT` defaults to `1025`. The mailer has no SMTP username/password and no implicit TLS (port 465); Go's `net/smtp` switches to STARTTLS only when the server offers it. Locally the server is Mailpit.
 - Prometheus, Grafana, and Mailpit are included in Compose only. Kubernetes deployment and registry publication are separate operations; CD does not deploy to a cluster.
 - Multiple backend replicas need shared attachment storage such as S3/SeaweedFS. The local upload directory on an RWO volume is unsuitable for that setup.
 - CI does not apply the Kubernetes manifests, so their settings (`ENV: production`, `SEED_DEMO: "0"`, NetworkPolicies, `/metrics` kept off the HTTPRoute) are checked only by reading them. The Go tests pin what the API does with those values.
@@ -276,6 +293,35 @@ cd remedylog
 cp .env.example .env
 ```
 
+### Tools
+
+Install these versions into `$(go env GOPATH)/bin`. CI installs the same staticcheck and gosec; it does not install sqlc or mockgen.
+
+```bash
+go install honnef.co/go/tools/cmd/staticcheck@2026.1
+go install github.com/securego/gosec/v2/cmd/gosec@v2.28.0
+go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
+go install go.uber.org/mock/mockgen@v0.6.0
+```
+
+`sqlc` reads `backend-core/sqlc.yaml` and writes `backend-core/internal/database`. `mockgen` runs from the `//go:generate` lines in `internal/database/generate.go` and `internal/mlclient/client.go`. Their versions match the headers of the generated files and `go.uber.org/mock` in `go.mod`.
+
+staticcheck 2026.1 fails under Go 1.27 with `export data version 5 is greater than maximum supported version 2`. If `go version` reports a Go newer than 1.26, run the Go checks with `GOTOOLCHAIN=go1.26.0`, for example `GOTOOLCHAIN=go1.26.0 scripts/ci-go`. The `go` command downloads that toolchain on first use.
+
+### Check scripts
+
+`scripts/` holds check-only scripts that mirror the jobs in [`.github/workflows/ci.yaml`](.github/workflows/ci.yaml). They do not run formatters in write mode and do not install packages. Run them from any directory:
+
+| Script | What it runs |
+| --- | --- |
+| `scripts/ci-go` | gofmt check, `go vet`, staticcheck, gosec, `go test -cover`, and a build of `./cmd/api`. Needs Docker for Testcontainers. |
+| `scripts/ci-ml` | `black --check`, flake8, and pytest, inside an active virtualenv or `service-ml/.venv`. |
+| `scripts/ci-web` | `npm run format:check` (Prettier), `npm run lint` (ESLint), `npm run typecheck` (`tsc --noEmit`), `npm test` (Vitest), and `npm run build`. Needs `frontend/node_modules` from `npm ci`. |
+| `scripts/ci-gen` | Regenerates sqlc code and mocks in place, then fails if `backend-core/internal/database` or `backend-core/internal/mlclient` differs from the Git index or has untracked files. CI does not run this step. |
+| `scripts/ci-all` | `ci-gen`, `ci-go`, `ci-ml`, and `ci-web` in that order. |
+
+The build steps in `ci-go` and `ci-web` and the whole of `ci-gen` go beyond what CI checks today.
+
 ### Go backend
 
 ```bash
@@ -284,17 +330,21 @@ go test -cover ./...
 test -z "$(go fmt ./...)"
 go vet ./...
 staticcheck ./...
+gosec -exclude-dir=internal/database ./...
 go build -o api ./cmd/api
 ```
 
-`DB_URL` in `.env` should point at Postgres on `localhost:5433` if you are running the database from Compose and the API on the host.
+To run the API on the host, start Postgres from Compose and apply migrations (`docker compose up -d db`, then `docker compose up migrate`, which stays in the foreground and returns when goose finishes), and run `go run ./cmd/api` from `backend-core/`. The API loads `./.env` and then `../.env`, each only if it exists. A variable already set in the process environment wins over both files, and `./.env` wins over `../.env`. The root `.env` from `.env.example` already points `DB_URL` at `localhost:5433`. Compose publishes neither the ML service nor Mailpit SMTP to the host, so start the ML service locally for `ML_URL=http://localhost:8000` (`uvicorn app.main:app --port 8000` in `service-ml` with the virtualenv below), and start the API with `SMTP_HOST=` (empty) to skip mail.
 
 ### Python ML service
 
+Create the virtualenv with Python 3.14 explicitly. A newer system `python3` may have no scikit-learn wheels yet.
+
 ```bash
 cd service-ml
-pip install -r requirements.txt
-pip install -r requirements-dev.txt
+python3.14 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest
 black --check app/ tests/
 flake8 app/ tests/ --count --max-line-length=88 --show-source --statistics
