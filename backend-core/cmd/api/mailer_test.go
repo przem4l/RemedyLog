@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"strings"
@@ -58,16 +59,123 @@ func TestTicketNoticeMessage(t *testing.T) {
 	}
 }
 
-func TestNewSMTPMailer(t *testing.T) {
-	mailer, err := newSMTPMailer("mailpit", "1025", "noreply@remedylog.local")
+func TestSMTPConfigFromEnv(t *testing.T) {
+	base := map[string]string{"SMTP_HOST": "smtp.example.com", "SMTP_FROM": "noreply@remedylog.local"}
+	with := func(kv ...string) map[string]string {
+		env := map[string]string{}
+		for k, v := range base {
+			env[k] = v
+		}
+		for i := 0; i+1 < len(kv); i += 2 {
+			env[kv[i]] = kv[i+1]
+		}
+		return env
+	}
+	const pass = "hunter2-smtp"
+	cases := []struct {
+		name    string
+		env     map[string]string
+		enabled bool
+		wantErr string
+		mode    smtpTLSMode
+		port    string
+	}{
+		{name: "no host disables mail", env: map[string]string{"SMTP_FROM": "x@y"}},
+		{name: "compose mailpit", env: map[string]string{"SMTP_HOST": "mailpit", "SMTP_PORT": "1025", "SMTP_FROM": "noreply@remedylog.local"}, enabled: true, port: "1025"},
+		{name: "port defaults to 1025", env: with(), enabled: true, port: "1025"},
+		{name: "port 65535", env: with("SMTP_PORT", "65535"), enabled: true, port: "65535"},
+		{name: "port 1", env: with("SMTP_PORT", " 1 "), enabled: true, port: "1"},
+		{name: "port 0", env: with("SMTP_PORT", "0"), wantErr: "SMTP_PORT must be"},
+		{name: "port above range", env: with("SMTP_PORT", "65536"), wantErr: "SMTP_PORT must be"},
+		{name: "port negative", env: with("SMTP_PORT", "-25"), wantErr: "SMTP_PORT must be"},
+		{name: "port with sign", env: with("SMTP_PORT", "+25"), wantErr: "SMTP_PORT must be"},
+		{name: "port not a number", env: with("SMTP_PORT", "smtp"), wantErr: "SMTP_PORT must be"},
+		{name: "from required", env: with("SMTP_FROM", " "), wantErr: "SMTP_FROM is required"},
+		{name: "from with CRLF", env: with("SMTP_FROM", "a@b\r\nBcc: c@d"), wantErr: "SMTP_FROM is invalid"},
+		{name: "starttls", env: with("SMTP_TLS", "starttls", "SMTP_PORT", "587"), enabled: true, mode: smtpTLSStartTLS, port: "587"},
+		{name: "tls case-insensitive", env: with("SMTP_TLS", " TLS ", "SMTP_PORT", "465"), enabled: true, mode: smtpTLSImplicit, port: "465"},
+		{name: "none", env: with("SMTP_TLS", "none"), enabled: true, mode: smtpTLSNone, port: "1025"},
+		{name: "unknown tls value", env: with("SMTP_TLS", "ssl"), wantErr: "SMTP_TLS must be"},
+		{name: "username without password", env: with("SMTP_USERNAME", "u"), wantErr: "set together"},
+		{name: "password without username", env: with("SMTP_PASSWORD", pass), wantErr: "set together"},
+		{name: "credentials with starttls", env: with("SMTP_TLS", "starttls", "SMTP_USERNAME", "u", "SMTP_PASSWORD", pass), enabled: true, mode: smtpTLSStartTLS, port: "1025"},
+		{name: "credentials in plain text to remote host", env: with("SMTP_TLS", "none", "SMTP_USERNAME", "u", "SMTP_PASSWORD", pass), wantErr: "plain text"},
+		{name: "credentials in plain text to localhost", env: map[string]string{"SMTP_HOST": "localhost", "SMTP_FROM": "x@y", "SMTP_TLS": "none", "SMTP_USERNAME": "u", "SMTP_PASSWORD": pass}, enabled: true, mode: smtpTLSNone, port: "1025"},
+		{name: "credentials in plain text to 127.0.0.1", env: map[string]string{"SMTP_HOST": "127.0.0.1", "SMTP_FROM": "x@y", "SMTP_TLS": "none", "SMTP_USERNAME": "u", "SMTP_PASSWORD": pass}, enabled: true, mode: smtpTLSNone, port: "1025"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, enabled, err := smtpConfigFromEnv(func(k string) string { return tc.env[k] })
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tc.wantErr)
+				}
+				if strings.Contains(err.Error(), pass) {
+					t.Fatalf("error leaks the password: %v", err)
+				}
+				if enabled {
+					t.Fatal("enabled with a config error")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("err = %v", err)
+			}
+			if enabled != tc.enabled {
+				t.Fatalf("enabled = %v, want %v", enabled, tc.enabled)
+			}
+			if !enabled {
+				return
+			}
+			if cfg.tlsMode != tc.mode || cfg.port != tc.port {
+				t.Fatalf("mode=%q port=%q, want %q %q", cfg.tlsMode, cfg.port, tc.mode, tc.port)
+			}
+		})
+	}
+}
+
+func TestSMTPConfigNeverPrintsPassword(t *testing.T) {
+	const pass = "hunter2-smtp"
+	env := map[string]string{"SMTP_HOST": "smtp.example.com", "SMTP_FROM": "x@y", "SMTP_TLS": "starttls", "SMTP_USERNAME": "u", "SMTP_PASSWORD": pass}
+	cfg, _, err := smtpConfigFromEnv(func(k string) string { return env[k] })
 	if err != nil {
 		t.Fatal(err)
 	}
-	if mailer.addr != "mailpit:1025" {
-		t.Errorf("addr = %q", mailer.addr)
+	var buf strings.Builder
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	logger.Info("smtp", "cfg", cfg)
+	mailer := newSMTPMailerFromConfig(cfg)
+	for _, out := range []string{buf.String(), fmt.Sprint(cfg), fmt.Sprintf("%+v", cfg), fmt.Sprintf("%v", mailer.cfg)} {
+		if strings.Contains(out, pass) {
+			t.Fatalf("password printed: %s", out)
+		}
 	}
-	if _, err := newSMTPMailer("mailpit", "1025", ""); err == nil {
-		t.Fatal("expected error for empty from")
+}
+
+// TestRunRefusesInvalidSMTPConfig proves run() validates SMTP_* through
+// smtpConfigFromEnv and stops before the database is opened.
+func TestRunRefusesInvalidSMTPConfig(t *testing.T) {
+	t.Chdir(t.TempDir())
+	restoreRunGlobals(t)
+	t.Setenv("ENV", "development")
+	t.Setenv("LOG_LEVEL", "")
+	t.Setenv("PORT", "0")
+	// Nothing listens here: if the SMTP check were skipped, run() would fail
+	// later on the database with a different error.
+	t.Setenv("DB_URL", "postgres://smtp:smtp@127.0.0.1:1/smtp?sslmode=disable&connect_timeout=1")
+	t.Setenv("ML_URL", "http://127.0.0.1:1")
+	t.Setenv("JWT_SECRET", strings.Repeat("s", 32))
+	t.Setenv("CORS_ORIGIN", "")
+	t.Setenv("TRUSTED_PROXY_CIDRS", "")
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "127.0.0.1:1")
+	t.Setenv("SMTP_HOST", "smtp.example.com")
+	t.Setenv("SMTP_FROM", "noreply@example.com")
+	t.Setenv("SMTP_USERNAME", "")
+	t.Setenv("SMTP_PASSWORD", "")
+	t.Setenv("SMTP_TLS", "bogus")
+	err := run()
+	if err == nil || !strings.Contains(err.Error(), "smtp:") || !strings.Contains(err.Error(), "SMTP_TLS") {
+		t.Fatalf("run() = %v, want an smtp: SMTP_TLS error", err)
 	}
 }
 

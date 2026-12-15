@@ -97,6 +97,15 @@ spec:
     ports:
     - protocol: TCP
       port: 8333
+  # SMTP relay, off by default. Uncomment and set the relay's address (a
+  # /32 per IP, or its published range) and port: 587 for SMTP_TLS
+  # "starttls", 465 for "tls". Do not widen this to 0.0.0.0/0.
+  # - to:
+  #   - ipBlock:
+  #       cidr: 203.0.113.10/32
+  #   ports:
+  #   - protocol: TCP
+  #     port: 587
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

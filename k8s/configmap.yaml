@@ -22,12 +22,16 @@ data:
   # PUBLIC_URL, then http://localhost:8081. With CORS_ORIGIN set above,
   # PUBLIC_URL is ignored.
   # PUBLIC_URL: "https://remedylog.example.com"
-  # SMTP relay (no auth) for password reset mail and ticket notices
-  # (auto-route, force-assign, handover accepted or reassigned by a senior,
-  # comments). Without SMTP_HOST no mail is sent. SMTP_PORT defaults to 1025;
-  # SMTP_FROM is required with SMTP_HOST. backend-egress in networkpolicy.yaml
-  # has no SMTP rule; add egress to the relay's address and port before
-  # setting SMTP_HOST.
+  # SMTP for password reset mail and ticket notices (auto-route,
+  # force-assign, handover accepted or reassigned by a senior, comments).
+  # Without SMTP_HOST no mail is sent. SMTP_PORT defaults to 1025 (Mailpit);
+  # set it for a real relay: 587 with SMTP_TLS "starttls", 465 with "tls".
+  # SMTP_TLS "none" never uses TLS; unset upgrades only when the server
+  # offers STARTTLS. The relay certificate is always verified. SMTP_FROM is
+  # required with SMTP_HOST. Credentials (SMTP_USERNAME, SMTP_PASSWORD) go in
+  # remedylog-secrets, not here. backend-egress in networkpolicy.yaml has no
+  # SMTP rule; enable the commented example there before setting SMTP_HOST.
   # SMTP_HOST: "smtp.example.com"
-  # SMTP_PORT: "25"
+  # SMTP_PORT: "587"
+  # SMTP_TLS: "starttls"
   # SMTP_FROM: "noreply@remedylog.example.com"

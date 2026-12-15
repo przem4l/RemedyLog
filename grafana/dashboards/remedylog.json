@@ -128,7 +128,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "active_tickets_count",
+          "expr": "max(active_tickets_count)",
           "legendFormat": "active",
           "refId": "A"
         }

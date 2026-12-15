@@ -41,7 +41,7 @@ func TestBootstrapAdmin(t *testing.T) {
 			},
 		).Times(1)
 
-		if err := bootstrapAdmin(ctx, db, bootstrapEmail, bootstrapPass, logger); err != nil {
+		if err := bootstrapAdmin(ctx, passthroughTx(db), bootstrapEmail, bootstrapPass, logger); err != nil {
 			t.Fatalf("bootstrap: %v", err)
 		}
 	})
@@ -51,7 +51,7 @@ func TestBootstrapAdmin(t *testing.T) {
 		db := database.NewMockQuerier(ctrl)
 		db.EXPECT().CountUsers(gomock.Any()).Return(int64(1), nil)
 
-		if err := bootstrapAdmin(ctx, db, bootstrapEmail, bootstrapPass, logger); err != nil {
+		if err := bootstrapAdmin(ctx, passthroughTx(db), bootstrapEmail, bootstrapPass, logger); err != nil {
 			t.Fatalf("bootstrap: %v", err)
 		}
 	})
@@ -61,7 +61,7 @@ func TestBootstrapAdmin(t *testing.T) {
 		db := database.NewMockQuerier(ctrl)
 		db.EXPECT().CountUsers(gomock.Any()).Return(int64(5), nil)
 
-		if err := bootstrapAdmin(ctx, db, bootstrapEmail, bootstrapPass, logger); err != nil {
+		if err := bootstrapAdmin(ctx, passthroughTx(db), bootstrapEmail, bootstrapPass, logger); err != nil {
 			t.Fatalf("bootstrap: %v", err)
 		}
 	})
@@ -71,7 +71,7 @@ func TestBootstrapAdmin(t *testing.T) {
 		db := database.NewMockQuerier(ctrl)
 		db.EXPECT().CountUsers(gomock.Any()).Return(int64(0), nil)
 
-		err := bootstrapAdmin(ctx, db, bootstrapEmail, "short", logger)
+		err := bootstrapAdmin(ctx, passthroughTx(db), bootstrapEmail, "short", logger)
 		if err == nil {
 			t.Fatal("expected error")
 		}
@@ -81,7 +81,7 @@ func TestBootstrapAdmin(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		db := database.NewMockQuerier(ctrl)
 
-		if err := bootstrapAdmin(ctx, db, "", "", logger); err != nil {
+		if err := bootstrapAdmin(ctx, passthroughTx(db), "", "", logger); err != nil {
 			t.Fatalf("bootstrap: %v", err)
 		}
 	})
@@ -90,7 +90,7 @@ func TestBootstrapAdmin(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		db := database.NewMockQuerier(ctrl)
 
-		if err := bootstrapAdmin(ctx, db, bootstrapEmail, "", logger); err == nil {
+		if err := bootstrapAdmin(ctx, passthroughTx(db), bootstrapEmail, "", logger); err == nil {
 			t.Fatal("expected error")
 		}
 	})
@@ -100,7 +100,7 @@ func TestBootstrapAdmin(t *testing.T) {
 		db := database.NewMockQuerier(ctrl)
 		db.EXPECT().CountUsers(gomock.Any()).Return(int64(0), errors.New("db down"))
 
-		if err := bootstrapAdmin(ctx, db, bootstrapEmail, bootstrapPass, logger); err == nil {
+		if err := bootstrapAdmin(ctx, passthroughTx(db), bootstrapEmail, bootstrapPass, logger); err == nil {
 			t.Fatal("expected error")
 		}
 	})

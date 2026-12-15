@@ -48,8 +48,7 @@ func TestClaimsDemoSeedNumbers(t *testing.T) {
 // database is opened. TestValidateJWTSecret and TestValidateCORSOrigin cover
 // the validators; this test proves run() calls them.
 func TestClaimsProductionStartupRefusesWeakConfig(t *testing.T) {
-	// run() loads ./.env and writes the production log file under ./logs,
-	// so it runs in an empty directory.
+	// run() loads ./.env, so it runs in an empty directory.
 	t.Chdir(t.TempDir())
 	restoreRunGlobals(t)
 
@@ -64,6 +63,7 @@ func TestClaimsProductionStartupRefusesWeakConfig(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("ENV", "production")
+			t.Setenv("LOG_LEVEL", "")
 			t.Setenv("PORT", "0")
 			// An address nothing listens on: if a guard were skipped, run()
 			// would fail later on the database with a different error.
