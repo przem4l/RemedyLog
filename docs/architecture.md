@@ -9,8 +9,8 @@ Paths are relative to the repository root. Go paths are under `backend-core/` un
 | Component | Tech | Port | Responsibility |
 | --- | --- | --- | --- |
 | Frontend | React 19, Vite 7, react-router 7, plain CSS; nginx in the image | `8080` in the container (Compose host `8081`), Vite dev `5173` | SPA: queue, ticket page, trash, analytics, settings, account |
-| API | Go 1.26, stdlib `net/http`, sqlc, `lib/pq` | `8080` | Auth, RBAC, ticket lifecycle, routing, SLA, workload caps, attachments, mail, metrics |
-| ML | Python, FastAPI, scikit-learn (TF-IDF + Multinomial Naive Bayes) | `8000` | Category/subcategory suggestion only |
+| API | Go 1.27, stdlib `net/http`, sqlc, `lib/pq` | `8080` | Auth, RBAC, ticket lifecycle, routing, SLA, workload caps, attachments, mail, metrics |
+| ML | Python 3.14, FastAPI, scikit-learn (TF-IDF + Multinomial Naive Bayes) | `8000` | Category/subcategory suggestion only |
 | Database | PostgreSQL 15, Goose migrations | `5432` (Compose host `5433`) | All state, including refresh tokens and settings |
 | Attachment store | Local directory `./uploads` or S3-compatible (SeaweedFS) | S3 `8333` | Attachment bytes behind `internal/blob.Store` |
 | Mail | SMTP (Mailpit in Compose) | SMTP `1025`, UI `8025` | Password reset and ticket notices, best-effort |
@@ -74,6 +74,18 @@ flowchart TB
 | `grafana` | `3000` | Provisioned datasource and dashboard from `grafana/` |
 | `seaweed` | `8333` | Profile `seaweed`; the overlay `docker-compose.seaweed.yml` sets `S3_*` on the backend |
 
+Host ports bind to `${HOST_BIND_ADDR:-127.0.0.1}`, so by default only the host itself reaches them; `HOST_BIND_ADDR=0.0.0.0` in the root `.env` binds all interfaces. The Postgres password and Grafana `admin` / `admin` are lab defaults that rely on that. A browser on another machine also needs `VITE_API_URL` (frontend build arg) and the backend `PUBLIC_URL` to name a host it can reach. Config bind mounts (`prometheus.yml`, `grafana/`, the SeaweedFS `s3.json`) are read-only. `migrate`, `backend`, `ml`, and `frontend` run as non-root users with `cap_drop: [ALL]` and `no-new-privileges`.
+
+Images built from this repo pin their base images as tag@digest: `golang:1.27.5-alpine3.25` (build) and `alpine:3.25` (runtime) for the API, `python:3.14.11-slim` for ML, `node:26.15.0-alpine3.25` (build) and `nginx:1.30.9-alpine-slim` (runtime) for the frontend. The tags must match `backend-core/go.mod` (`toolchain go1.27.5`), `frontend/.nvmrc`, and `service-ml/.python-version`; `scripts/check-versions` enforces that in CI, and Dependabot proposes digest and tag updates monthly.
+
+| Image | Build | Runtime layout |
+| --- | --- | --- |
+| backend | `CGO_ENABLED=0`, `-trimpath`, stripped (`-s -w`), for BuildKit `TARGETOS`/`TARGETARCH` (linux and the builder's own architecture without BuildKit), so arm64 hosts build natively; goose v3.27.3 built with the postgres driver only | `/api`, `goose`, and `sql/schema` root-owned; only `/app/uploads` is writable by uid 1000 |
+| ml | Libraries installed in a builder stage; the numpy, scipy, and scikit-learn test suites are deleted | Libraries and `app/` (including the model) root-owned; runs as uid 1000 |
+| frontend | `npm run build` with `VITE_API_URL` | Static files and `nginx.conf` (CSP filled in, `server_tokens off`) root-owned and read-only for nginx; nginx runs as `nginx` (101) on 8080 |
+
+The API and frontend healthchecks use busybox `wget` against `127.0.0.1`; the ML healthcheck uses Python `urllib` against `127.0.0.1` with a 3 s timeout.
+
 ### 3.2 Kubernetes
 
 Source: `k8s/`. Namespace `remedylog`. Requires Gateway API (Envoy Gateway) and a CNI that enforces NetworkPolicy.
@@ -130,7 +142,7 @@ The SMTP egress rule stays commented out until a relay is configured, and nothin
 
 ### 4.1 Go packages
 
-From `GOTOOLCHAIN=go1.26.0 go list -f '{{.ImportPath}}: {{.Imports}}' ./...`:
+From `go list -f '{{.ImportPath}}: {{.Imports}}' ./...`:
 
 ```mermaid
 flowchart LR
@@ -754,6 +766,8 @@ The Go suggest handler cuts the title to 255 and the description to 4000 charact
 | Refresh token in `sessionStorage`, access token in memory | Works when the SPA and API are on different origins (Compose) without cookies or CSRF tokens; a reload keeps the session, closing the tab ends it | An XSS could read the refresh token; the SPA CSP (no inline script, `connect-src` limited to the API) is the mitigation. An `httpOnly` cookie is deferred until every deployment is same-site |
 | Auth rate limits in process memory, per IP and per account | No shared store; per-class buckets keep refresh traffic from using up the login budget; the per-account bucket caps guesses against one email from many IPs | Limits are per pod (with N replicas a client gets N times the budget) and reset on restart. Anyone can keep a known email at 429 on login by sending wrong passwords (account lockout as denial of service); a valid session is not affected. Memory is capped per class (20,000 buckets, least recently used evicted), so a flood of new keys (many IPv6 /64s or emails) can push out a limited bucket and give that client a fresh burst; the per-IP and per-account classes still limit it independently |
 | Login issues the session under the user row lock | A password reset or refresh-reuse revocation that commits during bcrypt cannot be undone by a login with the old credentials; same lock order as refresh and password change | One short transaction per successful login; a login that races a reset or reuse is 401 and the user retries |
+| Base images pinned as tag@digest; one version file per runtime | A rebuild gets the same bases; `go.mod`, `.nvmrc`, and `.python-version` drive CI setup, and `scripts/check-versions` fails when a Dockerfile tag or a staticcheck/gosec pin drifts | Security fixes in a base image arrive only through the monthly Dependabot PRs or a manual bump; a Go, Node, or Python bump touches the Dockerfile and the version file in one PR |
+| Compose ports on loopback by default | The lab credentials (Postgres `password`, Grafana `admin` / `admin`, open `/metrics`) are not reachable from the network unless `HOST_BIND_ADDR` is changed | Using the stack from another machine needs `HOST_BIND_ADDR=0.0.0.0` plus a reachable host in `VITE_API_URL` and `PUBLIC_URL` |
 | Audit and mail after commit, best-effort | A failed audit insert or SMTP send never rolls back or blocks a ticket change; mail is not sent while holding the user lock | Audit is not guaranteed (logged on failure) and is deleted with the ticket; mail has no retry or outbox |
 
 ## 12. Known gaps
@@ -762,7 +776,7 @@ These are properties of the current code, not intended behavior.
 
 | Gap | Where | Effect |
 | --- | --- | --- |
-| `/metrics` has no authentication | `SetupRouter` in `main.go` | Anyone who reaches the API port reads `http_requests_total`, `http_request_duration_seconds`, `active_tickets_count`, and the default Go and process collectors. Compose publishes the port on the host; the Kubernetes HTTPRoute does not route `/metrics`. `/debug/pprof` is senior-only but served by the API itself |
+| `/metrics` has no authentication | `SetupRouter` in `main.go` | Anyone who reaches the API port reads `http_requests_total`, `http_request_duration_seconds`, `active_tickets_count`, and the default Go and process collectors. Compose publishes the port on host loopback (all interfaces with `HOST_BIND_ADDR=0.0.0.0`); the Kubernetes HTTPRoute does not route `/metrics`. `/debug/pprof` is senior-only but served by the API itself |
 | Parallel refreshes of one token end the session | `handlerRefresh`, `respondUnclaimableRefresh`; `frontend/src/api/client.ts` (`refreshInFlight`) | There is no grace window: when one refresh token is presented twice at once, the requests serialize on the user row lock, one rotates it (200) and each other one finds it revoked and is handled as reuse (401), which also ends the session the winner just received. The SPA single-flights refresh within one tab (one `createApiClient` per `AuthProvider`), but a duplicated browser tab copies `sessionStorage`, so two tabs hold the same refresh token; the first refresh in one of them signs both out once the other refreshes. Pinned by `TestInvariantConcurrentRefreshSameTokenPG` |
 | Rate limits are per process | `authRateLimiter` in `middleware_rate_limit.go` | Each API pod has its own buckets, so with 2-3 replicas the effective limit is 2-3 times the configured one, and a restart empties them. A flood of more than 20,000 new keys in one class within its refill time evicts the least recently used buckets of that class, including limited ones. `TRUSTED_PROXY_CIDRS` must match the Envoy pod network; if it is empty behind a proxy, all clients share the proxy's buckets |
 | Client IP in Kubernetes depends on the Envoy Service | `k8s/gateway.yaml`, `TRUSTED_PROXY_CIDRS` | The API sees the real client only if Envoy does. That needs the Envoy Gateway Service to preserve the source IP (`externalTrafficPolicy: Local`, or PROXY protocol from the load balancer). With SNAT (the default `Cluster` policy) Envoy sees the node IP, so all clients share one per-IP rate-limit bucket and one `client_ip` in logs. Not done yet |

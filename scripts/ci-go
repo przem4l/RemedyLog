@@ -1,30 +1,59 @@
 #!/usr/bin/env bash
 # Check-only mirror of the Go jobs in .github/workflows/ci.yaml
 # (backend-tests, backend-style) plus a build of the API binary.
-# CI pins Go 1.26.0, staticcheck 2026.1 and gosec v2.28.0. If the local Go
-# is newer and staticcheck 2026.1 cannot read it, run with
-# GOTOOLCHAIN=go1.26.0 scripts/ci-go.
+# The Go version comes from the toolchain line in backend-core/go.mod; with
+# the default GOTOOLCHAIN=auto an older local go downloads it. The tool pins
+# below must match ci.yaml (scripts/check-versions enforces that).
 # go test needs a running Docker daemon: the *_pg_test.go files start
 # Postgres with Testcontainers.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT/backend-core"
 
+STATICCHECK_VERSION=2026.2.2
+GOSEC_VERSION=v2.30.0
+
 if ! command -v go >/dev/null 2>&1; then
-  echo "ci-go: go not found. Install Go 1.26.0 from https://go.dev/dl/" >&2
+  echo "ci-go: go not found. Install Go from https://go.dev/dl/" >&2
   exit 1
 fi
+want_go="$(sed -n 's/^toolchain \(go[^[:space:]]*\).*/\1/p' go.mod)"
+have_go="$(go env GOVERSION)"
+echo "ci-go: using $have_go (go.mod toolchain: ${want_go:-none})"
+if [[ -n "$want_go" && "$have_go" != "$want_go" ]]; then
+  echo "ci-go: warning: $have_go differs from go.mod toolchain $want_go" \
+    "(GOTOOLCHAIN=${GOTOOLCHAIN:-$(go env GOTOOLCHAIN)})" >&2
+fi
+
+# need TOOL PKG VERSION HAVE: fails with an install hint unless TOOL is on
+# PATH and HAVE (the version reported for it) equals VERSION. The hint runs
+# go install inside backend-core, so the tool is built with the go.mod
+# toolchain.
 need() {
+  local hint="(cd backend-core && go install $2@$3)"
   if ! command -v "$1" >/dev/null 2>&1; then
-    echo "ci-go: $1 not found. Install: go install $2" >&2
+    echo "ci-go: $1 not found. Install: $hint" >&2
+    exit 1
+  fi
+  if [[ "$4" != "$3" ]]; then
+    echo "ci-go: $1 is ${4:-unknown}, CI uses $3. Install: $hint" >&2
     exit 1
   fi
 }
-need staticcheck honnef.co/go/tools/cmd/staticcheck@2026.1
-need gosec github.com/securego/gosec/v2/cmd/gosec@v2.28.0
+# staticcheck prints its release ("staticcheck 2026.2.2 (0.8.2)"); its module
+# version is a v0.x semver, so the release string is the one to compare.
+# gosec built by go install reports "Version: dev", so read the module
+# version embedded in the binary instead.
+staticcheck_have="$(staticcheck -version 2>/dev/null | awk '{print $2}' || true)"
+gosec_have="$(go version -m "$(command -v gosec 2>/dev/null || echo /nonexistent)" 2>/dev/null |
+  awk '$1 == "mod" && $2 == "github.com/securego/gosec/v2" {print $3}' || true)"
+need staticcheck honnef.co/go/tools/cmd/staticcheck "$STATICCHECK_VERSION" "$staticcheck_have"
+need gosec github.com/securego/gosec/v2/cmd/gosec "$GOSEC_VERSION" "$gosec_have"
 
+# gofmt from the selected toolchain (GOROOT follows go.mod), not whichever
+# gofmt is first on PATH.
 echo "== gofmt -l"
-unformatted="$(gofmt -l .)"
+unformatted="$("$(go env GOROOT)/bin/gofmt" -l .)"
 if [[ -n "$unformatted" ]]; then
   echo "ci-go: files need gofmt:" >&2
   echo "$unformatted" >&2

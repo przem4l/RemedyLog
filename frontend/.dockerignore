@@ -12,3 +12,14 @@ coverage/
 .vscode/
 **/*.swp
 **/.DS_Store
+
+# Build files themselves: editing them must not bust the COPY . cache
+Dockerfile
+.dockerignore
+
+# Tests run in CI, not in the image build
+tests/
+.env.example
+.prettierrc.json
+.prettierignore
+eslint.config.js

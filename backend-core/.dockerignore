@@ -26,3 +26,10 @@ coverage*
 .vscode/
 **/*.swp
 **/.DS_Store
+
+# Build files themselves: editing them must not bust the COPY . cache
+Dockerfile
+.dockerignore
+
+# sqlc config is for code generation on the host only
+sqlc.yaml

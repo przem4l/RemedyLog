@@ -1,13 +1,8 @@
 module github.com/przem4l/remedylog
 
-go 1.26
+go 1.27
 
-require (
-	github.com/google/uuid v1.6.0
-	github.com/joho/godotenv v1.5.1
-)
-
-require github.com/lib/pq v1.12.3
+toolchain go1.27.5
 
 require (
 	github.com/aws/aws-sdk-go-v2 v1.47.1
@@ -15,6 +10,9 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.114.1
 	github.com/aws/smithy-go v1.28.4
 	github.com/golang-jwt/jwt/v5 v5.3.1
+	github.com/google/uuid v1.6.0
+	github.com/joho/godotenv v1.5.1
+	github.com/lib/pq v1.12.3
 	github.com/lmittmann/tint v1.2.0
 	github.com/mattn/go-isatty v0.0.24
 	github.com/prometheus/client_golang v1.23.2

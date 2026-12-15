@@ -1,0 +1,217 @@
+#!/usr/bin/env bash
+# Fails when a runtime or tool version drifts from its single source of truth:
+#   Go      backend-core/go.mod "toolchain goX.Y.Z"
+#   Node    frontend/.nvmrc
+#   Python  service-ml/.python-version
+# Checked against: the base images in backend-core/Dockerfile,
+# frontend/Dockerfile and service-ml/Dockerfile (every FROM of the runtime
+# image, with a literal tag); .github/workflows/ci.yaml, which needs at least
+# one actions/setup-go, setup-node and setup-python step, each reading its
+# version file through *-version-file (no literal *-version inputs); and
+# the staticcheck/gosec pins shared by ci.yaml and scripts/ci-go.
+# Set CHECK_VERSIONS_ROOT to check another checkout (default: this repo).
+set -euo pipefail
+ROOT="${CHECK_VERSIONS_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+cd "$ROOT"
+
+errors=0
+fail() {
+  echo "check-versions: $*" >&2
+  errors=$((errors + 1))
+}
+
+# read_file FILE: first line, trimmed; fails the run when missing or empty.
+read_file() {
+  local value=""
+  if [[ -f "$1" ]]; then
+    value="$(head -n1 "$1" | tr -d '[:space:]')"
+  fi
+  if [[ -z "$value" ]]; then
+    echo "check-versions: $1 is missing or empty" >&2
+    exit 1
+  fi
+  printf '%s' "$value"
+}
+
+# image_refs FILE IMAGE: prints "LINE KIND REF" for the FROM lines of FILE
+# (comments skipped, FROM flags such as --platform skipped). docker.io/,
+# index.docker.io/ and library/ prefixes are dropped before matching.
+#   VAR   the reference uses a build variable ($X or ${X}); any image
+#   TAG   IMAGE:TAG, any @digest stripped
+#   NOTAG IMAGE with no tag (bare, or IMAGE@digest)
+# Other images and stage names print nothing.
+image_refs() {
+  awk -v img="$2" '
+    /^[[:space:]]*#/ { next }
+    toupper($1) == "FROM" {
+      for (i = 2; i <= NF && $i ~ /^--/; i++) {}
+      ref = $i
+      if (ref == "") next
+      if (index(ref, "$") > 0) { print NR, "VAR", ref; next }
+      norm = ref
+      sub(/^(index\.)?docker\.io\//, "", norm)
+      sub(/^library\//, "", norm)
+      sub(/@.*/, "", norm)
+      if (norm == img) { print NR, "NOTAG", ref; next }
+      if (index(norm, img ":") == 1) print NR, "TAG", substr(norm, length(img) + 2)
+    }' "$1"
+}
+
+# check_image FILE IMAGE WANT SOURCE: every FROM of IMAGE needs a literal
+# tag whose version part (before the first "-", e.g. 1.27.5 in
+# 1.27.5-alpine3.25) equals WANT. Each stage is checked on its own, and a
+# FROM built from a variable fails, since its tag cannot be checked here.
+check_image() {
+  local file="$1" image="$2" want="$3" source="$4" found=0 line kind ref
+  if [[ ! -f "$file" ]]; then
+    fail "$file is missing"
+    return
+  fi
+  while read -r line kind ref; do
+    case "$kind" in
+    VAR)
+      fail "$file:$line: FROM $ref uses a build variable; write the $image tag literally ($source says $want)"
+      ;;
+    NOTAG)
+      found=1
+      fail "$file:$line: FROM $ref has no tag; use $image:$want-... ($source)"
+      ;;
+    TAG)
+      found=1
+      if [[ "${ref%%-*}" != "$want" ]]; then
+        fail "$file:$line: $image:$ref uses $image ${ref%%-*}, $source says $want"
+      fi
+      ;;
+    esac
+  done < <(image_refs "$file" "$image")
+  if [[ "$found" == 0 ]]; then
+    fail "$file: no FROM $image:<tag> line found"
+  fi
+}
+
+gomod=backend-core/go.mod
+go_version=""
+if [[ -f "$gomod" ]]; then
+  go_version="$(sed -n 's/^toolchain go\([^[:space:]]*\).*/\1/p' "$gomod" | head -n1)"
+fi
+if [[ -z "$go_version" ]]; then
+  echo "check-versions: $gomod has no 'toolchain goX.Y.Z' line" >&2
+  exit 1
+fi
+node_version="$(read_file frontend/.nvmrc)"
+node_version="${node_version#v}"
+python_version="$(read_file service-ml/.python-version)"
+
+echo "Go $go_version ($gomod), Node $node_version (frontend/.nvmrc)," \
+  "Python $python_version (service-ml/.python-version)"
+
+check_image backend-core/Dockerfile golang "$go_version" "$gomod toolchain"
+check_image frontend/Dockerfile node "$node_version" frontend/.nvmrc
+check_image service-ml/Dockerfile python "$python_version" service-ml/.python-version
+
+ci=.github/workflows/ci.yaml
+
+# setup_steps FILE: prints "LINE KIND VALUE" for every actions/setup-KIND@
+# step (KIND go, node or python), where VALUE is that step's
+# KIND-version-file input with quotes and trailing comment removed, or "-"
+# when the step has none. A step ends at the next non-blank, non-comment line
+# indented less than its "uses:" key.
+setup_steps() {
+  awk '
+    function flush() {
+      if (kind != "") print uline, kind, (val == "" ? "-" : val)
+      kind = ""; val = ""
+    }
+    /^[[:space:]]*(#|$)/ { next }
+    {
+      match($0, /^[[:space:]]*/); ind = RLENGTH
+      if (kind != "" && ind < keyind) flush()
+      if (match($0, /uses:[[:space:]]*["\047]?actions\/setup-(go|node|python)@/)) {
+        flush()
+        keyind = RSTART - 1
+        k = substr($0, RSTART, RLENGTH)
+        sub(/^.*setup-/, "", k); sub(/@$/, "", k)
+        kind = k; uline = NR
+        next
+      }
+      if (kind != "" && match($0, "^[[:space:]]*" kind "-version-file:")) {
+        v = substr($0, RLENGTH + 1)
+        sub(/[[:space:]]+#.*$/, "", v)
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+        gsub(/^["\047]|["\047]$/, "", v)
+        val = v
+      }
+    }
+    END { flush() }' "$1"
+}
+
+if [[ ! -f "$ci" ]]; then
+  fail "$ci is missing"
+else
+  while IFS= read -r hit; do
+    fail "$ci:${hit%%:*}: literal version input (${hit#*:}); use go-version-file, node-version-file or python-version-file"
+  done < <(grep -nE '^[[:space:]]*(go|node|python)-version:' "$ci" | sed -E 's/:[[:space:]]+/:/')
+  # Every setup-go/node/python step must read the matching version file, and
+  # each of the three actions must appear at least once.
+  seen_go=0 seen_node=0 seen_python=0
+  while read -r line kind value; do
+    printf -v "seen_$kind" 1
+    case "$kind" in
+    go) want_file="$gomod" ;;
+    node) want_file=frontend/.nvmrc ;;
+    python) want_file=service-ml/.python-version ;;
+    esac
+    if [[ "$value" == "-" ]]; then
+      fail "$ci:$line: actions/setup-$kind step has no $kind-version-file (want $want_file)"
+    elif [[ "$value" != "$want_file" ]]; then
+      fail "$ci:$line: actions/setup-$kind step reads $kind-version-file: $value, want $want_file"
+    fi
+  done < <(setup_steps "$ci")
+  [[ "$seen_go" == 1 ]] || fail "$ci: no actions/setup-go step found (want go-version-file: $gomod)"
+  [[ "$seen_node" == 1 ]] || fail "$ci: no actions/setup-node step found (want node-version-file: frontend/.nvmrc)"
+  [[ "$seen_python" == 1 ]] || fail "$ci: no actions/setup-python step found (want python-version-file: service-ml/.python-version)"
+fi
+
+# Tool pins: every "<tool>@<version>" in ci.yaml must equal the
+# <TOOL>_VERSION=... assignment in scripts/ci-go (quotes optional).
+# Commented-out lines in ci.yaml are ignored.
+cigo=scripts/ci-go
+check_tool() {
+  local tool="$1" var="$2" want="" line ver found=0
+  if [[ -f "$cigo" ]]; then
+    want="$(sed -n "s/^$var=[\"']\{0,1\}\([^\"'[:space:]]*\)[\"']\{0,1\}.*/\1/p" "$cigo" | head -n1)"
+  fi
+  if [[ -z "$want" ]]; then
+    fail "$cigo: no $var=... line"
+    return
+  fi
+  while IFS=: read -r line ver; do
+    found=1
+    if [[ "$ver" != "$want" ]]; then
+      fail "$ci:$line: $tool@$ver, $cigo pins $var=$want"
+    fi
+  done < <(awk -v pat="cmd/$tool@" '
+    /^[[:space:]]*#/ { next }
+    {
+      line = $0
+      sub(/[[:space:]]#.*$/, "", line)
+      while ((i = index(line, pat)) > 0) {
+        line = substr(line, i + length(pat))
+        match(line, /^[^[:space:]"\047]+/)
+        print NR ":" substr(line, 1, RLENGTH)
+      }
+    }' "$ci")
+  if [[ "$found" == 0 ]]; then
+    fail "$ci: no go install of $tool (expected @$want from $cigo)"
+  fi
+}
+if [[ -f "$ci" ]]; then
+  check_tool staticcheck STATICCHECK_VERSION
+  check_tool gosec GOSEC_VERSION
+fi
+
+if [[ "$errors" -gt 0 ]]; then
+  echo "check-versions: $errors mismatch(es)" >&2
+  exit 1
+fi
+echo "check-versions: OK"

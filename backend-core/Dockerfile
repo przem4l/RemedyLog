@@ -1,7 +1,20 @@
-FROM golang:1.26-alpine AS builder
+# Base images are pinned by multi-arch index digest. Bump the Go tag together
+# with the go.mod toolchain line: the golang image sets GOTOOLCHAIN=local, so
+# it builds only with the Go release it ships.
+FROM golang:1.27.5-alpine3.25@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS builder
 WORKDIR /app
 
-RUN go install github.com/pressly/goose/v3/cmd/goose@v3.27.3
+# Set by BuildKit for the platform being built (empty with the legacy
+# builder; buildprod.sh then builds for linux and the builder's own GOARCH).
+ARG TARGETOS
+ARG TARGETARCH
+
+# goose runs the migrations (Compose migrate service, k8s migrate Job). The
+# no_* tags drop every driver except postgres.
+RUN CGO_ENABLED=0 go install -trimpath \
+	-tags 'no_clickhouse no_libsql no_mssql no_mysql no_sqlite3 no_vertica no_ydb' \
+	-ldflags '-s -w' \
+	github.com/pressly/goose/v3/cmd/goose@v3.27.3
 
 COPY go.mod go.sum ./
 RUN go mod download
@@ -11,27 +24,30 @@ COPY . .
 ARG GIT_SHA=unknown
 ARG BUILD_TIME=unknown
 
-RUN chmod +x ./scripts/buildprod.sh && ./scripts/buildprod.sh
+RUN sh ./scripts/buildprod.sh
 
-FROM alpine:3.22
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 
-RUN apk add --no-cache ca-certificates wget tzdata \
+# busybox wget (part of alpine) serves the healthcheck.
+RUN apk add --no-cache ca-certificates tzdata \
 	&& addgroup -g 1000 app \
 	&& adduser -D -u 1000 -G app app
 
 WORKDIR /app
 
+# Binaries and migrations stay root-owned and read-only for the app user.
+# Only ./uploads (the default local attachment store, relative to WORKDIR)
+# belongs to app.
 COPY --from=builder /go/bin/goose /usr/local/bin/goose
 COPY --from=builder /api /api
 COPY --from=builder /app/sql/schema /app/sql/schema
 
-RUN mkdir -p /app/uploads \
-	&& chown -R app:app /app /api
+RUN install -d -o app -g app -m 0750 /app/uploads
 
 USER app
 
 EXPOSE 8080
 
-HEALTHCHECK CMD wget --no-verbose --tries=1 --spider http://localhost:8080/api/healthz || exit 1
+HEALTHCHECK CMD wget -q -T 3 --spider http://127.0.0.1:8080/api/healthz || exit 1
 
 CMD ["/api"]

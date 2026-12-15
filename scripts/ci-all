@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Runs every check script in order: generated code, Go, Python, frontend.
+# Runs every check script in order: version consistency, generated code,
+# Go, Python, frontend.
 set -euo pipefail
 SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-for name in ci-gen ci-go ci-ml ci-web; do
+for name in check-versions ci-gen ci-go ci-ml ci-web; do
   echo
   echo "======== $name ========"
   "$SCRIPTS/$name"

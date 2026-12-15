@@ -26,3 +26,7 @@ coverage.xml
 .vscode/
 **/*.swp
 **/.DS_Store
+
+# Build files themselves: editing them must not bust the COPY . cache
+Dockerfile
+.dockerignore

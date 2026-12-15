@@ -7,6 +7,16 @@ on:
     branches: [main]
 
 jobs:
+  versions:
+    name: Toolchain Version Consistency
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Check runtime and tool versions
+        run: scripts/check-versions
+
   backend-tests:
     name: Go Backend Tests
     runs-on: ubuntu-latest
@@ -20,13 +30,14 @@ jobs:
       - name: Set up Go environment
         uses: actions/setup-go@v6
         with:
-          go-version: "1.26.0"
+          go-version-file: backend-core/go.mod
+          cache-dependency-path: backend-core/go.sum
 
       - name: Run unit tests with coverage
         run: go test -cover ./...
 
       - name: Install Gosec scanner
-        run: go install github.com/securego/gosec/v2/cmd/gosec@v2.28.0
+        run: go install github.com/securego/gosec/v2/cmd/gosec@v2.30.0
 
       - name: Run Gosec security scan
         run: gosec -exclude-dir=internal/database ./...
@@ -45,7 +56,8 @@ jobs:
       - name: Set up Go environment
         uses: actions/setup-go@v6
         with:
-          go-version: "1.26.0"
+          go-version-file: backend-core/go.mod
+          cache-dependency-path: backend-core/go.sum
 
       - name: Verify code formatting
         run: test -z "$(go fmt ./...)"
@@ -54,7 +66,7 @@ jobs:
         run: go vet ./...
 
       - name: Install Staticcheck linter
-        run: go install honnef.co/go/tools/cmd/staticcheck@2026.1
+        run: go install honnef.co/go/tools/cmd/staticcheck@2026.2.2
 
       - name: Run Staticcheck linting
         run: staticcheck ./...
@@ -72,7 +84,7 @@ jobs:
       - name: Set up Python environment
         uses: actions/setup-python@v6
         with:
-          python-version: '3.14'
+          python-version-file: service-ml/.python-version
           cache: 'pip'
           cache-dependency-path: 'service-ml/requirements.txt'
 
@@ -98,7 +110,7 @@ jobs:
       - name: Set up Python environment
         uses: actions/setup-python@v6
         with:
-          python-version: '3.14'
+          python-version-file: service-ml/.python-version
           cache: 'pip'
           cache-dependency-path: 'service-ml/requirements.txt'
 
@@ -127,7 +139,7 @@ jobs:
       - name: Set up Node environment
         uses: actions/setup-node@v6
         with:
-          node-version: "22"
+          node-version-file: frontend/.nvmrc
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
 
@@ -150,7 +162,7 @@ jobs:
       - name: Set up Node environment
         uses: actions/setup-node@v6
         with:
-          node-version: "22"
+          node-version-file: frontend/.nvmrc
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
 
