@@ -14,11 +14,18 @@ spec:
       labels:
         app: db
     spec:
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 999
         runAsGroup: 999
         fsGroup: 999
+        # Change volume ownership only when the volume root does not match
+        # fsGroup yet (first mount). A recursive change on every start would
+        # make PGDATA group-writable, which postgres refuses.
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: postgres
           image: postgres:15.18
@@ -39,11 +46,17 @@ spec:
                   key: POSTGRES_PASSWORD
             - name: PGDATA
               value: /var/lib/postgresql/data/pgdata
+          # The root filesystem is read-only. PGDATA is on the volume claim;
+          # the unix socket and its lock file go to /var/run/postgresql.
+          # Shared memory uses /dev/shm, which stays writable.
           volumeMounts:
             - name: db-data
               mountPath: /var/lib/postgresql/data
+            - name: run
+              mountPath: /var/run/postgresql
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           resources:
@@ -53,12 +66,15 @@ spec:
             limits:
               memory: "512Mi"
               cpu: "500m"
+          # TCP, not the unix socket: on an empty volume the entrypoint first
+          # runs a temporary server that listens only on the socket, and a
+          # socket probe would mark the pod Ready before the real server is up.
           livenessProbe:
             exec:
               command:
                 - sh
                 - -c
-                - pg_isready -U "$POSTGRES_USER"
+                - pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"
             initialDelaySeconds: 15
             periodSeconds: 10
           readinessProbe:
@@ -66,9 +82,13 @@ spec:
               command:
                 - sh
                 - -c
-                - pg_isready -U "$POSTGRES_USER"
+                - pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"
             initialDelaySeconds: 5
             periodSeconds: 5
+      volumes:
+        - name: run
+          emptyDir:
+            sizeLimit: 1Mi
   volumeClaimTemplates:
     - metadata:
         name: db-data

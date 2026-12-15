@@ -1,0 +1,45 @@
+# RemedyLog base: every manifest the app needs except remedylog-secrets,
+# which is applied on its own, before this, from a copy of
+# k8s/secrets.example.yaml. Overlays (k8s/overlays/*) add cluster-specific
+# values. This file is the one place for the app image tag:
+# scripts/check-versions fails when a newTag below differs from VERSION.
+#
+# Everything, the db-migrate Job included, is applied in one go. The Job
+# waits for postgres, then runs goose up. Until the schema exists, a backend
+# pod with BOOTSTRAP_ADMIN_* set exits at start and kubelet restarts it with
+# backoff (up to 5 minutes between tries); without them it starts and its
+# API calls fail until the Job completes. Either way it converges with no
+# manual step. Job pod templates are immutable, so before applying a new
+# image tag run: kubectl -n remedylog delete job db-migrate --ignore-not-found
+# The new backend pods roll out while the Job migrates, so migrations must
+# stay compatible with the previous release.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - db-statefulset.yaml
+  - db-service.yaml
+  - db-backup.yaml
+  - migrate-job.yaml
+  - seaweed.yaml
+  - backend-deployment.yaml
+  - backend-service.yaml
+  - backend-hpa.yaml
+  - ml-deployment.yaml
+  - ml-service.yaml
+  - ml-hpa.yaml
+  - frontend-deployment.yaml
+  - frontend-service.yaml
+  - pdb.yaml
+  - jaeger.yaml
+  - networkpolicy.yaml
+  - gateway.yaml
+  - httproute.yaml
+images:
+  - name: przem4l/remedylog-backend
+    newTag: "0.11.0"
+  - name: przem4l/remedylog-ml
+    newTag: "0.11.0"
+  - name: przem4l/remedylog-frontend
+    newTag: "0.11.0"

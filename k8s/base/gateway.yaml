@@ -1,0 +1,50 @@
+# Needs Envoy Gateway (controller and CRDs) installed in the cluster.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: remedylog-gatewayclass
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+  parametersRef:
+    group: gateway.envoyproxy.io
+    kind: EnvoyProxy
+    name: remedylog-proxy
+    namespace: remedylog
+---
+# Settings for the Envoy deployment and Service that Envoy Gateway creates
+# (in envoy-gateway-system) for Gateways of remedylog-gatewayclass.
+#
+# externalTrafficPolicy Local keeps the client source IP: a node passes
+# NodePort/LoadBalancer traffic only to an Envoy pod on that same node, with
+# no second hop that would replace the source address. Envoy then puts the
+# real client IP in X-Forwarded-For, which the API trusts from Envoy pods
+# (TRUSTED_PROXY_CIDRS in configmap.yaml). The cost: a node with no Envoy
+# pod does not serve the Service's node port. Cloud load balancers find this
+# through the Service's health check node port and skip such nodes; a client
+# or external load balancer that targets a node port directly gets no
+# answer from those nodes. Run Envoy on every node that receives traffic,
+# or send traffic only to nodes that run it. kubectl port-forward goes to a
+# pod directly and is not affected.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: remedylog-proxy
+  namespace: remedylog
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        externalTrafficPolicy: Local
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: remedylog-gateway
+  namespace: remedylog
+spec:
+  gatewayClassName: remedylog-gatewayclass
+  listeners:
+  - name: http
+    protocol: HTTP
+    port: 80

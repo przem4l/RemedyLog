@@ -88,10 +88,11 @@ The API and frontend healthchecks use busybox `wget` against `127.0.0.1`; the ML
 
 ### 3.2 Kubernetes
 
-Source: `k8s/`. Namespace `remedylog`. Requires Gateway API (Envoy Gateway) and a CNI that enforces NetworkPolicy.
+Source: `k8s/base/` (Kustomize base), `k8s/overlays/local/` (kind), `k8s/secrets.example.yaml` (Secret template, applied separately). Namespace `remedylog`. Requires Gateway API (Envoy Gateway) and a CNI that enforces NetworkPolicy. Tested on kind v0.33.0 (Kubernetes v1.37.0, kindnet) with Envoy Gateway v1.10.1.
 
 ```mermaid
 flowchart TB
+  EP["EnvoyProxy remedylog-proxy: externalTrafficPolicy Local"] -.->|"parametersRef of the GatewayClass"| GW
   GW["Gateway remedylog-gateway, HTTP 80"] --> RT["HTTPRoute backend-httproute"]
   RT -->|"PathPrefix /api"| BS["backend-service 8080"]
   RT -->|"PathPrefix /"| FS["frontend-service 8080"]
@@ -102,26 +103,47 @@ flowchart TB
   BD --> MLS["ml-service 8000"]
   MLS --> MLD["ml-deployment: replicas 2, HPA 2-4, PDB minAvailable 1"]
   BD -->|"S3 8333"| SWS["seaweed-service"]
-  SWS --> SW["Deployment seaweed, PVC seaweed-data-pvc"]
+  SWS --> SW["Deployment seaweed, Recreate, PVC seaweed-data-pvc"]
   BD -->|"OTLP 4317"| JG["Deployment and Service jaeger"]
   MLD -->|"OTLP 4317"| JG
-  BD -.->|"mounts /app/uploads"| UP[("backend-uploads-pvc, RWO")]
-  MJ["Job db-migrate: goose"] --> DBS
-  CJ["CronJob db-backup: 02:00 UTC, pg_dump"] --> DBS
+  MJ["Job db-migrate: wait-for-db, then goose up"] --> DBS
+  CJ["CronJob db-backup: 02:00, pg_dump"] --> DBS
   CJ --> BK[("db-backup-pvc, keeps 7 dumps")]
 ```
 
+File names below are under `k8s/base/` unless a path is given.
+
 | Object | File | Notes |
 | --- | --- | --- |
-| `GatewayClass`, `Gateway` | `gateway.yaml` | Envoy controller, one HTTP listener on 80 |
+| `Kustomization` | `kustomization.yaml` | Lists every manifest; `images:` sets `newTag` for `przem4l/remedylog-backend`, `-ml`, `-frontend` to `VERSION`. Manifests name the images without a tag; `scripts/check-versions` fails on a drifted `newTag` or a tag written in a manifest |
+| Overlay `local` | `k8s/overlays/local/kustomization.yaml` | kind: images `remedylog-{backend,ml,frontend}:local`, `imagePullPolicy: Never` on backend, ml, frontend, and the migrate Job; `CORS_ORIGIN: "http://localhost:8088"`. Its header comment holds the build, apply, and port-forward commands |
+| `GatewayClass`, `EnvoyProxy remedylog-proxy`, `Gateway` | `gateway.yaml` | Envoy controller, one HTTP listener on 80. The GatewayClass `parametersRef` points at the EnvoyProxy, which sets `externalTrafficPolicy: Local` on the Envoy Service Envoy Gateway generates, so Envoy sees the client address. On kind the Gateway is `Accepted` but not `Programmed` (no LoadBalancer); access is through `kubectl port-forward` |
 | `HTTPRoute` | `httproute.yaml` | `/api` to backend, `/` to frontend. `/metrics` and `/debug/pprof/` fall under `/` and reach nginx, so they are not exposed outside the cluster |
-| `ConfigMap remedylog-configmap` | `configmap.yaml` | `ENV=production`, `CORS_ORIGIN`, `ML_URL`, OTLP endpoint, `SEED_DEMO=0`; `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_FROM` commented out (mail off) |
-| `Secret remedylog-secrets` | `secrets.example.yaml` | `DATABASE_URL`, `JWT_SECRET`, Postgres login, optional bootstrap admin, `S3_*`, optional `SMTP_USERNAME` and `SMTP_PASSWORD` |
-| `backend-deployment` | `backend-deployment.yaml` | RollingUpdate `maxUnavailable: 0`; liveness `GET /api/livez` (no database), readiness `GET /api/healthz` (database ping) |
-| `db` StatefulSet | `db-statefulset.yaml` | 1 replica, PVC `db-data-db-0` |
-| `db-migrate` Job | `migrate-job.yaml` | Runs Goose from the backend image; re-create the Job after a schema change |
-| `db-backup` CronJob | `db-backup.yaml` | Plain SQL dump to `db-backup-pvc`, deletes all but the newest 7 |
-| `seaweed` | `seaweed.yaml` | Deployment (1 replica), Service, PVC, S3 identity ConfigMap |
+| `ConfigMap remedylog-configmap` | `configmap.yaml` | `ENV=production`, `CORS_ORIGIN` (placeholder, set by the overlay), `ML_URL`, OTLP endpoint, `SEED_DEMO=0`, `TRUSTED_PROXY_CIDRS=10.244.0.0/16`; `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_FROM` commented out (mail off) |
+| `Secret remedylog-secrets` | `k8s/secrets.example.yaml` | Not in the Kustomization; copied to the gitignored `k8s/secrets.yaml` and applied before the overlay. `DATABASE_URL`, `JWT_SECRET`, Postgres login, five required `S3_*` keys, optional bootstrap admin, optional `SMTP_USERNAME` and `SMTP_PASSWORD` |
+| `backend-deployment` | `backend-deployment.yaml` | RollingUpdate `maxUnavailable: 0`; liveness `GET /api/livez` (no database), readiness `GET /api/healthz` (database ping). No attachment volume: the `S3_*` secret refs are not optional, so a missing key fails the pod at start |
+| `db` StatefulSet | `db-statefulset.yaml` | 1 replica, PVC `db-data-db-0`, `fsGroupChangePolicy: OnRootMismatch` (a recursive chown on every start would make PGDATA group-writable, which postgres refuses) |
+| `db-migrate` Job | `migrate-job.yaml` | Init container `wait-for-db` (`pg_isready`), then Goose from the backend image. `activeDeadlineSeconds: 600` (fails instead of waiting forever for the database), `ttlSecondsAfterFinished: 600`. The pod template is immutable: delete the Job before applying a new image tag |
+| `db-backup` CronJob | `db-backup.yaml` | Plain SQL dump to a `.tmp` file on `db-backup-pvc`, renamed to `remedylog-*.sql` only when `pg_dump` succeeds, then deletes all but the newest 7; a failed run leaves no file. `ttlSecondsAfterFinished: 86400` |
+| `seaweed` | `seaweed.yaml` | Deployment (1 replica, strategy `Recreate`: the filer's leveldb store takes a file lock, so a second pod fails at start), Service, PVC, S3 identity ConfigMap. Memory limit 512Mi with `GOMEMLIMIT=400MiB` |
+| `jaeger` | `jaeger.yaml` | All-in-one, in-memory store capped at `MEMORY_MAX_TRACES=20000` |
+
+On a fresh apply everything starts at once. Until `db-migrate` has created the schema, a backend pod with `BOOTSTRAP_ADMIN_*` set exits at start (`relation "users" does not exist`) and kubelet restarts it with backoff; without those keys it starts and its API calls fail. It converges once the Job completes (30–68 s on kind). On upgrades the new backend pods roll out while the Job migrates, so a migration must stay compatible with the previous release; `023` is the exception (see §11).
+
+Pod hardening, the same on every workload: `automountServiceAccountToken: false`, seccomp `RuntimeDefault`, `runAsNonRoot`, `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`, `readOnlyRootFilesystem: true`. Writable paths:
+
+| Workload | User | Writable | Why |
+| --- | --- | --- | --- |
+| backend | 1000 | `emptyDir` `/tmp`, 512Mi | Multipart parts over 10 MiB spill there; all such uploads are rejected with 413 |
+| ml | 1000 | `emptyDir` `/tmp`, 16Mi | Python `tempfile` |
+| frontend | 101 | `emptyDir` `/tmp`, 32Mi | nginx pid file and temp dirs; `error_log /dev/stderr`, so `kubectl logs` shows nginx errors |
+| db | 999 | PVC `db-data`; `emptyDir` `/var/run/postgresql`, 1Mi | PGDATA; unix socket and lock file |
+| db-migrate | 1000 (`wait-for-db` 999) | none | Goose writes nothing locally |
+| db-backup | 999 | PVC `db-backup-pvc` at `/backup` | Dump files |
+| seaweed | 1000 | PVC `seaweed-data-pvc` at `/data`; `emptyDir` `/tmp`, 64Mi | Data and filer store; unix sockets between the `weed mini` components |
+| jaeger | 10001 | `emptyDir` `/tmp`, 16Mi | The image's declared volume; traces stay in memory |
+
+Backend, ML, and frontend have `preStop: sleep 5 s`: each process stops accepting connections as soon as it gets its stop signal (SIGTERM for the API and uvicorn; SIGQUIT, the nginx image's `STOPSIGNAL`, for nginx, which closes its listeners and finishes open requests), and the sleep keeps it serving until Envoy and kube-proxy have dropped the pod from their endpoints.
 
 NetworkPolicy (`networkpolicy.yaml`):
 
@@ -758,7 +780,12 @@ The Go suggest handler cuts the title to 255 and the description to 4000 charact
 | Cap check and assignment under `SELECT ... FOR UPDATE` in one tx | Concurrent claims for the same technician serialize on the user row, so the cap cannot be exceeded | Lock contention per technician; every assignment path must use `lockAndCheckUserLimit` |
 | Fail-closed `withTx` | `withTx` returns `errTxUnavailable` when `runTx` is nil instead of running in autocommit, where `FOR UPDATE` would release immediately | Every test config that reaches `withTx` must set a runner explicitly |
 | TF-IDF + Naive Bayes, not an LLM | Small, deterministic, offline, cheap to retrain, testable with a held-out accuracy floor | English only, limited accuracy; weak predictions fall back to `Other` |
-| SeaweedFS S3, not MinIO, behind `blob.Store` | `DirStore` for local work, `S3Store` for any S3-compatible endpoint; switching is configuration (`S3_BUCKET`) | Two backends to test; the Kubernetes manifests still mount the local uploads PVC |
+| SeaweedFS S3, not MinIO, behind `blob.Store` | `DirStore` for local work, `S3Store` for any S3-compatible endpoint; switching is configuration (`S3_BUCKET`) | Two backends to test; Compose and Kubernetes use different ones by default |
+| Kustomize base plus overlays for Kubernetes | Plain YAML in `k8s/base`; one image tag in the base `images:` that `scripts/check-versions` holds equal to `VERSION`; per-cluster values (image names, pull policy, `CORS_ORIGIN`) live in an overlay instead of edits to the base | The Secret stays outside Kustomize and is applied separately first; the repo ships only the kind overlay, so a real cluster needs its own |
+| S3 required on the cluster, no uploads PVC | API pods hold no state, so 2-3 replicas, the HPA, and rolling updates work on any node; the API root filesystem can be read-only | A missing `S3_*` key stops the pod at start; SeaweedFS is one pod on an RWO claim with `Recreate`, so attachments are unavailable while it restarts; its data is not in the SQL backup |
+| Migrations as a Job in the same overlay, not an initContainer per replica | One `kubectl apply -k`; Goose runs once per apply instead of on every backend start; `wait-for-db` keeps the Job's `backoffLimit` for real failures | On a fresh apply the backend restarts with backoff until the Job finishes (30–68 s on kind). The Job template is immutable, so an upgrade deletes the Job first; new backend pods roll out while it migrates, so each migration must work with the previous release |
+| `replicas: 2` kept on the backend and ML Deployments next to their HPAs | A fresh apply, and the restore runbooks that scale the API to 0, get the Deployment back to 2 pods from the manifest alone, also on a cluster without metrics-server where the HPA does not act | `kubectl apply -k` resets a Deployment the HPA has scaled out (backend up to 3, ML up to 4) back to 2 until the HPA scales it up again, so an upgrade under load briefly runs with fewer pods |
+| `externalTrafficPolicy: Local` on the Envoy Service (EnvoyProxy `remedylog-proxy`) | No SNAT hop, so Envoy sees the client address and the per-IP rate limits and `client_ip` logs work without PROXY protocol | A node without an Envoy pod drops LoadBalancer and NodePort traffic; cloud load balancers skip such nodes through the health-check node port, anything else must target nodes that run Envoy |
 | stdlib `http.ServeMux` | Go 1.22+ method and path patterns cover every route; no router dependency | Middleware is composed by hand per route |
 | Plain CSS and React, no UI kit or data library, dark only | Small dependency surface; one fetch module; behavior is in pure, tested helpers | Hand-written components and per-page loading state; no cache or request dedup beyond the refresh single-flight |
 | Refresh tokens in Postgres, stored as SHA-256 | API pods are stateless; rotation and reuse detection are one `UPDATE` each; revoke-all is a query; a database read leak does not expose usable tokens | A database round trip per refresh. Migration `023` renames the column, so the API image and the migration must ship together; on Kubernetes scale the API to zero, run `db-migrate`, then roll out the new image. Rolling `023` back deletes every refresh token |
@@ -779,8 +806,11 @@ These are properties of the current code, not intended behavior.
 | `/metrics` has no authentication | `SetupRouter` in `main.go` | Anyone who reaches the API port reads `http_requests_total`, `http_request_duration_seconds`, `active_tickets_count`, and the default Go and process collectors. Compose publishes the port on host loopback (all interfaces with `HOST_BIND_ADDR=0.0.0.0`); the Kubernetes HTTPRoute does not route `/metrics`. `/debug/pprof` is senior-only but served by the API itself |
 | Parallel refreshes of one token end the session | `handlerRefresh`, `respondUnclaimableRefresh`; `frontend/src/api/client.ts` (`refreshInFlight`) | There is no grace window: when one refresh token is presented twice at once, the requests serialize on the user row lock, one rotates it (200) and each other one finds it revoked and is handled as reuse (401), which also ends the session the winner just received. The SPA single-flights refresh within one tab (one `createApiClient` per `AuthProvider`), but a duplicated browser tab copies `sessionStorage`, so two tabs hold the same refresh token; the first refresh in one of them signs both out once the other refreshes. Pinned by `TestInvariantConcurrentRefreshSameTokenPG` |
 | Rate limits are per process | `authRateLimiter` in `middleware_rate_limit.go` | Each API pod has its own buckets, so with 2-3 replicas the effective limit is 2-3 times the configured one, and a restart empties them. A flood of more than 20,000 new keys in one class within its refill time evicts the least recently used buckets of that class, including limited ones. `TRUSTED_PROXY_CIDRS` must match the Envoy pod network; if it is empty behind a proxy, all clients share the proxy's buckets |
-| Client IP in Kubernetes depends on the Envoy Service | `k8s/gateway.yaml`, `TRUSTED_PROXY_CIDRS` | The API sees the real client only if Envoy does. That needs the Envoy Gateway Service to preserve the source IP (`externalTrafficPolicy: Local`, or PROXY protocol from the load balancer). With SNAT (the default `Cluster` policy) Envoy sees the node IP, so all clients share one per-IP rate-limit bucket and one `client_ip` in logs. Not done yet |
-| RWO uploads PVC with 2 backend replicas | `k8s/backend-deployment.yaml`, `backend-uploads-pvc.yaml`, `backend-hpa.yaml` | The volume is mounted even when S3 is configured; on a multi-node cluster the second pod may not schedule or mount it |
+| The whole pod CIDR is a trusted proxy | `TRUSTED_PROXY_CIDRS` in `k8s/base/configmap.yaml`, `trustedProxies.clientAddr` | `10.244.0.0/16` covers every pod, not only Envoy. A client inside the cluster that goes through Envoy (and, on kind, a `kubectl port-forward` session) is skipped as a proxy, so the `X-Forwarded-For` entry it writes itself becomes its client IP: it can pick its rate-limit bucket and its `client_ip` in logs. Clients outside the cluster are not affected |
+| Gateway not `Programmed` on kind | `k8s/base/gateway.yaml`, kind | kind has no LoadBalancer, so the Gateway gets no address; it is `Accepted`, and the only way in is `kubectl port-forward` to the Envoy Service. The external path (LoadBalancer, `externalTrafficPolicy: Local`) is not exercised there |
+| Backend `/tmp` is used only by uploads that end rejected | `readSingleUpload`, `k8s/base/backend-deployment.yaml` (`emptyDir` 512Mi) | Only a multipart part over 10 MiB spills to disk, and every such upload is 413. A slow client holds each spill for up to the 30 s read timeout, so many parallel oversized uploads can still fill the `sizeLimit` and get the pod evicted |
+| Startup errors are plain text | `main` in `main.go` | A configuration error that stops the API is printed as one plain line on stderr, not through the JSON logger, so a log pipeline that parses `ENV=production` JSON does not parse it; `kubectl logs` shows it |
+| Attachments are not in the SQL backup | `k8s/base/seaweed.yaml` (`seaweed-data-pvc`), `k8s/base/db-backup.yaml` | `db-backup` and the README restore cover Postgres only. Losing `seaweed-data-pvc` loses every attachment while the rows that point at them remain |
 | Case-insensitive email uniqueness has no index | `CreateUser` (`WHERE NOT EXISTS … lower(email)`), `users.email` `UNIQUE` | New emails are stored lowercased, so two concurrent creates of the same address still hit the unique constraint. Rows created before normalization may differ only by case; `GetUserByEmail` then returns the oldest, and the other account cannot log in |
 | SMTP without `SMTP_TLS` falls back to plain text | `mailer.go` (`smtpTLSOpportunistic`) | With `SMTP_TLS` empty (the Mailpit default) the mailer upgrades only when the server offers STARTTLS, so an attacker on the path who strips the offer reads the message, reset links included. Credentials are still not sent: AUTH PLAIN refuses a remote host without TLS and the send fails. Set `SMTP_TLS=starttls` or `tls` for a real relay |
 

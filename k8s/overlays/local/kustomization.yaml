@@ -1,0 +1,103 @@
+# Local overlay for a kind cluster: the base with locally built images and
+# the browser origin used through kubectl port-forward.
+#
+# Images are never pulled: build them, then load them into the cluster
+# (frontend without VITE_API_URL, so the SPA calls the API on its own
+# origin):
+#   docker build -t remedylog-backend:local backend-core
+#   docker build -t remedylog-ml:local service-ml
+#   docker build -t remedylog-frontend:local frontend
+#   kind load docker-image remedylog-backend:local remedylog-ml:local remedylog-frontend:local --name remedylog
+# (--name is the cluster from `kind create cluster --name remedylog`; without
+# it kind loads into the default cluster "kind".)
+#
+# Apply (Envoy Gateway installed; the Secret from k8s/secrets.example.yaml
+# first, see that file), then wait for the rollout:
+#   kubectl apply -f k8s/base/namespace.yaml
+#   kubectl apply -f k8s/secrets.yaml
+#   kubectl apply -k k8s/overlays/local
+#   kubectl -n remedylog wait --for=condition=complete job/db-migrate --timeout=10m
+#   kubectl -n remedylog rollout status deployment/backend-deployment --timeout=10m
+#
+# Open http://localhost:8088 (CORS_ORIGIN below; 8088 clashes with no
+# Compose port) by forwarding it to the Envoy Service of the Gateway:
+#   kubectl -n envoy-gateway-system port-forward service/$(kubectl -n envoy-gateway-system get service -l gateway.envoyproxy.io/owning-gateway-namespace=remedylog,gateway.envoyproxy.io/owning-gateway-name=remedylog-gateway -o jsonpath='{.items[0].metadata.name}') 8088:80
+#
+# After rebuilding an image under the same tag, load it again and restart
+# the Deployment (kubectl -n remedylog rollout restart deployment/<name>).
+# To rerun migrations, delete the db-migrate Job and apply again.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+images:
+  - name: przem4l/remedylog-backend
+    newName: remedylog-backend
+    newTag: local
+  - name: przem4l/remedylog-ml
+    newName: remedylog-ml
+    newTag: local
+  - name: przem4l/remedylog-frontend
+    newName: remedylog-frontend
+    newTag: local
+patches:
+  # The browser origin; ENV=production needs an explicit one. Mail links use
+  # it too. TRUSTED_PROXY_CIDRS keeps the base value, the kind pod CIDR
+  # 10.244.0.0/16.
+  - patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: remedylog-configmap
+        namespace: remedylog
+      data:
+        CORS_ORIGIN: "http://localhost:8088"
+  # Local tags exist only in the kind nodes (kind load docker-image).
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: backend-deployment
+        namespace: remedylog
+      spec:
+        template:
+          spec:
+            containers:
+              - name: backend
+                imagePullPolicy: Never
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: ml-deployment
+        namespace: remedylog
+      spec:
+        template:
+          spec:
+            containers:
+              - name: ml
+                imagePullPolicy: Never
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: frontend-deployment
+        namespace: remedylog
+      spec:
+        template:
+          spec:
+            containers:
+              - name: frontend
+                imagePullPolicy: Never
+  - patch: |-
+      apiVersion: batch/v1
+      kind: Job
+      metadata:
+        name: db-migrate
+        namespace: remedylog
+      spec:
+        template:
+          spec:
+            containers:
+              - name: goose
+                imagePullPolicy: Never

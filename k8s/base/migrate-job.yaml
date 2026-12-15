@@ -1,0 +1,87 @@
+# Runs goose up from the backend image. Job pod templates are immutable: when
+# the backend image changes, delete the Job before applying again
+# (kubectl -n remedylog delete job db-migrate --ignore-not-found). The Job
+# deletes itself 10 minutes after it finishes, so a later apply recreates it
+# and goose up runs again (a no-op when the schema is current). The Job
+# fails after 10 minutes in all (activeDeadlineSeconds, the same 10m as the
+# README's wait), so wait-for-db does not loop forever on a database that
+# never comes up.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-migrate
+  namespace: remedylog
+  labels:
+    app: migrate
+spec:
+  backoffLimit: 4
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app: migrate
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      # On a fresh apply the database starts together with this Job. Waiting
+      # here keeps goose from spending the Job's backoffLimit on connection
+      # errors while postgres initializes.
+      initContainers:
+        - name: wait-for-db
+          image: postgres:15.18
+          command:
+            - sh
+            - -c
+            - until pg_isready -d "$DB_URL" -t 2; do sleep 2; done
+          env:
+            - name: DB_URL
+              valueFrom:
+                secretKeyRef:
+                  name: remedylog-secrets
+                  key: DATABASE_URL
+          securityContext:
+            runAsUser: 999
+            runAsGroup: 999
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              memory: "16Mi"
+              cpu: "10m"
+            limits:
+              memory: "64Mi"
+              cpu: "100m"
+      containers:
+        - name: goose
+          # The tag comes from images: in kustomization.yaml.
+          image: przem4l/remedylog-backend
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "-c", "goose -dir /app/sql/schema postgres \"$DB_URL\" up"]
+          env:
+            - name: DB_URL
+              valueFrom:
+                secretKeyRef:
+                  name: remedylog-secrets
+                  key: DATABASE_URL
+          # The root filesystem is read-only; goose writes nothing locally.
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "50m"
+            limits:
+              memory: "256Mi"
+              cpu: "250m"

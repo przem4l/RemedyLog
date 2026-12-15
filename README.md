@@ -137,7 +137,7 @@ API logs: with `ENV=production` one JSON stream on stdout at Info level, no log 
 | Prometheus | [http://localhost:9090](http://localhost:9090) | — |
 | Grafana | [http://localhost:3000](http://localhost:3000) — `admin` / `admin` (set `GRAFANA_ADMIN_PASSWORD` in `.env` to change the password; it applies when Grafana first creates its volume). Datasource Prometheus is provisioned; home dashboard **RemedyLog** (API HTTP rate/latency, ML `ml_categorize_*`, Go goroutines, process RSS). | — |
 | Mailpit | [http://localhost:8025](http://localhost:8025) — reset mail **and** ticket notices (assignment by someone else, comment). SMTP is inside the compose network. | — (no `SMTP_HOST`; forgot-password still 200, no token in JSON; ticket mail is skipped) |
-| Jaeger | [http://localhost:16686](http://localhost:16686) | `k8s/jaeger.yaml` |
+| Jaeger | [http://localhost:16686](http://localhost:16686) | `k8s/base/jaeger.yaml` (in memory, at most 20000 traces) |
 | `/metrics` | [http://localhost:8080/metrics](http://localhost:8080/metrics) | cluster-internal (not on the HTTPRoute) |
 | `/debug/pprof/` | senior+ on the API | cluster-internal, senior+ |
 
@@ -164,103 +164,186 @@ After a green CI on `main`, [`.github/workflows/cd.yaml`](.github/workflows/cd.y
 - `DOCKER_USERNAME/remedylog-ml:<VERSION>` + `:latest` + `:<git-sha>`
 - `DOCKER_USERNAME/remedylog-frontend:<VERSION>` + `:latest` + `:<git-sha>`
 
-`<VERSION>` is the SemVer in the root [`VERSION`](VERSION) file (currently `0.11.0`). CD stops at the registry; it does not apply `k8s/` or roll the cluster. Manifests pin that same SemVer (`przem4l/remedylog-backend:0.11.0`, `…-ml:0.11.0`, `…-frontend:0.11.0`) — not `:latest`. Apply [`k8s/`](k8s/) yourself after a push. Required GitHub secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`.
+`<VERSION>` is the SemVer in the root [`VERSION`](VERSION) file (currently `0.11.0`). CD stops at the registry; it does not apply `k8s/` or roll the cluster. `k8s/base/kustomization.yaml` sets that same SemVer as the tag of all three images (`images:` `newTag: "0.11.0"`) — not `:latest` — and `scripts/check-versions` fails when it drifts from `VERSION`. Apply the manifests yourself after a push (see [Kubernetes](#kubernetes)). Required GitHub secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`.
 
 ### Kubernetes
 
-Manifests live in [`k8s/`](k8s/). You need a cluster with Gateway API (Envoy Gateway or compatible) and a CNI that enforces NetworkPolicies.
+Manifests live in [`k8s/`](k8s/) as a Kustomize base plus overlays. You need a cluster with Gateway API (Envoy Gateway) and a CNI that enforces NetworkPolicies.
 
-**1. Secrets**
+| Path | Contents |
+| --- | --- |
+| `k8s/base/` | Every manifest the app needs except the Secret. `kustomization.yaml` is the only place for the app image tag: its `images:` list sets `newTag` for `przem4l/remedylog-backend`, `-ml`, and `-frontend` to the SemVer in [`VERSION`](VERSION); the manifests name the images without a tag. |
+| `k8s/overlays/local/` | kind: images `remedylog-backend:local`, `remedylog-ml:local`, `remedylog-frontend:local` with `imagePullPolicy: Never` (backend, ml, frontend, and the `db-migrate` Job), and `CORS_ORIGIN: "http://localhost:8088"`. |
+| `k8s/secrets.example.yaml` | Template for Secret `remedylog-secrets`. Copy it to `k8s/secrets.yaml` (gitignored) and apply it on its own before the overlay; Kustomize does not include it. |
 
-```bash
-cp k8s/secrets.example.yaml k8s/secrets.yaml
-# edit JWT_SECRET, Postgres password, DATABASE_URL, and S3_* (must match k8s/seaweed.yaml)
-# optional: BOOTSTRAP_ADMIN_EMAIL + BOOTSTRAP_ADMIN_PASSWORD (empty users table only)
-kubectl apply -f k8s/namespace.yaml
-kubectl apply -f k8s/secrets.yaml
-```
-
-Do **not** commit `k8s/secrets.yaml` (gitignored). There is no demo seed on the cluster (`SEED_DEMO: "0"`). `TRUSTED_PROXY_CIDRS` in the ConfigMap (`10.244.0.0/16`, the kind pod network) names the Envoy Gateway pods whose `X-Forwarded-For` the API trusts for the client IP; set it to the pod CIDR of your cluster, or every client shares one rate-limit bucket. Compose leaves it empty because the API is published directly. If the database has no users after migrate, set both bootstrap keys in the secret (password rules are the same as in the API), restart the backend Deployment, log in, and **Update password**. Leave the keys blank to skip. An existing `secrets.yaml` without those keys still starts the pod (`optional: true`). Mail is off on the cluster by default. To send it, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, and `SMTP_FROM` in the ConfigMap, put relay credentials (if any) in the optional `SMTP_USERNAME` and `SMTP_PASSWORD` secret keys, and enable the commented SMTP example in `backend-egress` (`k8s/networkpolicy.yaml`) with the relay's address and port.
-
-**2. Config, data plane, migrations, workloads**
-
-```bash
-kubectl apply -f k8s/configmap.yaml
-kubectl apply -f k8s/jaeger.yaml
-kubectl apply -f k8s/db-statefulset.yaml -f k8s/db-service.yaml
-kubectl apply -f k8s/db-backup.yaml
-kubectl apply -f k8s/seaweed.yaml
-kubectl apply -f k8s/backend-uploads-pvc.yaml
-kubectl apply -f k8s/migrate-job.yaml
-kubectl wait --for=condition=complete job/db-migrate -n remedylog --timeout=120s
-# If users is empty: fill bootstrap keys in secrets.yaml, kubectl apply -f k8s/secrets.yaml
-kubectl apply -f k8s/backend-deployment.yaml -f k8s/backend-service.yaml -f k8s/backend-hpa.yaml
-kubectl apply -f k8s/ml-deployment.yaml -f k8s/ml-service.yaml -f k8s/ml-hpa.yaml
-kubectl apply -f k8s/frontend-deployment.yaml -f k8s/frontend-service.yaml
-kubectl apply -f k8s/networkpolicy.yaml -f k8s/pdb.yaml
-```
-
-Goose is a one-shot Job (`db-migrate`), not an initContainer on every backend replica. After a schema change:
-
-```bash
-kubectl delete job db-migrate -n remedylog --ignore-not-found
-kubectl apply -f k8s/migrate-job.yaml
-kubectl wait --for=condition=complete job/db-migrate -n remedylog --timeout=120s
-```
-
-Migration `023` renames `refresh_tokens.token` to `token_hash`, so old API pods break once it runs and new ones break before it. For that upgrade, scale the backend Deployment to 0, run the Job, then apply the new backend image. Rolling `023` back deletes every refresh token, which signs everyone out.
-
-Image tags in the Deployments and migrate Job are the SemVer in [`VERSION`](VERSION) (`0.11.0` now). Bump `VERSION` and these four files together:
-
-- `k8s/backend-deployment.yaml`
-- `k8s/ml-deployment.yaml`
-- `k8s/frontend-deployment.yaml`
-- `k8s/migrate-job.yaml`
-
-Attachments go to in-cluster SeaweedFS (`k8s/seaweed.yaml`, S3 on port 8333) when `S3_BUCKET` is set in `secrets.yaml` (same `S3_*` vars as Compose). Keys in the secret must match the Seaweed ConfigMap identities. Leave PVC `backend-uploads-pvc` in the manifests; unused disk is fine. Do not raise backend replicas while uploads still live on that RWO volume — a second pod will not see (or may not mount) the files. The backend HPA is always `minReplicas: 2` / `maxReplicas: 3` and the PDB `minAvailable: 1` (RollingUpdate already uses `maxUnavailable: 0`), so the manifests assume `S3_BUCKET` is set, as it is in `secrets.example.yaml`. External S3 is the same secret with a different `S3_ENDPOINT` (and NetworkPolicy egress to that endpoint, not `app: seaweed`).
-
-**3. Gateway**
-
-```bash
-kubectl apply -f k8s/gateway.yaml -f k8s/httproute.yaml
-```
+`scripts/check-versions` fails when a `newTag` in `k8s/base/kustomization.yaml` differs from `VERSION`, when one of the three images has no entry or more than one, or when a manifest under `k8s/base` writes its own tag or digest for an app image. A release bumps `VERSION` and the three `newTag` values together.
 
 The HTTPRoute sends `/api` to the backend Service and `/` to the frontend. Grafana, Prometheus, and Mailpit are Compose-only — see [Observability](#observability). `/metrics` and `/debug/pprof` stay cluster-internal.
 
-**4. Postgres backup**
+**1. Local cluster (kind)**
 
-Users, tickets, SLA, and VIP live on the `db` StatefulSet (`db-0`, PVC `db-data-db-0`). `k8s/secrets.yaml` is JWT, Postgres login, and optional bootstrap — it is **not** a data backup. Copying that file does not restore a deleted namespace. Attachments are a separate PVC (or S3); this dump is SQL only.
-
-Take a copy (plain SQL from inside the pod; local socket, so no password on the command):
+Tested on kind v0.33.0 (Kubernetes v1.37.0; kindnet enforces NetworkPolicy) with Envoy Gateway v1.10.1. The build, apply, and port-forward commands are the ones in the header comment of [`k8s/overlays/local/kustomization.yaml`](k8s/overlays/local/kustomization.yaml).
 
 ```bash
-kubectl exec -n remedylog db-0 -- sh -c \
+go install sigs.k8s.io/kind@v0.33.0     # or the release binary
+kind create cluster --name remedylog
+kubectl apply --server-side -f https://github.com/envoyproxy/gateway/releases/download/v1.10.1/install.yaml
+kubectl -n envoy-gateway-system wait --for=condition=Available deployment/envoy-gateway --timeout=5m
+
+docker build -t remedylog-backend:local backend-core
+docker build -t remedylog-ml:local service-ml
+docker build -t remedylog-frontend:local frontend      # no VITE_API_URL: same origin behind the Gateway
+kind load docker-image remedylog-backend:local remedylog-ml:local remedylog-frontend:local --name remedylog
+
+cp k8s/secrets.example.yaml k8s/secrets.yaml   # edit; set BOOTSTRAP_ADMIN_* (no demo seed on the cluster)
+kubectl apply -f k8s/base/namespace.yaml
+kubectl apply -f k8s/secrets.yaml
+kubectl apply -k k8s/overlays/local
+kubectl -n remedylog wait --for=condition=complete job/db-migrate --timeout=10m
+kubectl -n remedylog rollout status deployment/backend-deployment --timeout=10m
+
+kubectl -n envoy-gateway-system port-forward service/$(kubectl -n envoy-gateway-system get service -l gateway.envoyproxy.io/owning-gateway-namespace=remedylog,gateway.envoyproxy.io/owning-gateway-name=remedylog-gateway -o jsonpath='{.items[0].metadata.name}') 8088:80
+```
+
+Then open **[http://localhost:8088](http://localhost:8088)** (the overlay's `CORS_ORIGIN`; no Compose service uses 8088).
+
+- The overlay is applied in one go, `db-migrate` included. Its `wait-for-db` init container runs `pg_isready` until postgres answers, then `goose up` runs. Until the schema exists, a backend pod with `BOOTSTRAP_ADMIN_*` set exits at start (`relation "users" does not exist`) and kubelet restarts it with backoff; without those keys it starts and its API calls fail. Either way it converges once the Job completes, with no manual step (30–68 s on kind).
+- Log in with the bootstrap admin. The first login requires a password change (**Update password** in the UI, `POST /api/users/change-password`).
+- The Gateway is `Accepted` but not `Programmed` on kind: nothing assigns it a LoadBalancer address, so the way in is the port-forward to the Envoy Service.
+- `kubectl port-forward` exits when the server answers 413 to an oversized upload before reading the whole body. Start it again.
+- Without metrics-server (kind has none), `kubectl get hpa` shows `<unknown>` targets and the HPAs do not scale.
+- After rebuilding an image under the same `:local` tag, load it again and run `kubectl -n remedylog rollout restart deployment/<name>`.
+
+**2. Real cluster**
+
+Write your own overlay with `resources: [../../base]` and patch what differs: `CORS_ORIGIN` (the base value is a placeholder), `TRUSTED_PROXY_CIDRS`, and the registry (`newName` under `images:`) if you do not pull `przem4l/remedylog-*`. Leave the tag to the base `images:`: it is the `VERSION` that CD pushes. Apply in the same order as on kind: `k8s/base/namespace.yaml`, your `secrets.yaml`, then `kubectl apply -k` your overlay. The Gateway gets its address from the cloud LoadBalancer.
+
+The GatewayClass references EnvoyProxy `remedylog-proxy` (`k8s/base/gateway.yaml`), which sets `externalTrafficPolicy: Local` on the Envoy Service that Envoy Gateway generates. Envoy then sees the real client address and puts it in `X-Forwarded-For`. The cost: a node with no Envoy pod drops LoadBalancer and NodePort traffic. Cloud load balancers skip such nodes through the Service's health-check node port; anything that targets a node port directly must pick nodes that run Envoy. `kubectl port-forward` goes to the pod and is not affected.
+
+**3. Secrets and configuration**
+
+Edit `JWT_SECRET`, the Postgres password, `DATABASE_URL`, and the five `S3_*` keys (access and secret key must match the `seaweed-s3-config` ConfigMap in `k8s/base/seaweed.yaml`). Do **not** commit `k8s/secrets.yaml`. There is no demo seed on the cluster (`SEED_DEMO: "0"`).
+
+- **Attachments.** The API keeps no files on the cluster: attachments go to in-cluster SeaweedFS (`k8s/base/seaweed.yaml`, S3 on port 8333) and there is no uploads PVC. All five `S3_*` keys are required; a missing one stops the backend pod at start (`CreateContainerConfigError`). Keep `S3_BUCKET` non-empty: an empty value selects the local disk store, which fails on the API's read-only root filesystem. External S3 is the same secret with a different `S3_ENDPOINT` (and NetworkPolicy egress to that endpoint, not `app: seaweed`).
+- **Client IP.** `TRUSTED_PROXY_CIDRS` in the ConfigMap (`10.244.0.0/16`, the kind pod network) names the Envoy Gateway pods whose `X-Forwarded-For` the API trusts for the client IP. Set it to the pod CIDR of your cluster, or every client shares one rate-limit bucket. Compose leaves it empty because the API is published directly.
+- **Bootstrap admin.** If the database has no users, set both `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` (password rules are the same as in the API), apply the secret, restart the backend Deployment, log in, and **Update password**. Leave the keys blank to skip. The bootstrap and SMTP credential keys are optional references, so a `secrets.yaml` without them still starts the pod.
+- **Mail.** Off by default. To send it, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, and `SMTP_FROM` in the ConfigMap (`k8s/base/configmap.yaml`, or a patch in your overlay), put relay credentials (if any) in the optional `SMTP_USERNAME` and `SMTP_PASSWORD` secret keys, and enable the commented SMTP example in `backend-egress` (`k8s/base/networkpolicy.yaml`) with the relay's address and port.
+
+**4. Migrations and upgrades**
+
+Goose is a one-shot Job (`db-migrate`), not an initContainer on every backend replica. The Job deletes itself 10 minutes after it finishes; a later apply recreates it and `goose up` runs again (a no-op on a current schema). Job pod templates are immutable, so before applying a new image tag:
+
+```bash
+kubectl -n remedylog delete job db-migrate --ignore-not-found
+kubectl apply -k k8s/overlays/local     # or your overlay
+kubectl -n remedylog wait --for=condition=complete job/db-migrate --timeout=10m
+```
+
+The apply also sets the backend and ML Deployments back to their manifest `replicas: 2`, so one the HPA has scaled out drops to 2 pods until the HPA scales it up again (see [`docs/architecture.md`](docs/architecture.md#11-decisions-and-trade-offs)). The Job fails after 10 minutes in all (`activeDeadlineSeconds`), the same as the wait above, so `wait-for-db` does not loop forever on a database that never comes up. The new backend pods roll out while the Job migrates, so a migration must stay compatible with the previous release. Migration `023` is not: it renames `refresh_tokens.token` to `token_hash`, so old API pods break once it runs and new ones break before it. For that upgrade, delete `backend-hpa` and scale the backend Deployment to 0 first, so no old pod runs after the migration; the apply then restores the HPA and replicas, and login and refresh fail on the new pods until the Job completes. Rolling `023` back deletes every refresh token, which signs everyone out.
+
+**5. Workload hardening**
+
+Every pod runs with `automountServiceAccountToken: false`, seccomp `RuntimeDefault`, a non-root user (SeaweedFS included), `allowPrivilegeEscalation: false`, all capabilities dropped, and a read-only root filesystem; writable paths are `emptyDir` volumes with a `sizeLimit` or the data claims (table in [`docs/architecture.md`](docs/architecture.md#32-kubernetes)). Backend, ML, and frontend sleep 5 s in `preStop`, so Envoy and kube-proxy drop the pod from their endpoints before it stops accepting connections. nginx writes its error log to stderr, so `kubectl logs` shows it. Jaeger keeps at most 20000 traces in memory (`MEMORY_MAX_TRACES`). SeaweedFS uses strategy `Recreate`, because its filer takes a file lock on the claim and a second pod fails at start.
+
+**6. Postgres backup**
+
+Users, tickets, SLA, and VIP live on the `db` StatefulSet (`db-0`, PVC `db-data-db-0`). `k8s/secrets.yaml` is JWT, Postgres login, S3 keys, and optional bootstrap — it is **not** a data backup. Copying that file does not restore a deleted namespace. The SQL dump does not include attachments: they are in SeaweedFS (PVC `seaweed-data-pvc`), which nothing here backs up.
+
+Take a copy straight from the running database pod (plain SQL on stdout; local socket, so no password on the command):
+
+```bash
+kubectl -n remedylog exec db-0 -- sh -c \
   'pg_dump -U "$POSTGRES_USER" -d remedylog --no-owner --clean --if-exists' \
   > remedylog.sql
 ```
 
-Keep `remedylog.sql` off the cluster. To load it back onto the same StatefulSet, stop the API first (the HPA would otherwise bring the pods back):
+CronJob `db-backup` (`0 2 * * *`; no `timeZone` is set, so 02:00 in the controller's time zone, UTC on most clusters) writes the same dump onto PVC `db-backup-pvc` and keeps the last seven files. `pg_dump` writes to a `.tmp` file that gets its `remedylog-*.sql` name only after it succeeds, so a failed run leaves no file and evicts no older dump. A finished Job is deleted after 24 hours. That volume is still in the cluster — copy a dump off it if the node dies. The Job pod exits when the dump is written, and `kubectl cp` cannot read from a completed pod, so mount the claim read-only in a short-lived reader pod and copy from that:
 
 ```bash
-kubectl delete hpa backend-hpa -n remedylog
-kubectl scale deployment/backend-deployment -n remedylog --replicas=0
-kubectl wait --for=delete pod -l app=backend -n remedylog --timeout=60s
-kubectl exec -i -n remedylog db-0 -- sh -c \
-  'psql -U "$POSTGRES_USER" -d remedylog' < remedylog.sql
-kubectl apply -f k8s/backend-deployment.yaml -f k8s/backend-hpa.yaml
+# optional: a fresh dump now
+kubectl -n remedylog delete job db-backup-now --ignore-not-found
+kubectl -n remedylog create job --from=cronjob/db-backup db-backup-now
+kubectl -n remedylog wait --for=condition=complete job/db-backup-now --timeout=120s
+
+kubectl apply -f - <<'EOF'
+apiVersion: v1
+kind: Pod
+metadata:
+  name: backup-reader
+  namespace: remedylog
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: reader
+      image: postgres:15.18
+      command: ["sleep", "3600"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      volumeMounts:
+        - name: backup
+          mountPath: /backup
+          readOnly: true
+  volumes:
+    - name: backup
+      persistentVolumeClaim:
+        claimName: db-backup-pvc
+        readOnly: true
+EOF
+kubectl -n remedylog wait --for=condition=Ready pod/backup-reader --timeout=120s
+FILE=$(kubectl -n remedylog exec backup-reader -- sh -c 'ls -1t /backup/remedylog-*.sql | head -1')
+kubectl cp "remedylog/backup-reader:${FILE}" ./remedylog.sql
+kubectl -n remedylog delete pod backup-reader
+kubectl -n remedylog delete job db-backup-now --ignore-not-found
+
+test -s remedylog.sql && tail -n 8 remedylog.sql | grep -x -- '-- PostgreSQL database dump complete'
 ```
 
-On an empty new `db-0`, wait until the pod is Ready, restore the same way, then apply backend. Skip `db-migrate` if the dump already has the schema. This lab uses `pg_dump` / `psql`, not a PVC snapshot.
+Restore only a file for which that last command prints `-- PostgreSQL database dump complete`: an empty or cut-off file does not have it. (`pg_dump` 15.14 and later ends the file with a `\unrestrict` line after the marker, so the marker is not on the last lines.)
 
-CronJob `db-backup` (`0 2 * * *`; no `timeZone` is set, so 02:00 in the controller's time zone, UTC on most clusters) writes the same dump onto PVC `db-backup-pvc` and keeps the last seven files. That volume is still in the cluster — copy a dump off it if the node dies. Run one now, then pull the file while the job pod is around:
+Keep `remedylog.sql` off the cluster. To load it back onto the same StatefulSet, stop the API first (the HPA would otherwise bring the pods back). In the kind drills the API was down for 14–16 s:
 
 ```bash
-kubectl create job -n remedylog --from=cronjob/db-backup db-backup-now
-kubectl wait --for=condition=complete job/db-backup-now -n remedylog --timeout=120s
-POD=$(kubectl get pods -n remedylog -l job-name=db-backup-now -o jsonpath='{.items[0].metadata.name}')
-FILE=$(kubectl exec -n remedylog "$POD" -- sh -c 'ls -1t /backup/remedylog-*.sql | head -1')
-kubectl cp "remedylog/${POD}:${FILE}" ./remedylog.sql
+kubectl -n remedylog delete hpa backend-hpa --ignore-not-found
+kubectl -n remedylog scale deployment/backend-deployment --replicas=0
+kubectl -n remedylog wait --for=delete pod -l app=backend --timeout=120s
+kubectl -n remedylog exec -i db-0 -- sh -c 'psql -U "$POSTGRES_USER" -d remedylog -v ON_ERROR_STOP=1 --single-transaction' < remedylog.sql
+kubectl apply -k k8s/overlays/local     # or your overlay; restores the HPA and replicas
+kubectl -n remedylog rollout status deployment/backend-deployment --timeout=5m
 ```
+
+- Do not apply the overlay between scaling to 0 and `psql`: it resets the replicas and recreates the HPA.
+- Restoring over an existing schema works because the dump is made with `--clean --if-exists`. With `--single-transaction` and `ON_ERROR_STOP`, a failed statement leaves the database as it was.
+- The apply also recreates `db-migrate` if its TTL has removed it. It starts after `psql` has finished, so `goose up` finds the restored schema and logs `no migrations to run`.
+- This lab uses `pg_dump` / `psql`, not a PVC snapshot.
+
+Total loss of the database volume. Stop the API the same way, then re-create only the database from its base manifest (it carries its namespace, and `k8s/overlays/local` does not patch the StatefulSet). Applying the whole overlay here would also start the backend and, if its TTL has removed it, `db-migrate`, whose `goose up` would race `psql` on the empty database. In the kind drill (a 28 KB dump, `db-migrate` already removed by its TTL) the procedure took 25 s, the API down for about 20 s of it:
+
+```bash
+kubectl -n remedylog delete hpa backend-hpa --ignore-not-found
+kubectl -n remedylog scale deployment/backend-deployment --replicas=0
+kubectl -n remedylog wait --for=delete pod -l app=backend --timeout=120s
+kubectl -n remedylog delete statefulset db --ignore-not-found
+kubectl -n remedylog delete pvc db-data-db-0 --ignore-not-found
+kubectl apply -f k8s/base/db-statefulset.yaml
+kubectl -n remedylog rollout status statefulset/db --timeout=5m
+kubectl -n remedylog exec -i db-0 -- sh -c 'psql -U "$POSTGRES_USER" -d remedylog -v ON_ERROR_STOP=1 --single-transaction' < remedylog.sql
+kubectl apply -k k8s/overlays/local     # or your overlay; restores the HPA and replicas
+kubectl -n remedylog rollout status deployment/backend-deployment --timeout=5m
+```
+
+- On a new volume the postgres image first runs `initdb` and a temporary server that listens only on the unix socket. The probes run `pg_isready -h 127.0.0.1`, so `db-0` becomes Ready, and `rollout status` returns, only once the real server listens on TCP.
+- The `kubectl apply -f` above takes the base StatefulSet. If your overlay patches `StatefulSet/db` (storage class, volume size), apply the patched manifest from your overlay instead: `volumeClaimTemplates` cannot be changed on an existing StatefulSet, so a later `apply -k` would fail on a StatefulSet created from the base, and the new claim would get the base size and class.
+- The `kubectl apply -k` at the end recreates `db-migrate` when its TTL has removed it; `goose up` then runs on the restored schema and logs `no migrations to run`.
 
 ## Repository layout
 
@@ -274,7 +357,7 @@ kubectl cp "remedylog/${POD}:${FILE}" ./remedylog.sql
 | `service-ml/app/` | FastAPI service, classifier, training code, and dataset |
 | `service-ml/tests/` | API, training, classification, and held-out accuracy tests |
 | `grafana/`, `prometheus.yml` | Provisioned dashboard, datasource, and scrape configuration |
-| `k8s/` | Deployment, storage, networking, migration, and backup manifests |
+| `k8s/` | Kustomize base (`k8s/base/`: deployment, storage, networking, migration, and backup manifests), the kind overlay (`k8s/overlays/local/`), and the Secret template |
 | `scripts/` | Local check scripts that mirror CI (`check-versions`, `ci-go`, `ci-ml`, `ci-web`, `ci-gen`, `ci-all`) |
 | `docs/` | [`architecture.md`](docs/architecture.md) (components, deployment, flows, trade-offs) and [`design.md`](docs/design.md) (invariants) |
 
@@ -284,7 +367,7 @@ kubectl cp "remedylog/${POD}:${FILE}" ./remedylog.sql
 - Compose is the reproducible local demo. Its sample credentials and configuration are for local development. Production mode requires a JWT secret of at least 32 bytes, an explicit CORS origin, and demo seed disabled.
 - SMTP is optional and best-effort. Without `SMTP_HOST`, password recovery still returns the same response but delivers no mail. With `SMTP_HOST` set, `SMTP_FROM` is required and `SMTP_PORT` (1-65535) defaults to `1025` whatever `SMTP_TLS` is (set `587` or `465` yourself). `SMTP_TLS` is `starttls` (STARTTLS required; the send fails if the server does not offer it), `tls` (implicit TLS), `none` (never TLS), or empty (STARTTLS when the server offers it, else plain text; what Mailpit gets). `SMTP_USERNAME` and `SMTP_PASSWORD` enable AUTH PLAIN; set both or neither. Credentials are never sent unencrypted to a host other than `localhost`, `127.0.0.1`, or `::1`. The server certificate is always verified against `SMTP_HOST` (TLS 1.2 or later). An unknown `SMTP_TLS`, an invalid `SMTP_PORT`, a missing `SMTP_FROM`, only one of the two credentials, or `SMTP_TLS=none` with credentials for a remote host stops the API at startup. Each send is bounded by the caller's context, or 30 s when that context has no deadline. An AUTH failure is logged with the server's reply code only. Locally the server is Mailpit.
 - Prometheus, Grafana, and Mailpit are included in Compose only. Kubernetes deployment and registry publication are separate operations; CD does not deploy to a cluster.
-- Multiple backend replicas need shared attachment storage such as S3/SeaweedFS. The local upload directory on an RWO volume is unsuitable for that setup.
+- Multiple backend replicas need shared attachment storage such as S3/SeaweedFS; the local upload directory (the Compose default) serves one API instance. The Kubernetes manifests require S3 and give the API no volume for attachments.
 - CI does not apply the Kubernetes manifests, so their settings (`ENV: production`, `SEED_DEMO: "0"`, NetworkPolicies, `/metrics` kept off the HTTPRoute) are checked only by reading them. The Go tests pin what the API does with those values.
 - Behaviour claims and the tests that hold them are listed in [`docs/architecture.md`](docs/architecture.md#13-claims-and-the-tests-that-hold-them).
 

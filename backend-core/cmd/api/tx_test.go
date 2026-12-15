@@ -42,7 +42,7 @@ func TestWithTxFailsClosed(t *testing.T) {
 }
 
 // testPostgresImage is the Postgres image docker-compose.yml and
-// k8s/db-statefulset.yaml run. The Debian image ships its own tzdata, so
+// k8s/base/db-statefulset.yaml run. The Debian image ships its own tzdata, so
 // pg_timezone_names matches production (no US/Eastern, no CET); the
 // Alpine variant knows the legacy links and would hide zone mismatches.
 const testPostgresImage = "postgres:15.18"
