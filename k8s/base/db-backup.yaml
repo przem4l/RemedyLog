@@ -25,27 +25,44 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 2
+      # A finished Job is deleted after 24 hours. Nothing reads the pod after
+      # the dump is on the claim, but a failed nightly run stays visible, logs
+      # included, until the next run; a manual db-backup-now frees its name.
+      ttlSecondsAfterFinished: 86400
       template:
         metadata:
           labels:
             app: backup
         spec:
           restartPolicy: OnFailure
+          automountServiceAccountToken: false
           securityContext:
             runAsNonRoot: true
             runAsUser: 999
             runAsGroup: 999
             fsGroup: 999
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile:
+              type: RuntimeDefault
           containers:
             - name: dump
               image: postgres:15.18
+              # pg_dump writes to a .tmp name outside the remedylog-*.sql
+              # glob, and the file gets its final name only when pg_dump
+              # succeeded. A failed run leaves no file and evicts no old
+              # dump; leftovers of a killed run go after a day.
               command:
                 - sh
                 - -c
                 - |
                   set -eu
                   dest="/backup/remedylog-$(date -u +%Y%m%dT%H%M%SZ).sql"
-                  pg_dump --no-owner --clean --if-exists "$DATABASE_URL" > "$dest"
+                  tmp="${dest}.tmp"
+                  trap 'rm -f "$tmp"' EXIT
+                  trap 'exit 1' INT TERM
+                  find /backup -maxdepth 1 -name 'remedylog-*.sql.tmp' -mmin +1440 -delete
+                  pg_dump --no-owner --clean --if-exists "$DATABASE_URL" > "$tmp"
+                  mv "$tmp" "$dest"
                   ls -1t /backup/remedylog-*.sql | tail -n +8 | xargs -r rm --
               env:
                 - name: DATABASE_URL
@@ -53,11 +70,14 @@ spec:
                     secretKeyRef:
                       name: remedylog-secrets
                       key: DATABASE_URL
+              # The root filesystem is read-only; pg_dump writes only the
+              # dump on the backup volume.
               volumeMounts:
                 - name: backup
                   mountPath: /backup
               securityContext:
                 allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
                 capabilities:
                   drop: ["ALL"]
               resources:

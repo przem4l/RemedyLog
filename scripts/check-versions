@@ -8,7 +8,9 @@
 # image, with a literal tag); .github/workflows/ci.yaml, which needs at least
 # one actions/setup-go, setup-node and setup-python step, each reading its
 # version file through *-version-file (no literal *-version inputs); and
-# the staticcheck/gosec pins shared by ci.yaml and scripts/ci-go.
+# the staticcheck/gosec pins shared by ci.yaml and scripts/ci-go. The app
+# image tag in k8s/base/kustomization.yaml (images: newTag of the backend,
+# ml and frontend images) must equal the root VERSION file.
 # Set CHECK_VERSIONS_ROOT to check another checkout (default: this repo).
 set -euo pipefail
 ROOT="${CHECK_VERSIONS_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
@@ -208,6 +210,89 @@ check_tool() {
 if [[ -f "$ci" ]]; then
   check_tool staticcheck STATICCHECK_VERSION
   check_tool gosec GOSEC_VERSION
+fi
+
+# Kubernetes image tag: the images: list of k8s/base/kustomization.yaml is
+# the only place for the app image tag. Each of the three app images needs
+# exactly one entry there, with newTag equal to the root VERSION file and
+# no digest or newName (overlays may set newName), and no manifest under
+# k8s/base may write a tag or digest for them itself.
+app_version="$(read_file VERSION)"
+kust=k8s/base/kustomization.yaml
+
+# kustomize_images FILE: prints "LINE NAME NEWTAG EXTRA" for every entry of
+# the top-level images: list, quotes and trailing comments removed; NEWTAG
+# is "-" when the entry has none. EXTRA is a comma list of what else the
+# entry sets that would change the rendered reference (digest, newName) and
+# "space" when the quoted newTag has whitespace in it, or "-". LINE is the
+# entry's first line.
+kustomize_images() {
+  awk '
+    function clean(v) {
+      sub(/[[:space:]]+#.*$/, "", v)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+      gsub(/^["\047]|["\047]$/, "", v)
+      return v
+    }
+    function add(f) { extra = (extra == "" ? f : extra "," f) }
+    function flush() {
+      if (start) print start, (name == "" ? "-" : name), (tag == "" ? "-" : tag), (extra == "" ? "-" : extra)
+      start = 0; name = ""; tag = ""; extra = ""
+    }
+    /^[[:space:]]*(#|$)/ { next }
+    /^images:/ { inlist = 1; next }
+    inlist && /^[^[:space:]-]/ { flush(); inlist = 0 }
+    !inlist { next }
+    {
+      line = $0
+      if (match(line, /^[[:space:]]*-[[:space:]]*/)) {
+        flush()
+        start = NR
+        line = substr(line, RLENGTH + 1)
+      } else {
+        sub(/^[[:space:]]+/, "", line)
+      }
+      if (line ~ /^name:/) name = clean(substr(line, 6))
+      else if (line ~ /^newTag:/) {
+        tag = clean(substr(line, 8))
+        if (tag ~ /[[:space:]]/) { add("space"); gsub(/[[:space:]]+/, "", tag) }
+      }
+      else if (line ~ /^digest:/) add("digest")
+      else if (line ~ /^newName:/) add("newName")
+    }
+    END { flush() }' "$1"
+}
+
+if [[ ! -f "$kust" ]]; then
+  fail "$kust is missing"
+else
+  images_found="$(kustomize_images "$kust")"
+  for image in przem4l/remedylog-backend przem4l/remedylog-ml przem4l/remedylog-frontend; do
+    count=0
+    while read -r line name tag extra; do
+      [[ "$name" == "$image" ]] || continue
+      count=$((count + 1))
+      if [[ ",$extra," == *,space,* ]]; then
+        fail "$kust:$line: $image newTag has whitespace inside its quotes"
+      elif [[ "$tag" != "$app_version" ]]; then
+        fail "$kust:$line: $image newTag is $tag, VERSION says $app_version"
+      fi
+      if [[ ",$extra," == *,digest,* ]]; then
+        fail "$kust:$line: $image sets digest: next to newTag (renders :TAG@sha256:...); the base pins the tag only"
+      fi
+      if [[ ",$extra," == *,newName,* ]]; then
+        fail "$kust:$line: $image sets newName: in the base; set the registry in an overlay"
+      fi
+    done <<<"$images_found"
+    if [[ "$count" == 0 ]]; then
+      fail "$kust: no images: entry for $image (want newTag: \"$app_version\" from VERSION)"
+    elif [[ "$count" -gt 1 ]]; then
+      fail "$kust: $count images: entries for $image; keep one"
+    fi
+  done
+  while IFS= read -r hit; do
+    fail "$hit: app image with a tag or digest; leave it bare and set the tag in $kust images:"
+  done < <(grep -nHE '^[[:space:]]*(-[[:space:]]*)?image:[[:space:]]*["'\'']?((index\.)?docker\.io/)?przem4l/remedylog-(backend|ml|frontend)[:@]' k8s/base/*.yaml | cut -d: -f1,2)
 fi
 
 if [[ "$errors" -gt 0 ]]; then

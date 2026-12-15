@@ -15,11 +15,14 @@ spec:
       labels:
         app: jaeger
     spec:
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
         runAsGroup: 10001
         fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: jaeger
           image: jaegertracing/all-in-one:1.76.0
@@ -30,8 +33,20 @@ spec:
               name: otlp-http
             - containerPort: 16686
               name: ui
+          # The in-memory store keeps every trace by default and grows until
+          # the memory limit OOM-kills the pod. With a cap, the oldest traces
+          # are dropped first.
+          env:
+            - name: MEMORY_MAX_TRACES
+              value: "20000"
+          # The root filesystem is read-only. Traces stay in memory; /tmp is
+          # the image's declared volume.
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           resources:
@@ -53,6 +68,10 @@ spec:
               port: 16686
             initialDelaySeconds: 15
             periodSeconds: 20
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
 ---
 apiVersion: v1
 kind: Service

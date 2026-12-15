@@ -7,6 +7,8 @@ data:
   ENV: "production"
   PORT: "8080"
   ML_URL: "http://ml-service.remedylog.svc.cluster.local:8000"
+  # Origin users open the web app at; ENV=production needs it set. Overlays
+  # replace this placeholder (overlays/local: http://localhost:8088).
   CORS_ORIGIN: "https://remedylog.example.com"
   OTEL_EXPORTER_OTLP_ENDPOINT: "jaeger.remedylog.svc.cluster.local:4317"
   OTEL_EXPORTER_OTLP_INSECURE: "true"

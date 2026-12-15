@@ -20,14 +20,18 @@ spec:
       labels:
         app: backend
     spec:
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: backend
-          image: przem4l/remedylog-backend:0.11.0
+          # The tag comes from images: in kustomization.yaml.
+          image: przem4l/remedylog-backend
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
@@ -57,36 +61,35 @@ spec:
                   name: remedylog-secrets
                   key: BOOTSTRAP_ADMIN_PASSWORD
                   optional: true
+            # Attachments live in S3 (in-cluster SeaweedFS, seaweed.yaml); the
+            # API keeps no files of its own. The S3_* keys are required: a
+            # missing key stops the pod at start (CreateContainerConfigError)
+            # instead of falling back to the local disk store.
             - name: S3_BUCKET
               valueFrom:
                 secretKeyRef:
                   name: remedylog-secrets
                   key: S3_BUCKET
-                  optional: true
             - name: S3_ENDPOINT
               valueFrom:
                 secretKeyRef:
                   name: remedylog-secrets
                   key: S3_ENDPOINT
-                  optional: true
             - name: S3_REGION
               valueFrom:
                 secretKeyRef:
                   name: remedylog-secrets
                   key: S3_REGION
-                  optional: true
             - name: S3_ACCESS_KEY
               valueFrom:
                 secretKeyRef:
                   name: remedylog-secrets
                   key: S3_ACCESS_KEY
-                  optional: true
             - name: S3_SECRET_KEY
               valueFrom:
                 secretKeyRef:
                   name: remedylog-secrets
                   key: S3_SECRET_KEY
-                  optional: true
             - name: SMTP_USERNAME
               valueFrom:
                 secretKeyRef:
@@ -99,11 +102,14 @@ spec:
                   name: remedylog-secrets
                   key: SMTP_PASSWORD
                   optional: true
+          # The root filesystem is read-only. /tmp takes multipart upload
+          # parts that do not fit in memory (os.TempDir).
           volumeMounts:
-            - name: uploads
-              mountPath: /app/uploads
+            - name: tmp
+              mountPath: /tmp
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           resources:
@@ -113,6 +119,15 @@ spec:
             limits:
               memory: "512Mi"
               cpu: "500m"
+          # On SIGTERM the API stops accepting connections at once, but Envoy
+          # (and kube-proxy) drop the pod from their endpoints a moment
+          # later, so requests sent in that gap fail with 503. The sleep
+          # keeps the pod serving until they have; the API's own 5s
+          # shutdown follows, well inside the 30s grace period.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
           livenessProbe:
             httpGet:
               path: /api/livez
@@ -126,6 +141,13 @@ spec:
             initialDelaySeconds: 5
             periodSeconds: 5
       volumes:
-        - name: uploads
-          persistentVolumeClaim:
-            claimName: backend-uploads-pvc
+        # Only an upload part over 10 MiB spills here (ParseMultipartForm
+        # keeps up to 10 MiB in memory), and the API then rejects it with
+        # 413, removing the file. A slow client holds each spill for up to
+        # the 30s read timeout, so parallel oversized uploads stack up: with
+        # 64Mi, 16 held uploads from one client got every backend pod
+        # evicted for exceeding sizeLimit. 512Mi matches the memory limit,
+        # which uploads under 10 MiB already fill at the same concurrency.
+        - name: tmp
+          emptyDir:
+            sizeLimit: 512Mi

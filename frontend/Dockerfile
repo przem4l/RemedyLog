@@ -39,7 +39,7 @@ RUN set -eu; \
 	sed -i "s|__API_ORIGIN__|$api_origin|" /etc/nginx/nginx.conf; \
 	if grep -q "__API_ORIGIN__" /etc/nginx/nginx.conf; then exit 1; fi; \
 	nginx -t; \
-	rm -rf /tmp/nginx-error.log /tmp/nginx.pid /tmp/*_temp
+	rm -rf /tmp/nginx.pid /tmp/*_temp
 # The SPA stays root-owned: the nginx user (uid 101) can read it but not
 # overwrite it.
 COPY --from=build /app/dist /usr/share/nginx/html

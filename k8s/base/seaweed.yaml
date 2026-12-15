@@ -41,6 +41,13 @@ metadata:
     app: seaweed
 spec:
   replicas: 1
+  # One weed process owns the claim: the filer's leveldb store takes a file
+  # lock, so a second pod started by a rolling update fails at start
+  # ("failed to initialize store for leveldb2") and, on the same node,
+  # knocks the old pod into a crash loop too. Recreate stops the old pod
+  # first.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: seaweed
@@ -49,6 +56,18 @@ spec:
       labels:
         app: seaweed
     spec:
+      automountServiceAccountToken: false
+      # uid/gid 1000 is the image's seaweed user. Started as non-root, the
+      # image entrypoint skips its chown of /data; fsGroup makes the claim
+      # writable instead.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: seaweed
           image: chrislusf/seaweedfs:4.48
@@ -60,22 +79,36 @@ spec:
           ports:
             - containerPort: 8333
               name: s3
+          # The root filesystem is read-only. Data and the filer store are on
+          # the claim; the components of weed mini talk over unix sockets in
+          # /tmp and fail to connect without it.
           volumeMounts:
             - name: data
               mountPath: /data
             - name: s3-config
               mountPath: /etc/seaweedfs
               readOnly: true
+            - name: tmp
+              mountPath: /tmp
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+          # weed mini runs master, volume, filer and S3 in one Go process:
+          # about 160Mi idle and about 340Mi under parallel downloads
+          # without a soft limit, which a 256Mi limit OOM-kills. GOMEMLIMIT
+          # (about 80% of the limit) makes the Go GC collect harder before
+          # the cgroup limit is reached.
+          env:
+            - name: GOMEMLIMIT
+              value: "400MiB"
           resources:
             requests:
-              memory: "128Mi"
+              memory: "256Mi"
               cpu: "50m"
             limits:
-              memory: "256Mi"
+              memory: "512Mi"
               cpu: "250m"
           readinessProbe:
             httpGet:
@@ -96,6 +129,9 @@ spec:
         - name: s3-config
           configMap:
             name: seaweed-s3-config
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
 ---
 apiVersion: v1
 kind: Service

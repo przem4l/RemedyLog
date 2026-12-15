@@ -20,19 +20,31 @@ spec:
       labels:
         app: frontend
     spec:
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 101
         runAsGroup: 101
         fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: frontend
-          image: przem4l/remedylog-frontend:0.11.0
+          # The tag comes from images: in kustomization.yaml. Build the image
+          # without VITE_API_URL: the SPA then calls the API on its own
+          # origin through the Gateway.
+          image: przem4l/remedylog-frontend
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
+          # The root filesystem is read-only. frontend/nginx.conf keeps the
+          # pid file and request temp dirs under /tmp; errors go to stderr.
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           resources:
@@ -42,6 +54,13 @@ spec:
             limits:
               memory: "128Mi"
               cpu: "250m"
+          # The image's STOPSIGNAL is SIGQUIT: nginx closes its listeners at
+          # once and finishes open requests. The sleep keeps it accepting
+          # until Envoy has dropped the pod (see backend-deployment.yaml).
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
           livenessProbe:
             httpGet:
               path: /
@@ -54,3 +73,7 @@ spec:
               port: 8080
             initialDelaySeconds: 3
             periodSeconds: 5
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 32Mi
