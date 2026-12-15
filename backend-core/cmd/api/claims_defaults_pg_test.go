@@ -114,7 +114,7 @@ func TestClaimsTokenLifetimesPG(t *testing.T) {
 func TestClaimsFirstLoginRequiresPasswordChangePG(t *testing.T) {
 	e := newPGEnv(t)
 	const pass = "Claims-boot1!"
-	if err := bootstrapAdmin(context.Background(), e.q, "boot@claims.test", pass, e.cfg.Logger); err != nil {
+	if err := bootstrapAdmin(context.Background(), e.cfg.runTx, "boot@claims.test", pass, e.cfg.Logger); err != nil {
 		t.Fatalf("bootstrap: %v", err)
 	}
 	if code, out := e.postJSON("/api/login", map[string]string{"email": "boot@claims.test", "password": pass}); code != http.StatusForbidden {

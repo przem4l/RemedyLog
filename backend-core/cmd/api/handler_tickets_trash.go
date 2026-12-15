@@ -49,10 +49,6 @@ func (cfg *apiConfig) handlerTicketsDelete(w http.ResponseWriter, r *http.Reques
 
 	cfg.audit(ctx, ticket.ID, user.ID, "TICKET_TRASHED")
 
-	if cfg.ActiveTicketsGauge != nil && !isTerminalTicketStatus(ticket.Status) {
-		cfg.ActiveTicketsGauge.Dec()
-	}
-
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -146,10 +142,6 @@ func (cfg *apiConfig) handlerTicketsRestore(w http.ResponseWriter, r *http.Reque
 	cfg.audit(ctx, restored.ID, user.ID, "TICKET_RESTORED")
 	if unassigned {
 		cfg.audit(ctx, restored.ID, user.ID, "TICKET_UNASSIGNED")
-	}
-
-	if cfg.ActiveTicketsGauge != nil && !isTerminalTicketStatus(restored.Status) {
-		cfg.ActiveTicketsGauge.Inc()
 	}
 
 	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(restored))

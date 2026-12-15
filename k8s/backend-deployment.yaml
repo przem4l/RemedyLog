@@ -87,6 +87,18 @@ spec:
                   name: remedylog-secrets
                   key: S3_SECRET_KEY
                   optional: true
+            - name: SMTP_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: remedylog-secrets
+                  key: SMTP_USERNAME
+                  optional: true
+            - name: SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: remedylog-secrets
+                  key: SMTP_PASSWORD
+                  optional: true
           volumeMounts:
             - name: uploads
               mountPath: /app/uploads
@@ -103,7 +115,7 @@ spec:
               cpu: "500m"
           livenessProbe:
             httpGet:
-              path: /api/healthz
+              path: /api/livez
               port: 8080
             initialDelaySeconds: 15
             periodSeconds: 10

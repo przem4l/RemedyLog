@@ -42,6 +42,7 @@ func newPGEnvOn(t *testing.T, db *sql.DB) *pgEnv {
 	cfg := &apiConfig{
 		DB:        database.New(db),
 		runTx:     sqlTxRunner(db),
+		lockDB:    db,
 		Logger:    slog.New(slog.NewJSONHandler(io.Discard, nil)),
 		JWTSecret: pgEnvJWTSecret,
 	}

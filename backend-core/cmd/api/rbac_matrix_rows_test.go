@@ -152,6 +152,7 @@ func rbacMatrixRows() []matrixRow {
 		r("GET /debug/pprof/profile", callerAnon, "", http.StatusUnauthorized, fixed("/debug/pprof/profile?seconds=1")),
 		r("GET /debug/pprof/profile", callerMid, "", http.StatusForbidden, fixed("/debug/pprof/profile?seconds=1")),
 		r("GET /debug/pprof/profile", callerSenior, "", http.StatusOK, fixed("/debug/pprof/profile?seconds=1")),
+		r("GET /api/livez", callerAnon, "public", http.StatusOK, fixed("/api/livez")),
 		r("GET /api/healthz", callerAnon, "public", http.StatusOK, fixed("/api/healthz")),
 		r("GET /api/password-policy", callerAnon, "public", http.StatusOK, fixed("/api/password-policy")),
 

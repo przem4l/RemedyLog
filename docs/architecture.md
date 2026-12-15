@@ -103,9 +103,9 @@ flowchart TB
 | --- | --- | --- |
 | `GatewayClass`, `Gateway` | `gateway.yaml` | Envoy controller, one HTTP listener on 80 |
 | `HTTPRoute` | `httproute.yaml` | `/api` to backend, `/` to frontend. `/metrics` and `/debug/pprof/` fall under `/` and reach nginx, so they are not exposed outside the cluster |
-| `ConfigMap remedylog-configmap` | `configmap.yaml` | `ENV=production`, `CORS_ORIGIN`, `ML_URL`, OTLP endpoint, `SEED_DEMO=0`; no `SMTP_HOST` |
-| `Secret remedylog-secrets` | `secrets.example.yaml` | `DATABASE_URL`, `JWT_SECRET`, Postgres login, optional bootstrap admin and `S3_*` |
-| `backend-deployment` | `backend-deployment.yaml` | RollingUpdate `maxUnavailable: 0`; liveness and readiness both `GET /api/healthz` |
+| `ConfigMap remedylog-configmap` | `configmap.yaml` | `ENV=production`, `CORS_ORIGIN`, `ML_URL`, OTLP endpoint, `SEED_DEMO=0`; `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_FROM` commented out (mail off) |
+| `Secret remedylog-secrets` | `secrets.example.yaml` | `DATABASE_URL`, `JWT_SECRET`, Postgres login, optional bootstrap admin, `S3_*`, optional `SMTP_USERNAME` and `SMTP_PASSWORD` |
+| `backend-deployment` | `backend-deployment.yaml` | RollingUpdate `maxUnavailable: 0`; liveness `GET /api/livez` (no database), readiness `GET /api/healthz` (database ping) |
 | `db` StatefulSet | `db-statefulset.yaml` | 1 replica, PVC `db-data-db-0` |
 | `db-migrate` Job | `migrate-job.yaml` | Runs Goose from the backend image; re-create the Job after a schema change |
 | `db-backup` CronJob | `db-backup.yaml` | Plain SQL dump to `db-backup-pvc`, deletes all but the newest 7 |
@@ -117,14 +117,14 @@ NetworkPolicy (`networkpolicy.yaml`):
 | --- | --- |
 | `default-deny` | All pods: deny ingress and egress except DNS (53 UDP/TCP) |
 | `backend-ingress`, `frontend-ingress` | 8080 only from namespace `envoy-gateway-system` |
-| `backend-egress` | To `db:5432`, `ml:8000`, `jaeger:4317/4318`, `seaweed:8333` |
+| `backend-egress` | To `db:5432`, `ml:8000`, `jaeger:4317/4318`, `seaweed:8333`; a commented SMTP example (`ipBlock`, port 587) |
 | `ml-ingress`, `ml-egress` | In from backend on 8000; out to jaeger only |
 | `db-ingress` | 5432 from `app: backend`, `app: migrate`, `app: backup` |
 | `migrate-egress`, `backup-egress` | To db 5432 only |
 | `seaweed-ingress` | 8333 from backend only |
 | `jaeger-ingress` | 4317/4318 from backend and ml |
 
-There is no backend egress rule for SMTP, and nothing in `k8s/` scrapes `/metrics`.
+The SMTP egress rule stays commented out until a relay is configured, and nothing in `k8s/` scrapes `/metrics`.
 
 ## 4. Backend structure
 
@@ -158,24 +158,25 @@ The graph is acyclic. No `internal/*` package imports `cmd/api`; the only intern
 
 ### 4.2 `cmd/api` by concern
 
-All files are `package main` and share `apiConfig` (`main.go`), which holds `DB database.Querier`, `MLClient`, `sqlDB` (pinger), `runTx`, logger, config strings, `Mailer`, `Blobs`, the auth rate limiter, the trusted proxy networks, and Prometheus collectors.
+All files are `package main` and share `apiConfig` (`main.go`), which holds `DB database.Querier`, `MLClient`, `sqlDB` (pinger), `runTx`, `lockDB` (`*sql.DB` for the trash purge advisory lock), logger, config strings, `Mailer`, `Blobs`, the auth rate limiter, the trusted proxy networks, and Prometheus collectors.
 
 | Concern | Files | Key symbols |
 | --- | --- | --- |
-| Startup and routing | `main.go` | `run`, `validateJWTSecret`, `validateCORSOrigin`, `SetupRouter`, `handlerReadiness` |
+| Startup and routing | `main.go` | `run`, `logLevel`, `newLogHandler`, `maskLogAttr`, `validateJWTSecret`, `validateCORSOrigin`, `SetupRouter`, `handlerLiveness`, `handlerReadiness` |
+| Advisory locks | `advisory_lock.go` | `tryAdvisoryLock` (session lock, no wait), `advisoryLockedTx` (transaction lock, waits), keys `advisoryLockTrashPurge` (7243001) and `advisoryLockBootstrapAdmin` (7243002) |
 | Transactions | `tx.go` | `txRunner`, `sqlTxRunner`, `withTx`, `errTxUnavailable` |
-| Middleware | `middleware_auth.go`, `middleware_cors.go`, `middleware_logger.go`, `middleware_metrics.go`, `middleware_rate_limit.go`, `middleware_security_headers.go` | `middlewareAuth`, `middlewareRequireRole`, ticket predicates, `middlewareRequestID`, `middlewareLogger`, `middlewareMetrics`, `middlewareAuthRateLimit`, `allowAccount`, `trustedProxies`, `middlewareSecurityHeaders` |
-| Auth and users | `handler_auth.go`, `handler_user.go`, `bootstrap.go` | login, refresh, revoke, change/forgot/reset password, `issueTokens`/`issueTokensWith`, `goBackground` (forgot-password work after the response), user CRUD, `bootstrapAdmin` |
+| Middleware | `middleware_auth.go`, `middleware_cors.go`, `middleware_logger.go`, `middleware_metrics.go`, `middleware_rate_limit.go`, `middleware_security_headers.go` | `middlewareAuth`, `middlewareRequireRole`, ticket predicates, `middlewareRequestID`, `middlewareLogger`, `middlewareMetrics`, `routeLabel`, `middlewareAuthRateLimit`, `allowAccount`, `trustedProxies`, `middlewareSecurityHeaders` |
+| Auth and users | `handler_auth.go`, `handler_user.go`, `bootstrap.go` | login, refresh, revoke, change/forgot/reset password, `issueTokens`/`issueTokensWith`, `goBackground` (forgot-password work after the response), user CRUD, `bootstrapAdmin` (under `bootstrapTxRunner`) |
 | Ticket create and lifecycle | `handler_tickets.go` | create, get, assign, unassign, suspend, resume, force-assign, resolve, client approve, close, suggest category |
 | Ticket list | `handler_tickets_list.go` | `handlerTicketsGet`, `parseTicketListQuery` (search, queue filter, sort, facets, paging) |
-| Trash | `handler_tickets_trash.go`, `trash_purge.go` | trash, trash list, restore, permanent delete, `hardDeleteTicket`, `runTrashPurgeLoop` (hourly, 30-day retention) |
+| Trash | `handler_tickets_trash.go`, `trash_purge.go` | trash, trash list, restore, permanent delete, `hardDeleteTicket`, `runTrashPurgeLoop` (hourly, 30-day retention, only on the replica holding the advisory lock) |
 | Ticket domain helpers | `ticket_status.go`, `ticket_routing.go`, `ticket_catalog.go`, `limits.go`, `sla_helpers.go` | status/priority/handover constants, `isTerminalTicketStatus`, `selectAutoAssignee`, the category/subcategory catalog checked on create, `checkUserLimit`, `lockAndCheckUserLimit` (staff role and cap on the locked row), `computeSLADeadline`, `deadlineAfterSuspend` |
 | Handovers | `handler_handovers.go` | create, pending, respond, admin resolve (cancel, accept, reassign), `forceAssignHandoverTicket` |
 | Thread | `handler_comments.go`, `handler_attachments.go`, `handler_audit_logs.go` | comments, image attachments through `blob.Store`, audit log read |
 | Settings | `handler_settings.go`, `handler_sla.go`, `handler_role_limits.go`, `handler_routing.go`, `handler_vip_routing.go` | global and business-hours settings, SLA hours (recomputes deadlines of unassigned active tickets in one tx), role caps, routing rules, VIP mappings |
 | Analytics | `handler_analytics.go`, `analytics_range.go` | overview, technician stats, date ranges and buckets |
-| Side effects | `audit.go`, `mailer.go` | `audit` (log-and-continue), `smtpMailer`, `notifyAssigned`, `notifyComment`, `sendPasswordResetMail` |
-| Observability | `metrics.go`, `tracing.go` | `initMetrics`, `initTracing` |
+| Side effects | `audit.go`, `mailer.go` | `audit` (log-and-continue), `smtpConfigFromEnv`, `smtpMailer`, `notifyAssigned`, `notifyComment`, `sendPasswordResetMail` |
+| Observability | `metrics.go`, `tracing.go` | `initMetrics(activeTickets)`, `activeTicketsGauge`, `initTracing` |
 | Transport helpers | `json.go`, `models.go` | `respondWithError` (`{"error": msg}`), `decodeJSONBody` (1 MiB, unknown fields and trailing data rejected), DTOs and converters |
 | Input validation | `validation.go`, `upload_policy.go` | text fields (`textField`, `checkText`), `normalizeEmail`, `lookupEmail`, limits; upload type, extension and file-name policy (`uploadFileName`, `sanitizeUploadFileName`); see §4.6 |
 | Demo data | `seed.go` | `seedDemo`, a no-op with a warning when `ENV=production` |
@@ -184,7 +185,7 @@ Handler tests use `database.MockQuerier` and `passthroughTx` (`tx_test.go`). Tes
 
 ### 4.3 Startup and request pipeline
 
-`run()` in `main.go`, in order: load `.env` then `../.env` with `loadDotenv` (`dotenv.go`), which skips missing files and never overrides a variable that is already set (process env beats both files, `./.env` beats `../.env`; a file that fails to parse is logged as a warning), read `ENV`, build the logger, init tracing, require `PORT`, `DB_URL`, `ML_URL`, validate `JWT_SECRET` and `CORS_ORIGIN`, parse `TRUSTED_PROXY_CIDRS` (a value that is not a CIDR stops startup), build the SMTP mailer if `SMTP_HOST` is set, open and ping Postgres (max 25 open conns), build the blob store, set `runTx: sqlTxRunner(db)`, seed the active-tickets gauge, run `seedDemo` if `SEED_DEMO` is truthy, run `bootstrapAdmin`, start the HTTP server and `runTrashPurgeLoop`, and shut down on SIGINT/SIGTERM with a 5 s deadline. After a clean `server.Shutdown` it waits, within the same deadline, for background jobs started by `goBackground` before the database closes.
+`run()` in `main.go`, in order: load `.env` then `../.env` with `loadDotenv` (`dotenv.go`), which skips missing files and never overrides a variable that is already set (process env beats both files, `./.env` beats `../.env`; a file that fails to parse is logged as a warning), read `ENV`, build the logger (`LOG_LEVEL`, §10; an invalid value stops startup), init tracing, require `PORT`, `DB_URL`, `ML_URL`, validate `JWT_SECRET` and `CORS_ORIGIN`, parse `TRUSTED_PROXY_CIDRS` (a value that is not a CIDR stops startup), validate the `SMTP_*` settings with `smtpConfigFromEnv` (an invalid combination stops startup) and build the SMTP mailer if `SMTP_HOST` is set, open and ping Postgres (max 25 open conns), build the blob store, set `runTx: sqlTxRunner(db)` and `lockDB`, run `seedDemo` if `SEED_DEMO` is truthy, run `bootstrapAdmin` in one transaction under `pg_advisory_xact_lock(7243002)`, start the HTTP server and `runTrashPurgeLoop` (`startTrashPurgeLoop`, on a child of the shutdown context), and shut down on SIGINT/SIGTERM with a 5 s deadline. After a clean `server.Shutdown` it waits, within the same deadline, for background jobs started by `goBackground` before the database closes. On both exits (signal, or the server failing) it cancels the purge loop and waits for it within a 5 s deadline (a Warn if it is still running), so the database closes after it. Each purge pass is bounded by `trashPurgePassTimeout` (10 min).
 
 Middleware order, outermost first, from the return of `SetupRouter`:
 
@@ -192,7 +193,7 @@ Middleware order, outermost first, from the return of `SetupRouter`:
 otelhttp.NewHandler("remedylog-api")
   -> middlewareCors          (answers OPTIONS with 204)
     -> middlewareRequestID   (reuses or generates X-Request-ID, echoes it)
-      -> middlewareMetrics   (http_requests_total, http_request_duration_seconds; UUIDs in paths become {id})
+      -> middlewareMetrics   (http_requests_total, http_request_duration_seconds; path is the matched route pattern without the method, e.g. /api/tickets/{id}; 404 and 405 are unmatched; method is GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS, or OTHER)
         -> middlewareLogger  (one line per request: 5xx at Error, 4xx at Debug, others at Info;
                               client_ip resolved through trusted proxies, last IPv4 octet hidden)
           -> middlewareSecurityHeaders (security headers on every /api response)
@@ -248,7 +249,7 @@ Every route in `SetupRouter`. "Gate" is the route wrapper: `public` (no JWT), `a
 | --- | --- | --- | --- |
 | `GET /metrics` | public | none; Compose publishes it on the host, the Kubernetes HTTPRoute does not route it (§4.7) | - |
 | `GET /debug/pprof/`, `GET /debug/pprof/profile` | senior | none | - |
-| `GET /api/healthz`, `GET /api/password-policy` | public | none | - |
+| `GET /api/livez`, `GET /api/healthz`, `GET /api/password-policy` | public | none; `livez` answers 200 `OK` without the database, `healthz` pings it (503 when unreachable) | - |
 | `POST /api/login`, `/api/refresh`, `/api/revoke` | public, rate-limited (§4.7) | credentials or refresh token in the request | refresh/revoke without a token: 400 |
 | `POST /api/users/change-password` | public, rate-limited (§4.7) | email and old password in the body | wrong email or wrong old password: 401, same message for both |
 | `POST /api/users/forgot-password` | public, rate-limited (§4.7) | 200 for any non-empty email, known or not; the body never carries the token (it is mailed); empty email or malformed JSON: 400 | unknown email: 200, same as known |
@@ -726,13 +727,13 @@ The Go suggest handler cuts the title to 255 and the description to 4000 charact
 
 | Signal | API | ML |
 | --- | --- | --- |
-| Logs | `log/slog`. Production: JSON to stderr at Debug level and JSON to `logs/remedylog.json` at Info level via lumberjack (10 MB, 3 backups, 28 days). Other envs: `tint` text to stderr. Sensitive keys and URL passwords are masked. Every line carries `git_sha`, `build_time`, `env`, `hostname`; request lines add request ID, user, status, size, redacted IP | JSON to stderr, Info level |
-| Metrics | `/metrics` (unauthenticated, not on the HTTPRoute): `http_requests_total{method,path,status}`, `http_request_duration_seconds{method,path}`, `active_tickets_count`, Go and process collectors | `ml_categorize_requests_total{status}`, `ml_categorize_duration_seconds` |
+| Logs | `log/slog`. Production: one JSON stream to stdout at Info level, no log file. Other envs: `tint` text to stderr at Debug level. `LOG_LEVEL` (`debug`, `info`, `warn`, `error`, case-insensitive) overrides the level; any other value stops startup. Sensitive keys and URL passwords are masked. Every line carries `git_sha`, `build_time`, `env`, `hostname`; request lines add request ID, user, status, size, redacted IP | JSON to stderr, Info level |
+| Metrics | `/metrics` (unauthenticated, not on the HTTPRoute): `http_requests_total{method,path,status}`, `http_request_duration_seconds{method,path}` (`path` is the route pattern or `unmatched`; `method` is a standard method or `OTHER`), `active_tickets_count`, Go and process collectors | `ml_categorize_requests_total{status}`, `ml_categorize_duration_seconds` |
 | Traces | `otelhttp` server spans, OTLP gRPC to `OTEL_EXPORTER_OTLP_ENDPOINT`, service `remedylog-api`, W3C TraceContext + Baggage | FastAPI instrumentation, service `remedylog-ml` |
 | Profiling | `/debug/pprof/` and `/debug/pprof/profile`, senior+ | none |
 | Dashboards | Grafana (Compose only) provisioned from `grafana/`: request rate, p95 latency, 5xx rate, active tickets, ML rate and p95, goroutines, RSS | same dashboard |
 
-`active_tickets_count` is set from `GetGlobalActiveTicketsCount` at startup and then moved by `Inc`/`Dec` in create, resolve, trash, and restore handlers.
+`active_tickets_count` is read from the database (`GetGlobalActiveTicketsCount`) when Prometheus scrapes, cached for 15 s counted from the end of the query, with a 2 s query timeout; concurrent scrapes wait for one query. On a failed read the last value is kept and a Warn is logged. Every pod reports the same global value, so the Grafana panel uses `max(active_tickets_count)`.
 
 ## 11. Decisions and trade-offs
 
@@ -766,11 +767,8 @@ These are properties of the current code, not intended behavior.
 | Rate limits are per process | `authRateLimiter` in `middleware_rate_limit.go` | Each API pod has its own buckets, so with 2-3 replicas the effective limit is 2-3 times the configured one, and a restart empties them. A flood of more than 20,000 new keys in one class within its refill time evicts the least recently used buckets of that class, including limited ones. `TRUSTED_PROXY_CIDRS` must match the Envoy pod network; if it is empty behind a proxy, all clients share the proxy's buckets |
 | Client IP in Kubernetes depends on the Envoy Service | `k8s/gateway.yaml`, `TRUSTED_PROXY_CIDRS` | The API sees the real client only if Envoy does. That needs the Envoy Gateway Service to preserve the source IP (`externalTrafficPolicy: Local`, or PROXY protocol from the load balancer). With SNAT (the default `Cluster` policy) Envoy sees the node IP, so all clients share one per-IP rate-limit bucket and one `client_ip` in logs. Not done yet |
 | RWO uploads PVC with 2 backend replicas | `k8s/backend-deployment.yaml`, `backend-uploads-pvc.yaml`, `backend-hpa.yaml` | The volume is mounted even when S3 is configured; on a multi-node cluster the second pod may not schedule or mount it |
-| Liveness and readiness both ping the database | `k8s/backend-deployment.yaml`, `handlerReadiness` | A database outage fails liveness and restarts every API pod |
-| Trash purge runs in every replica | `go cfg.runTrashPurgeLoop(ctx)` in `main.go`, `trash_purge.go` | Replicas race on the same rows; the loser logs an error. Hourly ticks use `context.Background()` |
-| Active-tickets gauge is per pod | `main.go`, `Inc`/`Dec` in ticket and trash handlers | Each pod starts from the database count and then tracks only its own requests; values diverge across replicas |
 | Case-insensitive email uniqueness has no index | `CreateUser` (`WHERE NOT EXISTS … lower(email)`), `users.email` `UNIQUE` | New emails are stored lowercased, so two concurrent creates of the same address still hit the unique constraint. Rows created before normalization may differ only by case; `GetUserByEmail` then returns the oldest, and the other account cannot log in |
-| SMTP without auth or required TLS | `mailer.go` (`smtp.SendMail(addr, nil, ...)`) | No credentials; TLS only if the server offers STARTTLS; no implicit TLS. The send goroutine is not cancelled when the request context ends |
+| SMTP without `SMTP_TLS` falls back to plain text | `mailer.go` (`smtpTLSOpportunistic`) | With `SMTP_TLS` empty (the Mailpit default) the mailer upgrades only when the server offers STARTTLS, so an attacker on the path who strips the offer reads the message, reset links included. Credentials are still not sent: AUTH PLAIN refuses a remote host without TLS and the send fails. Set `SMTP_TLS=starttls` or `tls` for a real relay |
 
 ## 13. Claims and the tests that hold them
 
@@ -805,6 +803,12 @@ Status: **tested** (an existing test holds it); **added** (a claims test now hol
 | `SEED_DEMO` is ignored when `ENV=production` | `seedDemo` | `TestSeedDemoIgnoredInProduction` | tested |
 | Shutdown waits for background jobs until the deadline, then logs and returns, even without a configured logger | `cfg.shutdown`, `waitBackground` | `TestInvariantShutdownWithoutLogger`, `TestWaitBackground`, `TestShutdownWaitsOnlyAfterCleanServerStop` | added (invariant) |
 | The demo lab has 7 accounts, 44 tickets over about 14 days, 3 pending handovers, 4 routing rules, 2 VIP mappings; assigned Open tickets stay under the caps; a restart adds back missing demo tickets and keeps the existing ones | `seed.go` | `TestSeedDemo`, `TestDemoCatalog`, `TestSeedDemoLeavesExistingUserUntouched`, `TestClaimsDemoSeedNumbers` | added |
+| `GET /api/livez` answers 200 `OK` without touching the database; `GET /api/healthz` answers 503 when the ping fails | `handlerLiveness`, `handlerReadiness` | `TestLivezDoesNotTouchDatabase`, `TestHandlerReadiness` | added |
+| `ENV=production` logs one JSON stream to stdout at Info; other envs log text at Debug; `LOG_LEVEL` overrides the level and an unknown value is an error | `logLevel`, `logOutput`, `newLogHandler` | `TestProductionLogHandler`, `TestDevelopmentLogHandler`, `TestLogLevel`, `TestLogLevelFiltersProduction`, `TestLogOutput`, `TestRunRefusesInvalidLogLevel` | added |
+| The metrics `path` label is the route pattern; unmatched requests share the label `unmatched`; a non-standard method is `OTHER` | `routeLabel`, `methodLabel`, `middlewareMetrics` | `TestMetricsPathLabelIsRoutePattern`, `TestMiddlewareMetricsAndEndpoint` | added |
+| `active_tickets_count` is the database count, cached 15 s from the end of the query; a failed read keeps the last value; concurrent scrapes run one query | `activeTicketsGauge` | `TestActiveTicketsGauge`, `TestActiveTicketsGaugeConcurrentScrapes`, `TestActiveTicketsGaugeCooldownStartsAfterQuery` | added |
+| Replicas that start together on an empty users table create one bootstrap admin | `bootstrapAdmin`, `advisoryLockedTx` | `TestBootstrapAdminConcurrentStartPG` | added |
+| An invalid `SMTP_*` combination (including `SMTP_PORT` outside 1-65535) stops startup; the password never appears in logs or errors, and an AUTH error keeps only the reply code | `smtpConfigFromEnv`, `smtpConfig.LogValue`, `smtpMailer.session` | `TestSMTPConfigFromEnv`, `TestSMTPConfigNeverPrintsPassword`, `TestRunRefusesInvalidSMTPConfig`, `TestSMTPAuthFailureDoesNotLeakPassword`, `TestSMTPAuthErrorDropsServerText` | added |
 | Kubernetes runs with `ENV: production` and `SEED_DEMO: "0"`, keeps `/metrics` off the HTTPRoute, and isolates ML with NetworkPolicies | `k8s/` | none (CI does not apply the manifests) | limitation |
 
 ### Access rules
@@ -845,6 +849,8 @@ Status: **tested** (an existing test holds it); **added** (a claims test now hol
 | "Claim and accepted handover mail the new assignee" | `notifyAssigned`, `notifyAssignedID` skip the actor | `TestClaimsTicketMailPG`, `TestHandlerTicketsAssignTicketMail` | corrected: a claim and a handover accepted by its addressee send no mail |
 | Auto-route, force-assign, and a senior's handover accept or reassign mail the new assignee; a comment mails the other party; the actor never gets mail; suspend, resume, handover request, resolve, approve, close, and trash send none | `mailer.go`, handlers | `TestClaimsTicketMailPG`, `TestNotifyAssignedSkipsUnassignedAndSelf`, `TestNotifyCommentSkipsSelf` | added |
 | An SMTP error is logged and the write stands; without `SMTP_HOST` nothing is sent | `notifyUserTicket`, `sendPasswordResetMail` | `TestClaimsTicketMailPG`, `TestHandlerForgotPassword`, `TestNotifyAssignedIDSkipsSelfAndNilMailer` | tested |
+| The trash purge runs on one replica at a time (Postgres advisory lock), each pass is bounded by 10 min, it stops between tickets on shutdown, the lock and its connection are released after a normal or cancelled pass, and `run` waits for the loop before closing the database | `purgeExpiredTrash`, `tryAdvisoryLock`, `runTrashPurgeEvery`, `startTrashPurgeLoop` | `TestTrashPurgeRunsOnOneReplicaPG`, `TestPurgeExpiredTrashStopsWhenContextEnds`, `TestTrashPurgeLoopUsesLoopContext`, `TestPurgeExpiredTrashPassHasTimeout`, `TestStartTrashPurgeLoopStopWaits`, `TestTrashPurgeReleasesLockPG` | added |
+| `SMTP_TLS=starttls` requires STARTTLS, `tls` dials TLS, `none` never upgrades, empty upgrades when offered; the certificate is verified; a send ends with its context (a cancel closes the connection at once) or after 30 s | `smtpMailer.send`, `smtpMailer.session` | `TestSMTPStartTLSRequiredAuthenticatesOverTLS`, `TestSMTPStartTLSRequiredFailsWhenNotOffered`, `TestSMTPImplicitTLS`, `TestSMTPNoneSkipsOfferedStartTLS`, `TestSMTPUnsetTLSKeepsOpportunisticBehaviour`, `TestSMTPVerifiesServerCertificate`, `TestSMTPSendHonoursContextDeadline`, `TestSMTPSendHonoursContextCancel`, `TestSMTPSendHasDefaultTimeout` | added |
 
 ### Attachments and headers
 

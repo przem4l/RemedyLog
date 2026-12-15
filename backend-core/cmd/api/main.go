@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/pprof"
@@ -27,7 +28,6 @@ import (
 	"github.com/przem4l/remedylog/internal/database"
 	"github.com/przem4l/remedylog/internal/mlclient"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
-	"gopkg.in/natefinch/lumberjack.v2"
 )
 
 // dbPinger is satisfied by *sql.DB; narrow interface keeps readiness tests mockable (Boot.dev DI).
@@ -36,10 +36,14 @@ type dbPinger interface {
 }
 
 type apiConfig struct {
-	DB          database.Querier
-	MLClient    mlclient.MLClient
-	sqlDB       dbPinger
-	runTx       txRunner
+	DB       database.Querier
+	MLClient mlclient.MLClient
+	sqlDB    dbPinger
+	runTx    txRunner
+	// lockDB is the database for session advisory locks of background jobs
+	// (trash purge). nil runs the jobs without a lock (unit tests with a
+	// mocked Querier).
+	lockDB      *sql.DB
 	Logger      *slog.Logger
 	JWTSecret   string
 	Env         string
@@ -57,7 +61,6 @@ type apiConfig struct {
 	// background tracks jobs started by goBackground so shutdown can wait
 	// for them before closing the database.
 	background                 sync.WaitGroup
-	ActiveTicketsGauge         prometheus.Gauge
 	HTTPRequestsTotal          *prometheus.CounterVec
 	HTTPRequestDurationSeconds *prometheus.HistogramVec
 }
@@ -74,64 +77,17 @@ func run() error {
 	// once the logger exists.
 	dotenvErr := loadDotenv(".env", "../.env")
 
-	sensitiveKeys := []string{"password", "key", "api_key", "apikey", "secret", "pin", "creditcardno", "old_password", "new_password", "user", "token", "refresh_token", "access_token", "authorization", "reset_token"}
-
-	opts := &slog.HandlerOptions{
-		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
-			if slices.Contains(sensitiveKeys, a.Key) {
-				return slog.String(a.Key, "***MASKED***")
-			}
-			if a.Value.Kind() == slog.KindString {
-				if parsedURL, err := url.Parse(a.Value.String()); err == nil && parsedURL.User != nil {
-					if _, hasPassword := parsedURL.User.Password(); hasPassword {
-						parsedURL.User = url.UserPassword(parsedURL.User.Username(), "***MASKED***")
-						return slog.String(a.Key, parsedURL.String())
-					}
-				}
-			}
-			if a.Key == "error" {
-				if err, ok := a.Value.Any().(error); ok {
-					return slog.Group("error", slog.String("msg", err.Error()))
-				}
-				if a.Value.Kind() == slog.KindString {
-					return slog.Group("error", slog.String("msg", a.Value.String()))
-				}
-			}
-			return a
-		},
-	}
-
 	env := os.Getenv("ENV")
 	if env == "" {
 		env = "development"
 	}
 
-	var handler slog.Handler
-	if env == "production" {
-		rotatingWriter := &lumberjack.Logger{
-			Filename:   "logs/remedylog.json",
-			MaxSize:    10,
-			MaxBackups: 3,
-			MaxAge:     28,
-		}
-		stderrOpts := *opts
-		stderrOpts.Level = slog.LevelDebug
-		fileOpts := *opts
-		fileOpts.Level = slog.LevelInfo
-		handler = slog.NewMultiHandler(
-			slog.NewJSONHandler(os.Stderr, &stderrOpts),
-			slog.NewJSONHandler(rotatingWriter, &fileOpts),
-		)
-	} else {
-		devOpts := *opts
-		devOpts.Level = slog.LevelDebug
-		handler = tint.NewTextHandler(os.Stderr, &tint.Options{
-			Level:       devOpts.Level,
-			ReplaceAttr: opts.ReplaceAttr,
-			NoColor:     !isatty.IsTerminal(os.Stderr.Fd()) && !isatty.IsCygwinTerminal(os.Stderr.Fd()),
-		})
+	level, err := logLevel(env, os.Getenv("LOG_LEVEL"))
+	if err != nil {
+		return err
 	}
-	logger := slog.New(handler)
+	out := logOutput(env)
+	logger := slog.New(newLogHandler(env, level, out, env != "production" && isTerminal(out)))
 	hostname, _ := os.Hostname()
 
 	logger = logger.With(
@@ -197,15 +153,16 @@ func run() error {
 	}
 
 	var mailer mailSender
-	smtpHost := strings.TrimSpace(os.Getenv("SMTP_HOST"))
-	if smtpHost != "" {
-		built, err := newSMTPMailer(smtpHost, os.Getenv("SMTP_PORT"), os.Getenv("SMTP_FROM"))
-		if err != nil {
-			return fmt.Errorf("smtp: %w", err)
-		}
-		mailer = built
+	smtpCfg, smtpEnabled, err := smtpConfigFromEnv(os.Getenv)
+	if err != nil {
+		return fmt.Errorf("smtp: %w", err)
+	}
+	if smtpEnabled {
+		mailer = newSMTPMailerFromConfig(smtpCfg)
+		// smtpConfig.LogValue redacts the password.
+		logger.Info("SMTP enabled", "smtp", smtpCfg)
 	} else {
-		logger.Warn("SMTP_HOST is not set; password reset mail will not be sent")
+		logger.Warn("SMTP_HOST is not set; password reset mail and ticket notices will not be sent")
 	}
 
 	db, err := sql.Open("postgres", dbURL)
@@ -227,7 +184,7 @@ func run() error {
 
 	dbQueries := database.New(db)
 	mlClient := mlclient.NewClient(mlURL)
-	activeGauge, httpTotal, httpDuration := initMetrics()
+	httpTotal, httpDuration := initMetrics(newActiveTicketsGauge(dbQueries, logger).Value)
 
 	blobCfg := blob.ConfigFromEnv()
 	blobs, err := blob.NewStore(blobCfg)
@@ -243,6 +200,7 @@ func run() error {
 		MLClient:                   mlClient,
 		sqlDB:                      db,
 		runTx:                      sqlTxRunner(db),
+		lockDB:                     db,
 		Logger:                     logger,
 		JWTSecret:                  jwtSecret,
 		Env:                        env,
@@ -252,16 +210,8 @@ func run() error {
 		Blobs:                      blobs,
 		authLimiter:                newAuthRateLimiter(time.Now),
 		trustedProxies:             proxies,
-		ActiveTicketsGauge:         activeGauge,
 		HTTPRequestsTotal:          httpTotal,
 		HTTPRequestDurationSeconds: httpDuration,
-	}
-
-	activeTicketsCount, err := dbQueries.GetGlobalActiveTicketsCount(context.Background())
-	if err == nil {
-		cfg.ActiveTicketsGauge.Set(float64(activeTicketsCount))
-	} else {
-		logger.Error("Failed to fetch initial active tickets count", "error", err)
 	}
 
 	if seedEnabled(os.Getenv("SEED_DEMO")) {
@@ -270,15 +220,11 @@ func run() error {
 		if err := seedDemo(seedCtx, db, env, logger); err != nil {
 			return fmt.Errorf("demo seed: %w", err)
 		}
-		activeTicketsCount, err = dbQueries.GetGlobalActiveTicketsCount(context.Background())
-		if err == nil {
-			cfg.ActiveTicketsGauge.Set(float64(activeTicketsCount))
-		}
 	}
 
 	bootCtx, bootCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer bootCancel()
-	if err := bootstrapAdmin(bootCtx, dbQueries, os.Getenv("BOOTSTRAP_ADMIN_EMAIL"), os.Getenv("BOOTSTRAP_ADMIN_PASSWORD"), logger); err != nil {
+	if err := bootstrapAdmin(bootCtx, bootstrapTxRunner(db), os.Getenv("BOOTSTRAP_ADMIN_EMAIL"), os.Getenv("BOOTSTRAP_ADMIN_PASSWORD"), logger); err != nil {
 		return err
 	}
 
@@ -302,10 +248,20 @@ func run() error {
 		serverErr <- server.ListenAndServe()
 	}()
 
-	go cfg.runTrashPurgeLoop(ctx)
+	// The purge loop uses the database, so every return below stops it
+	// first; the deferred db.Close then runs after it.
+	stopPurge := cfg.startTrashPurgeLoop(ctx)
+	stopPurgeLoop := func(waitCtx context.Context) {
+		if err := stopPurge(waitCtx); err != nil {
+			logger.Warn("Trash purge still running at shutdown deadline", "error", err)
+		}
+	}
 
 	select {
 	case err := <-serverErr:
+		waitCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		stopPurgeLoop(waitCtx)
 		if err != nil && err != http.ErrServerClosed {
 			return fmt.Errorf("server error: %w", err)
 		}
@@ -313,7 +269,9 @@ func run() error {
 		logger.Info("Shutting down gracefully...")
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if err := cfg.shutdown(shutdownCtx, server); err != nil {
+		err := cfg.shutdown(shutdownCtx, server)
+		stopPurgeLoop(shutdownCtx)
+		if err != nil {
 			return err
 		}
 		logger.Info("Server stopped cleanly")
@@ -341,6 +299,81 @@ func (cfg *apiConfig) shutdown(ctx context.Context, server interface{ Shutdown(c
 	return nil
 }
 
+var sensitiveLogKeys = []string{"password", "key", "api_key", "apikey", "secret", "pin", "creditcardno", "old_password", "new_password", "user", "token", "refresh_token", "access_token", "authorization", "reset_token"}
+
+// maskLogAttr hides sensitive keys and URL passwords and turns errors into
+// an {"error": {"msg": ...}} group.
+func maskLogAttr(groups []string, a slog.Attr) slog.Attr {
+	if slices.Contains(sensitiveLogKeys, a.Key) {
+		return slog.String(a.Key, "***MASKED***")
+	}
+	if a.Value.Kind() == slog.KindString {
+		if parsedURL, err := url.Parse(a.Value.String()); err == nil && parsedURL.User != nil {
+			if _, hasPassword := parsedURL.User.Password(); hasPassword {
+				parsedURL.User = url.UserPassword(parsedURL.User.Username(), "***MASKED***")
+				return slog.String(a.Key, parsedURL.String())
+			}
+		}
+	}
+	if a.Key == "error" {
+		if err, ok := a.Value.Any().(error); ok {
+			return slog.Group("error", slog.String("msg", err.Error()))
+		}
+		if a.Value.Kind() == slog.KindString {
+			return slog.Group("error", slog.String("msg", a.Value.String()))
+		}
+	}
+	return a
+}
+
+func isTerminal(f *os.File) bool {
+	return isatty.IsTerminal(f.Fd()) || isatty.IsCygwinTerminal(f.Fd())
+}
+
+// logLevel returns the minimum log level: LOG_LEVEL (debug, info, warn,
+// error; case-insensitive) when set, otherwise Info in production and Debug
+// elsewhere.
+func logLevel(env, value string) (slog.Level, error) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "":
+		if env == "production" {
+			return slog.LevelInfo, nil
+		}
+		return slog.LevelDebug, nil
+	case "debug":
+		return slog.LevelDebug, nil
+	case "info":
+		return slog.LevelInfo, nil
+	case "warn":
+		return slog.LevelWarn, nil
+	case "error":
+		return slog.LevelError, nil
+	}
+	return 0, fmt.Errorf("LOG_LEVEL must be debug, info, warn, or error, got %q", value)
+}
+
+// logOutput is where run() writes logs: stdout in production (collected by
+// the container runtime), stderr elsewhere.
+func logOutput(env string) *os.File {
+	if env == "production" {
+		return os.Stdout
+	}
+	return os.Stderr
+}
+
+// newLogHandler builds the slog handler for env writing to w at level:
+// JSON in production, tint text elsewhere (color enables ANSI colors).
+func newLogHandler(env string, level slog.Level, w io.Writer, color bool) slog.Handler {
+	if env == "production" {
+		return slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level, ReplaceAttr: maskLogAttr})
+	}
+	return tint.NewTextHandler(w, &tint.Options{
+		Level:       level,
+		ReplaceAttr: maskLogAttr,
+		NoColor:     !color,
+	})
+}
+
 func validateJWTSecret(env, secret string) error {
 	if secret == "" {
 		return fmt.Errorf("JWT_SECRET environment variable is not set")
@@ -362,6 +395,15 @@ func validateCORSOrigin(env, origin string) error {
 		return fmt.Errorf("CORS_ORIGIN=* is not allowed in production")
 	}
 	return nil
+}
+
+// handlerLiveness answers 200 while the process serves HTTP. It does not
+// touch the database, so a database outage does not fail the liveness probe
+// and restart every API pod; readiness (handlerReadiness) reports it.
+func (cfg *apiConfig) handlerLiveness(w http.ResponseWriter, r *http.Request) {
+	w.Header().Add("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte("OK"))
 }
 
 func (cfg *apiConfig) handlerReadiness(w http.ResponseWriter, r *http.Request) {
@@ -388,6 +430,7 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 		pprof.Profile(w, r)
 	}))
 
+	mux.HandleFunc("GET /api/livez", cfg.handlerLiveness)
 	mux.HandleFunc("GET /api/healthz", cfg.handlerReadiness)
 	mux.HandleFunc("GET /api/password-policy", cfg.handlerPasswordPolicy)
 
@@ -454,5 +497,5 @@ func (cfg *apiConfig) SetupRouter() http.Handler {
 	mux.HandleFunc("POST /api/handovers/{id}/respond", cfg.middlewareAuth(cfg.handlerHandoversRespond))
 	mux.HandleFunc("PUT /api/handovers/{id}/admin_resolve", cfg.middlewareRequireRole("senior", cfg.handlerHandoversAdminResolve))
 
-	return otelhttp.NewHandler(cfg.middlewareCors(middlewareRequestID(cfg.middlewareMetrics(middlewareLogger(cfg.Logger, cfg.trustedProxies, middlewareSecurityHeaders(mux))))), "remedylog-api")
+	return otelhttp.NewHandler(cfg.middlewareCors(middlewareRequestID(cfg.middlewareMetrics(mux, middlewareLogger(cfg.Logger, cfg.trustedProxies, middlewareSecurityHeaders(mux))))), "remedylog-api")
 }

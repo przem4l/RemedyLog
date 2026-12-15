@@ -129,10 +129,6 @@ func (cfg *apiConfig) handlerTicketsCreate(w http.ResponseWriter, r *http.Reques
 		cfg.audit(ctx, ticket.ID, user.ID, "AUTO_ROUTED")
 	}
 
-	if cfg.ActiveTicketsGauge != nil {
-		cfg.ActiveTicketsGauge.Inc()
-	}
-
 	cfg.notifyAssigned(ctx, ticket, user.ID)
 
 	cfg.respondWithJSON(w, http.StatusCreated, databaseTicketToTicket(ticket))
@@ -531,9 +527,6 @@ func (cfg *apiConfig) handlerTicketsResolve(w http.ResponseWriter, r *http.Reque
 
 	cfg.audit(ctx, ticket.ID, user.ID, "TICKET_RESOLVED")
 
-	if cfg.ActiveTicketsGauge != nil {
-		cfg.ActiveTicketsGauge.Dec()
-	}
 	cfg.respondWithJSON(w, http.StatusOK, databaseTicketToTicket(ticket))
 }
 

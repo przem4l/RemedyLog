@@ -42,8 +42,11 @@ Health checks:
 
 ```bash
 curl http://localhost:8080/api/healthz
+curl http://localhost:8080/api/livez
 curl http://localhost:8081/
 ```
+
+`/api/healthz` pings Postgres and answers 503 when it is unreachable; the Compose healthcheck and the Kubernetes readiness probe use it. `/api/livez` answers 200 `OK` without touching the database; the Kubernetes liveness probe uses it, so a database outage does not restart the API pods.
 
 ### Local lab (`SEED_DEMO`)
 
@@ -61,7 +64,7 @@ Compose sets `SEED_DEMO=1`. On API startup (and only then, never when `ENV=produ
 
 Start as **`senior@ghost.local` / `senior`**: open the queue (`[demo]` tickets, including unassigned Open), Analytics (live Overview / Capacity / Inbox; 14-day Categories and Volume), a technician account from Capacity, Handovers (pending), and Settings (routing and VIP already populated). Switch to `client@ghost.local` to create a ticket, and to `mid@ghost.local` to open an unassigned ticket (read-only until claim), then claim it and request a handover. The seeded junior already holds three open tickets, its cap, so a claim as `junior@ghost.local` returns 409 until one of them is resolved. Extra clients exist so VIP and owner mix can be tested.
 
-On a fresh database, migrations do not create users. With `SEED_DEMO` disabled, set both `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` to create the first administrator at API startup. Bootstrap only runs when the users table is empty and validates the password against the API policy. The first login requires **Update password**. `POST /api/users` requires an existing admin, so the UI cannot create the first account.
+On a fresh database, migrations do not create users. With `SEED_DEMO` disabled, set both `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` to create the first administrator at API startup. Bootstrap only runs when the users table is empty and validates the password against the API policy. The count and the insert run in one transaction under a Postgres advisory lock, so replicas that start together create one admin; the others log `bootstrap skipped: users exist`. The first login requires **Update password**. `POST /api/users` requires an existing admin, so the UI cannot create the first account.
 
 Kubernetes keeps `SEED_DEMO: "0"`. Users created later in Settings must **Update password** on first login.
 
@@ -127,6 +130,8 @@ SLA remaining time on resume, the assign cap transaction, and refresh-token reus
 
 Prometheus, Grafana, and Mailpit are **Compose only**. They are not in [`k8s/`](k8s/). On the cluster you get Jaeger and in-cluster `/metrics` (not on the HTTPRoute).
 
+API logs: with `ENV=production` one JSON stream on stdout at Info level, no log file; otherwise text on stderr (colored on a terminal) at Debug level. `LOG_LEVEL` (`debug`, `info`, `warn`, or `error`, any case) overrides the level; any other value stops the API at startup.
+
 | Piece | Compose | Kubernetes |
 | --- | --- | --- |
 | Prometheus | [http://localhost:9090](http://localhost:9090) | — |
@@ -173,7 +178,7 @@ kubectl apply -f k8s/namespace.yaml
 kubectl apply -f k8s/secrets.yaml
 ```
 
-Do **not** commit `k8s/secrets.yaml` (gitignored). There is no demo seed on the cluster (`SEED_DEMO: "0"`). `TRUSTED_PROXY_CIDRS` in the ConfigMap (`10.244.0.0/16`, the kind pod network) names the Envoy Gateway pods whose `X-Forwarded-For` the API trusts for the client IP; set it to the pod CIDR of your cluster, or every client shares one rate-limit bucket. Compose leaves it empty because the API is published directly. If the database has no users after migrate, set both bootstrap keys in the secret (password rules are the same as in the API), restart the backend Deployment, log in, and **Update password**. Leave the keys blank to skip. An existing `secrets.yaml` without those keys still starts the pod (`optional: true`).
+Do **not** commit `k8s/secrets.yaml` (gitignored). There is no demo seed on the cluster (`SEED_DEMO: "0"`). `TRUSTED_PROXY_CIDRS` in the ConfigMap (`10.244.0.0/16`, the kind pod network) names the Envoy Gateway pods whose `X-Forwarded-For` the API trusts for the client IP; set it to the pod CIDR of your cluster, or every client shares one rate-limit bucket. Compose leaves it empty because the API is published directly. If the database has no users after migrate, set both bootstrap keys in the secret (password rules are the same as in the API), restart the backend Deployment, log in, and **Update password**. Leave the keys blank to skip. An existing `secrets.yaml` without those keys still starts the pod (`optional: true`). Mail is off on the cluster by default. To send it, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, and `SMTP_FROM` in the ConfigMap, put relay credentials (if any) in the optional `SMTP_USERNAME` and `SMTP_PASSWORD` secret keys, and enable the commented SMTP example in `backend-egress` (`k8s/networkpolicy.yaml`) with the relay's address and port.
 
 **2. Config, data plane, migrations, workloads**
 
@@ -275,7 +280,7 @@ kubectl cp "remedylog/${POD}:${FILE}" ./remedylog.sql
 
 - ML is a small English-language text classifier (TF-IDF with English stop words + Multinomial Naive Bayes), not an LLM. It only suggests a category; the client can override it. The held-out accuracy floor is a test criterion, not a measured production accuracy claim.
 - Compose is the reproducible local demo. Its sample credentials and configuration are for local development. Production mode requires a JWT secret of at least 32 bytes, an explicit CORS origin, and demo seed disabled.
-- SMTP is optional and best-effort. Without `SMTP_HOST`, password recovery still returns the same response but delivers no mail. With `SMTP_HOST` set, `SMTP_FROM` is required and `SMTP_PORT` defaults to `1025`. The mailer has no SMTP username/password and no implicit TLS (port 465); Go's `net/smtp` switches to STARTTLS only when the server offers it. Locally the server is Mailpit.
+- SMTP is optional and best-effort. Without `SMTP_HOST`, password recovery still returns the same response but delivers no mail. With `SMTP_HOST` set, `SMTP_FROM` is required and `SMTP_PORT` (1-65535) defaults to `1025` whatever `SMTP_TLS` is (set `587` or `465` yourself). `SMTP_TLS` is `starttls` (STARTTLS required; the send fails if the server does not offer it), `tls` (implicit TLS), `none` (never TLS), or empty (STARTTLS when the server offers it, else plain text; what Mailpit gets). `SMTP_USERNAME` and `SMTP_PASSWORD` enable AUTH PLAIN; set both or neither. Credentials are never sent unencrypted to a host other than `localhost`, `127.0.0.1`, or `::1`. The server certificate is always verified against `SMTP_HOST` (TLS 1.2 or later). An unknown `SMTP_TLS`, an invalid `SMTP_PORT`, a missing `SMTP_FROM`, only one of the two credentials, or `SMTP_TLS=none` with credentials for a remote host stops the API at startup. Each send is bounded by the caller's context, or 30 s when that context has no deadline. An AUTH failure is logged with the server's reply code only. Locally the server is Mailpit.
 - Prometheus, Grafana, and Mailpit are included in Compose only. Kubernetes deployment and registry publication are separate operations; CD does not deploy to a cluster.
 - Multiple backend replicas need shared attachment storage such as S3/SeaweedFS. The local upload directory on an RWO volume is unsuitable for that setup.
 - CI does not apply the Kubernetes manifests, so their settings (`ENV: production`, `SEED_DEMO: "0"`, NetworkPolicies, `/metrics` kept off the HTTPRoute) are checked only by reading them. The Go tests pin what the API does with those values.
