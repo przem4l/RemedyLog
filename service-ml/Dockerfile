@@ -1,6 +1,6 @@
 # Base image pinned by multi-arch index digest. Bump the tag together with
 # service-ml/.python-version.
-FROM python:3.14.11-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e AS builder
+FROM python:3.15.3-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS builder
 
 ENV PIP_NO_CACHE_DIR=1 \
 	PIP_DISABLE_PIP_VERSION_CHECK=1
@@ -13,7 +13,7 @@ COPY requirements.txt .
 RUN pip install --prefix=/install -r requirements.txt \
 	&& find /install -depth -type d -name tests -path '*/site-packages/*' -exec rm -rf {} +
 
-FROM python:3.14.11-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+FROM python:3.15.3-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
 
 # Bytecode for the libraries is compiled in the builder; the app code is
 # small and root-owned, so nothing tries to write __pycache__ at runtime.
