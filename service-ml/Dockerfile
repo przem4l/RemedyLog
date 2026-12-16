@@ -22,7 +22,21 @@ ENV PYTHONDONTWRITEBYTECODE=1
 # The service installs nothing at runtime, so pip (the only package the base
 # image ships, with its vendored dependencies and the pip/pip3 entry points)
 # is removed; that also drops the CVEs scanners report in pip's vendored code.
-RUN python -m pip uninstall --yes --disable-pip-version-check pip \
+# Temporary: CVE-2026-150246 (shadow-utils). The pinned 3.14.11-slim digest
+# still ships passwd and login.defs 1:4.17.4-2; the fix is 1:4.17.5-0+deb13u1
+# in trixie-security. Only these two packages are upgraded, before useradd
+# (part of passwd) runs, with no apt lists left behind. Not pinned (DL3008):
+# the security archive keeps only the newest revision, so a pin would break
+# the build at the next one, as the frontend's busybox upgrade avoids too.
+# Remove this once a re-pinned base digest ships the fix (trivy is clean
+# either way then, so check with dpkg-query -W passwd login.defs in the base
+# image).
+# hadolint ignore=DL3008
+RUN apt-get update \
+	&& apt-get install -y --no-install-recommends --only-upgrade \
+		passwd login.defs \
+	&& rm -rf /var/lib/apt/lists/* \
+	&& python -m pip uninstall --yes --disable-pip-version-check pip \
 	&& useradd --create-home --uid 1000 --shell /usr/sbin/nologin appuser
 
 WORKDIR /app
