@@ -45,7 +45,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go environment
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: backend-core/go.mod
           cache-dependency-path: backend-core/go.sum
@@ -73,7 +73,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go environment
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: backend-core/go.mod
           cache-dependency-path: backend-core/go.sum
@@ -100,7 +100,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go environment
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: backend-core/go.mod
           cache-dependency-path: backend-core/go.sum
@@ -124,7 +124,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go environment
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: backend-core/go.mod
           cache-dependency-path: backend-core/go.sum
@@ -145,7 +145,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Python environment
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: service-ml/.python-version
           cache: 'pip'
@@ -173,7 +173,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Python environment
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: service-ml/.python-version
           cache: 'pip'
@@ -201,7 +201,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Python environment
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: service-ml/.python-version
 
@@ -221,7 +221,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node environment
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: frontend/.nvmrc
           cache: "npm"
@@ -246,7 +246,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node environment
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: frontend/.nvmrc
           cache: "npm"
@@ -275,7 +275,7 @@ jobs:
 
       # npm audit reads package-lock.json, so no npm ci and no cache.
       - name: Set up Node environment
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: frontend/.nvmrc
 
