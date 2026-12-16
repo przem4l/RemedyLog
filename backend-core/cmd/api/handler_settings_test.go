@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/database/dbmock"
 	"github.com/przem4l/remedylog/internal/sla"
 	"go.uber.org/mock/gomock"
 )
@@ -23,7 +24,7 @@ func TestHandlerUpdateGlobalSetting(t *testing.T) {
 		user         database.User
 		keyParam     string
 		reqBody      interface{}
-		setupMocks   func(db *database.MockQuerier)
+		setupMocks   func(db *dbmock.MockQuerier)
 		expectedCode int
 	}{
 		{
@@ -31,7 +32,7 @@ func TestHandlerUpdateGlobalSetting(t *testing.T) {
 			user:         testUserSenior,
 			keyParam:     "",
 			reqBody:      map[string]string{"value": "100"},
-			setupMocks:   func(db *database.MockQuerier) {},
+			setupMocks:   func(db *dbmock.MockQuerier) {},
 			expectedCode: http.StatusBadRequest,
 		},
 		{
@@ -39,7 +40,7 @@ func TestHandlerUpdateGlobalSetting(t *testing.T) {
 			user:         testUserSenior,
 			keyParam:     "MAX_UPLOAD_SIZE_BYTES",
 			reqBody:      map[string]string{"value": ""},
-			setupMocks:   func(db *database.MockQuerier) {},
+			setupMocks:   func(db *dbmock.MockQuerier) {},
 			expectedCode: http.StatusBadRequest,
 		},
 		{
@@ -47,7 +48,7 @@ func TestHandlerUpdateGlobalSetting(t *testing.T) {
 			user:         testUserSenior,
 			keyParam:     "not_a_real_setting",
 			reqBody:      map[string]string{"value": "100"},
-			setupMocks:   func(db *database.MockQuerier) {},
+			setupMocks:   func(db *dbmock.MockQuerier) {},
 			expectedCode: http.StatusBadRequest,
 		},
 		{
@@ -55,7 +56,7 @@ func TestHandlerUpdateGlobalSetting(t *testing.T) {
 			user:         testUserSenior,
 			keyParam:     "MAX_UPLOAD_SIZE_BYTES",
 			reqBody:      map[string]string{"value": "-1"},
-			setupMocks:   func(db *database.MockQuerier) {},
+			setupMocks:   func(db *dbmock.MockQuerier) {},
 			expectedCode: http.StatusBadRequest,
 		},
 		{
@@ -63,7 +64,7 @@ func TestHandlerUpdateGlobalSetting(t *testing.T) {
 			user:     testUserSenior,
 			keyParam: sla.SettingTimezone,
 			reqBody:  map[string]string{"value": "Not/AZone"},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				expectDefaultBusinessHours(db)
 			},
 			expectedCode: http.StatusBadRequest,
@@ -73,7 +74,7 @@ func TestHandlerUpdateGlobalSetting(t *testing.T) {
 			user:     testUserSenior,
 			keyParam: sla.SettingTimezone,
 			reqBody:  map[string]string{"value": "America/New_York"},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				expectDefaultBusinessHours(db)
 				db.EXPECT().TimezoneExists(gomock.Any(), "America/New_York").Return(false, errors.New("db error")).Times(1)
 			},
@@ -84,7 +85,7 @@ func TestHandlerUpdateGlobalSetting(t *testing.T) {
 			user:     testUserSenior,
 			keyParam: "MAX_UPLOAD_SIZE_BYTES",
 			reqBody:  map[string]string{"value": "10485760"},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().UpdateGlobalSetting(gomock.Any(), database.UpdateGlobalSettingParams{
 					Key:   "MAX_UPLOAD_SIZE_BYTES",
 					Value: "10485760",
@@ -97,7 +98,7 @@ func TestHandlerUpdateGlobalSetting(t *testing.T) {
 			user:     testUserSenior,
 			keyParam: "MAX_UPLOAD_SIZE_BYTES",
 			reqBody:  map[string]string{"value": "10485760"},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().UpdateGlobalSetting(gomock.Any(), database.UpdateGlobalSettingParams{
 					Key:   "MAX_UPLOAD_SIZE_BYTES",
 					Value: "10485760",
@@ -114,7 +115,7 @@ func TestHandlerUpdateGlobalSetting(t *testing.T) {
 			user:     testUserSenior,
 			keyParam: sla.SettingStart,
 			reqBody:  map[string]string{"value": "08:00"},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				expectDefaultBusinessHours(db)
 				db.EXPECT().UpdateGlobalSetting(gomock.Any(), database.UpdateGlobalSettingParams{
 					Key:   sla.SettingStart,
@@ -133,7 +134,7 @@ func TestHandlerUpdateGlobalSetting(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB}
 
@@ -165,20 +166,20 @@ func TestHandlerGetGlobalSettings(t *testing.T) {
 
 	cases := []struct {
 		name         string
-		setupMocks   func(db *database.MockQuerier)
+		setupMocks   func(db *dbmock.MockQuerier)
 		expectedCode int
 		check        func(t *testing.T, rec *httptest.ResponseRecorder)
 	}{
 		{
 			name: "DB Error",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetAllGlobalSettings(gomock.Any()).Return(nil, errors.New("db error")).Times(1)
 			},
 			expectedCode: http.StatusInternalServerError,
 		},
 		{
 			name: "Success filters unknown keys",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetAllGlobalSettings(gomock.Any()).Return([]database.GlobalSetting{
 					{Key: "MAX_UPLOAD_SIZE_BYTES", Value: "5242880", UpdatedAt: time.Now()},
 					{Key: "not_editable", Value: "x", UpdatedAt: time.Now()},
@@ -206,7 +207,7 @@ func TestHandlerGetGlobalSettings(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB}
 

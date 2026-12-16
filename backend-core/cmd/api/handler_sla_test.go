@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/database/dbmock"
 	"go.uber.org/mock/gomock"
 )
 
@@ -22,7 +23,7 @@ func TestHandlerUpdateSLASetting(t *testing.T) {
 		user          database.User
 		priorityParam string
 		reqBody       interface{}
-		setupMocks    func(db *database.MockQuerier)
+		setupMocks    func(db *dbmock.MockQuerier)
 		expectedCode  int
 	}{
 		{
@@ -30,7 +31,7 @@ func TestHandlerUpdateSLASetting(t *testing.T) {
 			user:          testUserSenior,
 			priorityParam: "invalid",
 			reqBody:       map[string]int32{"deadline_hours": 12},
-			setupMocks:    func(db *database.MockQuerier) {},
+			setupMocks:    func(db *dbmock.MockQuerier) {},
 			expectedCode:  http.StatusBadRequest,
 		},
 		{
@@ -38,7 +39,7 @@ func TestHandlerUpdateSLASetting(t *testing.T) {
 			user:          testUserSenior,
 			priorityParam: "high",
 			reqBody:       map[string]int32{"deadline_hours": 0},
-			setupMocks:    func(db *database.MockQuerier) {},
+			setupMocks:    func(db *dbmock.MockQuerier) {},
 			expectedCode:  http.StatusBadRequest,
 		},
 		{
@@ -46,7 +47,7 @@ func TestHandlerUpdateSLASetting(t *testing.T) {
 			user:          testUserSenior,
 			priorityParam: "high",
 			reqBody:       map[string]int32{"deadline_hours": 4},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				expectDefaultBusinessHours(db)
 				db.EXPECT().UpdateSLAHours(gomock.Any(), database.UpdateSLAHoursParams{
 					PriorityLevel: "High",
@@ -60,7 +61,7 @@ func TestHandlerUpdateSLASetting(t *testing.T) {
 			user:          testUserSenior,
 			priorityParam: "critical",
 			reqBody:       map[string]int32{"deadline_hours": 2},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().UpdateSLAHours(gomock.Any(), database.UpdateSLAHoursParams{
 					PriorityLevel: "Critical",
 					DeadlineHours: 2,
@@ -79,7 +80,7 @@ func TestHandlerUpdateSLASetting(t *testing.T) {
 			user:          testUserSenior,
 			priorityParam: "High",
 			reqBody:       map[string]int32{"deadline_hours": 4},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().UpdateSLAHours(gomock.Any(), database.UpdateSLAHoursParams{
 					PriorityLevel: "High",
 					DeadlineHours: 4,
@@ -100,7 +101,7 @@ func TestHandlerUpdateSLASetting(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB, runTx: passthroughTx(testDB)}
 
@@ -132,20 +133,20 @@ func TestHandlerGetSLASettings(t *testing.T) {
 
 	cases := []struct {
 		name         string
-		setupMocks   func(db *database.MockQuerier)
+		setupMocks   func(db *dbmock.MockQuerier)
 		expectedCode int
 		check        func(t *testing.T, rec *httptest.ResponseRecorder)
 	}{
 		{
 			name: "DB Error",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetAllSLASettings(gomock.Any()).Return(nil, errors.New("db error")).Times(1)
 			},
 			expectedCode: http.StatusInternalServerError,
 		},
 		{
 			name: "Success",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetAllSLASettings(gomock.Any()).Return([]database.SlaSetting{
 					{PriorityLevel: "Critical", DeadlineHours: 1, UpdatedAt: time.Now()},
 					{PriorityLevel: "High", DeadlineHours: 4, UpdatedAt: time.Now()},
@@ -169,7 +170,7 @@ func TestHandlerGetSLASettings(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB}
 

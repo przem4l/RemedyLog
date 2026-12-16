@@ -8,7 +8,7 @@ const TINTED_ACTIONS: readonly TicketActionId[] = ["restore", "delete_forever", 
  * row; secondary actions stay outline. Compact trash actions keep their tinted
  * inline pills.
  */
-export function ticketActionClass(id: TicketActionId, primary: boolean, compact?: boolean): string {
+function ticketActionClass(id: TicketActionId, primary: boolean, compact?: boolean): string {
   const filled = primary && (!compact || !TINTED_ACTIONS.includes(id));
   const size = filled ? "pill" : "pill pill-inline";
   if (id === "restore") {

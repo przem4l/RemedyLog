@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/auth"
 	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/database/dbmock"
 	"go.uber.org/mock/gomock"
 )
 
@@ -21,7 +22,7 @@ func TestMiddlewareAuth(t *testing.T) {
 
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	testDB := database.NewMockQuerier(ctrl)
+	testDB := dbmock.NewMockQuerier(ctrl)
 	cfg := &apiConfig{
 		DB:        testDB,
 		JWTSecret: "test-secret",
@@ -100,7 +101,7 @@ func TestMiddlewareRequireRole(t *testing.T) {
 
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	testDB := database.NewMockQuerier(ctrl)
+	testDB := dbmock.NewMockQuerier(ctrl)
 	cfg := &apiConfig{
 		DB:        testDB,
 		JWTSecret: "test-secret",

@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/database/dbmock"
 	"go.uber.org/mock/gomock"
 )
 
@@ -22,7 +23,7 @@ func TestHandlerRoutingRulesCreate(t *testing.T) {
 		name          string
 		user          database.User
 		reqBody       interface{}
-		setupMocks    func(db *database.MockQuerier)
+		setupMocks    func(db *dbmock.MockQuerier)
 		expectedCode  int
 		checkResponse func(t *testing.T, rec *httptest.ResponseRecorder)
 	}{
@@ -34,7 +35,7 @@ func TestHandlerRoutingRulesCreate(t *testing.T) {
 				"subcategory": "Printer",
 				"assigned_to": techID.String(),
 			},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetUserById(gomock.Any(), techID).Return(database.User{ID: techID, Role: "junior"}, nil).Times(1)
 				db.EXPECT().CreateRoutingRule(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx interface{}, arg database.CreateRoutingRuleParams) (database.RoutingRule, error) {
 					return database.RoutingRule{
@@ -67,7 +68,7 @@ func TestHandlerRoutingRulesCreate(t *testing.T) {
 				"category":    "Hardware",
 				"assigned_to": techID.String(),
 			},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetUserById(gomock.Any(), techID).Return(database.User{ID: techID, Role: "junior"}, nil).Times(1)
 				db.EXPECT().CreateRoutingRule(gomock.Any(), gomock.Any()).Return(database.RoutingRule{}, errors.New("db error")).Times(1)
 			},
@@ -81,7 +82,7 @@ func TestHandlerRoutingRulesCreate(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB}
 
@@ -109,7 +110,7 @@ func TestHandlerRoutingRulesGet(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	testDB := database.NewMockQuerier(ctrl)
+	testDB := dbmock.NewMockQuerier(ctrl)
 	testDB.EXPECT().GetAllRoutingRules(gomock.Any()).Return([]database.RoutingRule{
 		{ID: uuid.New(), Category: "Hardware"},
 	}, nil).Times(1)
@@ -139,7 +140,7 @@ func TestHandlerRoutingRulesDelete(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		testDB := database.NewMockQuerier(ctrl)
+		testDB := dbmock.NewMockQuerier(ctrl)
 		testDB.EXPECT().DeleteRoutingRule(gomock.Any(), ruleID).Return(int64(1), nil).Times(1)
 
 		cfg := &apiConfig{DB: testDB}
@@ -157,7 +158,7 @@ func TestHandlerRoutingRulesDelete(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		testDB := database.NewMockQuerier(ctrl)
+		testDB := dbmock.NewMockQuerier(ctrl)
 		testDB.EXPECT().DeleteRoutingRule(gomock.Any(), ruleID).Return(int64(0), nil).Times(1)
 
 		cfg := &apiConfig{DB: testDB}

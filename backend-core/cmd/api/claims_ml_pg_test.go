@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -46,4 +47,37 @@ func TestClaimsMLOutagePG(t *testing.T) {
 		claimsStep(t, e, "POST", "/api/tickets/suggest-category", client, suggest, http.StatusServiceUnavailable)
 		claimsCreateTicket(t, e, client, "Other", "")
 	})
+}
+
+// TestClaimsMLSuggestionCreatePG: the category and subcategory the ML
+// service suggests come back from the suggest endpoint and, posted as is,
+// are stored on the new ticket.
+func TestClaimsMLSuggestionCreatePG(t *testing.T) {
+	e := newPGEnv(t)
+	client := e.user("client")
+
+	ml := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"category": "Software", "category_confidence": 0.91,
+			"subcategory": "Word", "subcategory_confidence": 0.55,
+		})
+	}))
+	t.Cleanup(ml.Close)
+	e.cfg.MLClient = mlclient.NewClient(ml.URL)
+
+	out := claimsStep(t, e, "POST", "/api/tickets/suggest-category", client,
+		map[string]any{"title": "Word crashes", "description": "Word closes on save."}, http.StatusOK)
+	var got CategorySuggestion
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("decode suggestion: %v", err)
+	}
+	if got.Category != "Software" || got.Subcategory == nil || *got.Subcategory != "Word" || got.CategoryConfidence != 0.91 {
+		t.Fatalf("suggestion = %+v, want Software/Word at 0.91", got)
+	}
+
+	tk := claimsCreateTicket(t, e, client, got.Category, *got.Subcategory)
+	stored := e.load(tk.ID)
+	if stored.Category != "Software" || stored.Subcategory.String != "Word" {
+		t.Fatalf("stored category = %q/%q, want Software/Word", stored.Category, stored.Subcategory.String)
+	}
 }

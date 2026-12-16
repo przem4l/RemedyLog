@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/database/dbmock"
 	"go.uber.org/mock/gomock"
 )
 
@@ -49,8 +50,8 @@ func TestHandlerTicketsRestoreCapInTx(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
-			db := database.NewMockQuerier(ctrl)
-			txDB := database.NewMockQuerier(ctrl)
+			db := dbmock.NewMockQuerier(ctrl)
+			txDB := dbmock.NewMockQuerier(ctrl)
 			expectDefaultBusinessHours(db)
 			db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(trashed, nil)
 			db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(tc.wantAudits)
@@ -117,7 +118,7 @@ func TestRestoreTicketTxGuards(t *testing.T) {
 	}
 	live := trashed
 	live.DeletedAt = sql.NullTime{}
-	underCap := func(txDB *database.MockQuerier) {
+	underCap := func(txDB *dbmock.MockQuerier) {
 		txDB.EXPECT().LockUserForUpdate(gomock.Any(), tech.ID).Return(tech, nil)
 		txDB.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{RoleName: "junior", MaxConcurrentTickets: 3}, nil)
 		txDB.EXPECT().GetActiveTicketsCount(gomock.Any(), gomock.Any()).Return(int64(0), nil)
@@ -125,14 +126,14 @@ func TestRestoreTicketTxGuards(t *testing.T) {
 
 	cases := []struct {
 		name       string
-		setup      func(txDB *database.MockQuerier)
+		setup      func(txDB *dbmock.MockQuerier)
 		wantCode   int
 		wantBody   string
 		wantAudits int
 	}{
 		{
 			name: "restored row has another assignee",
-			setup: func(txDB *database.MockQuerier) {
+			setup: func(txDB *dbmock.MockQuerier) {
 				underCap(txDB)
 				moved := live
 				moved.AssignedTo = uuid.NullUUID{UUID: uuid.New(), Valid: true}
@@ -143,7 +144,7 @@ func TestRestoreTicketTxGuards(t *testing.T) {
 		},
 		{
 			name: "restored row became terminal",
-			setup: func(txDB *database.MockQuerier) {
+			setup: func(txDB *dbmock.MockQuerier) {
 				underCap(txDB)
 				solved := live
 				solved.Status = ticketStatusSolved
@@ -154,7 +155,7 @@ func TestRestoreTicketTxGuards(t *testing.T) {
 		},
 		{
 			name: "missing role_settings row is a server error",
-			setup: func(txDB *database.MockQuerier) {
+			setup: func(txDB *dbmock.MockQuerier) {
 				txDB.EXPECT().LockUserForUpdate(gomock.Any(), tech.ID).Return(tech, nil)
 				txDB.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{}, sql.ErrNoRows)
 			},
@@ -162,7 +163,7 @@ func TestRestoreTicketTxGuards(t *testing.T) {
 		},
 		{
 			name: "missing assignee user restores unassigned",
-			setup: func(txDB *database.MockQuerier) {
+			setup: func(txDB *dbmock.MockQuerier) {
 				txDB.EXPECT().LockUserForUpdate(gomock.Any(), tech.ID).Return(database.User{}, sql.ErrNoRows)
 				txDB.EXPECT().RestoreTicket(gomock.Any(), ticketID).Return(live, nil)
 				txDB.EXPECT().UnassignTicketAdmin(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -180,8 +181,8 @@ func TestRestoreTicketTxGuards(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
-			db := database.NewMockQuerier(ctrl)
-			txDB := database.NewMockQuerier(ctrl)
+			db := dbmock.NewMockQuerier(ctrl)
+			txDB := dbmock.NewMockQuerier(ctrl)
 			expectDefaultBusinessHours(db)
 			db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(trashed, nil)
 			db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(tc.wantAudits)

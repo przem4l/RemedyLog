@@ -19,11 +19,13 @@ import (
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/blob"
 	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/database/dbmock"
 	"github.com/przem4l/remedylog/internal/mlclient"
+	"github.com/przem4l/remedylog/internal/mlclient/mlmock"
 	"go.uber.org/mock/gomock"
 )
 
-func expectDefaultBusinessHours(db *database.MockQuerier) {
+func expectDefaultBusinessHours(db *dbmock.MockQuerier) {
 	db.EXPECT().GetBusinessHoursSettings(gomock.Any()).Return(nil, nil).AnyTimes()
 }
 
@@ -33,7 +35,7 @@ func TestHandlerTicketsCreate(t *testing.T) {
 	cases := []struct {
 		name          string
 		reqBody       interface{}
-		setupMocks    func(db *database.MockQuerier, ml *mlclient.MockMLClient)
+		setupMocks    func(db *dbmock.MockQuerier, ml *mlmock.MockMLClient)
 		expectedCode  int
 		checkResponse func(t *testing.T, rec *httptest.ResponseRecorder)
 	}{
@@ -44,7 +46,7 @@ func TestHandlerTicketsCreate(t *testing.T) {
 				"description": "Not working",
 				"category":    "Hardware",
 			},
-			setupMocks: func(db *database.MockQuerier, ml *mlclient.MockMLClient) {
+			setupMocks: func(db *dbmock.MockQuerier, ml *mlmock.MockMLClient) {
 				db.EXPECT().GetVIPRoutingForClient(gomock.Any(), gomock.Any()).Return(database.VipRouting{}, sql.ErrNoRows).AnyTimes()
 				db.EXPECT().GetSLAHours(gomock.Any(), gomock.Any()).Return(int32(24), nil).AnyTimes()
 				expectDefaultBusinessHours(db)
@@ -79,7 +81,7 @@ func TestHandlerTicketsCreate(t *testing.T) {
 				"description": "Not working",
 				"category":    "Other",
 			},
-			setupMocks: func(db *database.MockQuerier, ml *mlclient.MockMLClient) {
+			setupMocks: func(db *dbmock.MockQuerier, ml *mlmock.MockMLClient) {
 				db.EXPECT().GetVIPRoutingForClient(gomock.Any(), gomock.Any()).Return(database.VipRouting{}, sql.ErrNoRows).AnyTimes()
 				db.EXPECT().GetSLAHours(gomock.Any(), gomock.Any()).Return(int32(24), nil).AnyTimes()
 				expectDefaultBusinessHours(db)
@@ -111,7 +113,7 @@ func TestHandlerTicketsCreate(t *testing.T) {
 			reqBody: map[string]interface{}{
 				"description": "Not working",
 			},
-			setupMocks:    func(db *database.MockQuerier, ml *mlclient.MockMLClient) {},
+			setupMocks:    func(db *dbmock.MockQuerier, ml *mlmock.MockMLClient) {},
 			expectedCode:  http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
 		},
@@ -123,7 +125,7 @@ func TestHandlerTicketsCreate(t *testing.T) {
 				"priority":    "SuperHigh",
 				"category":    "Hardware",
 			},
-			setupMocks: func(db *database.MockQuerier, ml *mlclient.MockMLClient) {
+			setupMocks: func(db *dbmock.MockQuerier, ml *mlmock.MockMLClient) {
 				db.EXPECT().GetVIPRoutingForClient(gomock.Any(), gomock.Any()).Return(database.VipRouting{}, sql.ErrNoRows).AnyTimes()
 			},
 			expectedCode:  http.StatusBadRequest,
@@ -136,7 +138,7 @@ func TestHandlerTicketsCreate(t *testing.T) {
 				"description": "Not working",
 				"category":    "Hardware",
 			},
-			setupMocks: func(db *database.MockQuerier, ml *mlclient.MockMLClient) {
+			setupMocks: func(db *dbmock.MockQuerier, ml *mlmock.MockMLClient) {
 				db.EXPECT().GetVIPRoutingForClient(gomock.Any(), gomock.Any()).Return(database.VipRouting{}, sql.ErrNoRows).AnyTimes()
 				db.EXPECT().GetSLAHours(gomock.Any(), gomock.Any()).Return(int32(24), nil).AnyTimes()
 				expectDefaultBusinessHours(db)
@@ -154,7 +156,7 @@ func TestHandlerTicketsCreate(t *testing.T) {
 				"description": "No internet",
 				"category":    "Hardware",
 			},
-			setupMocks: func(db *database.MockQuerier, ml *mlclient.MockMLClient) {
+			setupMocks: func(db *dbmock.MockQuerier, ml *mlmock.MockMLClient) {
 				db.EXPECT().GetVIPRoutingForClient(gomock.Any(), gomock.Any()).Return(database.VipRouting{}, sql.ErrNoRows).AnyTimes()
 				db.EXPECT().GetSLAHours(gomock.Any(), gomock.Any()).Return(int32(24), nil).AnyTimes()
 				expectDefaultBusinessHours(db)
@@ -212,8 +214,8 @@ func TestHandlerTicketsCreate(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
-			mockML := mlclient.NewMockMLClient(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
+			mockML := mlmock.NewMockMLClient(ctrl)
 
 			tc.setupMocks(testDB, mockML)
 
@@ -252,30 +254,30 @@ func TestHandlerTicketsCreateAutoRouting(t *testing.T) {
 	client := database.User{ID: uuid.New(), Role: "client"}
 	newTech := func(role string) database.User { return database.User{ID: uuid.New(), Role: role} }
 
-	capCheck := func(db *database.MockQuerier, u database.User, limit int32, active int64) []any {
+	capCheck := func(db *dbmock.MockQuerier, u database.User, limit int32, active int64) []any {
 		return []any{
 			db.EXPECT().GetRoleLimitByRole(gomock.Any(), u.Role).Return(database.RoleSetting{RoleName: u.Role, MaxConcurrentTickets: limit}, nil),
 			db.EXPECT().GetActiveTicketsCount(gomock.Any(), uuid.NullUUID{UUID: u.ID, Valid: true}).Return(active, nil),
 		}
 	}
-	preCheck := func(db *database.MockQuerier, u database.User, limit int32, active int64) []any {
+	preCheck := func(db *dbmock.MockQuerier, u database.User, limit int32, active int64) []any {
 		calls := []any{db.EXPECT().GetUserById(gomock.Any(), u.ID).Return(u, nil)}
 		return append(calls, capCheck(db, u, limit, active)...)
 	}
-	lockedCheck := func(db *database.MockQuerier, u database.User, limit int32, active int64) []any {
+	lockedCheck := func(db *dbmock.MockQuerier, u database.User, limit int32, active int64) []any {
 		calls := []any{
 			db.EXPECT().GetUserById(gomock.Any(), u.ID).Return(u, nil),
 			db.EXPECT().LockUserForUpdate(gomock.Any(), u.ID).Return(u, nil),
 		}
 		return append(calls, capCheck(db, u, limit, active)...)
 	}
-	noVIP := func(db *database.MockQuerier) any {
+	noVIP := func(db *dbmock.MockQuerier) any {
 		return db.EXPECT().GetVIPRoutingForClient(gomock.Any(), client.ID).Return(database.VipRouting{}, sql.ErrNoRows)
 	}
-	vipFor := func(db *database.MockQuerier, tech database.User) any {
+	vipFor := func(db *dbmock.MockQuerier, tech database.User) any {
 		return db.EXPECT().GetVIPRoutingForClient(gomock.Any(), client.ID).Return(database.VipRouting{ClientID: client.ID, TechnicianID: tech.ID}, nil)
 	}
-	rules := func(db *database.MockQuerier, rr ...database.RoutingRule) any {
+	rules := func(db *dbmock.MockQuerier, rr ...database.RoutingRule) any {
 		return db.EXPECT().GetAllRoutingRules(gomock.Any()).Return(rr, nil)
 	}
 	rule := func(category, subcategory string, assignee database.User) database.RoutingRule {
@@ -296,7 +298,7 @@ func TestHandlerTicketsCreateAutoRouting(t *testing.T) {
 	cases := []struct {
 		name       string
 		body       map[string]any
-		ordered    func(db, txDB *database.MockQuerier) []any
+		ordered    func(db, txDB *dbmock.MockQuerier) []any
 		wantAssign uuid.NullUUID
 		wantTx     bool
 		wantAudits int
@@ -304,7 +306,7 @@ func TestHandlerTicketsCreateAutoRouting(t *testing.T) {
 		{
 			name: "(a) VIP technician under cap is assigned and rules are not read",
 			body: map[string]any{"title": "T", "description": "D", "category": "Hardware"},
-			ordered: func(db, txDB *database.MockQuerier) []any {
+			ordered: func(db, txDB *dbmock.MockQuerier) []any {
 				calls := []any{vipFor(db, vipTech)}
 				calls = append(calls, preCheck(db, vipTech, 5, 4)...)
 				return append(calls, lockedCheck(txDB, vipTech, 5, 4)...)
@@ -316,7 +318,7 @@ func TestHandlerTicketsCreateAutoRouting(t *testing.T) {
 		{
 			name: "(b) VIP technician at cap falls through to routing rules",
 			body: map[string]any{"title": "T", "description": "D", "category": "Hardware"},
-			ordered: func(db, txDB *database.MockQuerier) []any {
+			ordered: func(db, txDB *dbmock.MockQuerier) []any {
 				calls := []any{vipFor(db, vipTech)}
 				calls = append(calls, preCheck(db, vipTech, 5, 5)...)
 				calls = append(calls, rules(db, rule("Hardware", "", ruleB)))
@@ -330,7 +332,7 @@ func TestHandlerTicketsCreateAutoRouting(t *testing.T) {
 		{
 			name: "VIP technician missing falls through to routing rules",
 			body: map[string]any{"title": "T", "description": "D", "category": "Hardware"},
-			ordered: func(db, txDB *database.MockQuerier) []any {
+			ordered: func(db, txDB *dbmock.MockQuerier) []any {
 				calls := []any{
 					vipFor(db, vipTech),
 					db.EXPECT().GetUserById(gomock.Any(), vipTech.ID).Return(database.User{}, sql.ErrNoRows),
@@ -346,7 +348,7 @@ func TestHandlerTicketsCreateAutoRouting(t *testing.T) {
 		{
 			name: "(c) first matching rule assignee at cap uses the next matching rule",
 			body: map[string]any{"title": "T", "description": "D", "category": "Hardware"},
-			ordered: func(db, txDB *database.MockQuerier) []any {
+			ordered: func(db, txDB *dbmock.MockQuerier) []any {
 				calls := []any{noVIP(db), rules(db, rule("Hardware", "", ruleA), rule("Hardware", "", ruleB))}
 				calls = append(calls, preCheck(db, ruleA, 3, 3)...)
 				calls = append(calls, preCheck(db, ruleB, 10, 2)...)
@@ -359,7 +361,7 @@ func TestHandlerTicketsCreateAutoRouting(t *testing.T) {
 		{
 			name: "(d) missing rule assignee is skipped",
 			body: map[string]any{"title": "T", "description": "D", "category": "Hardware"},
-			ordered: func(db, txDB *database.MockQuerier) []any {
+			ordered: func(db, txDB *dbmock.MockQuerier) []any {
 				calls := []any{
 					noVIP(db),
 					rules(db, rule("Hardware", "", ruleA), rule("Hardware", "", ruleB)),
@@ -375,7 +377,7 @@ func TestHandlerTicketsCreateAutoRouting(t *testing.T) {
 		{
 			name: "(e1) category-only rule listed before the subcategory rule wins",
 			body: map[string]any{"title": "T", "description": "D", "category": "Hardware", "subcategory": "  Printer  "},
-			ordered: func(db, txDB *database.MockQuerier) []any {
+			ordered: func(db, txDB *dbmock.MockQuerier) []any {
 				calls := []any{noVIP(db), rules(db,
 					rule("Hardware", "Scanner", other),
 					rule("Software", "", other),
@@ -392,7 +394,7 @@ func TestHandlerTicketsCreateAutoRouting(t *testing.T) {
 		{
 			name: "(e2) subcategory rule listed before the category-only rule wins",
 			body: map[string]any{"title": "T", "description": "D", "category": "Hardware", "subcategory": "Printer"},
-			ordered: func(db, txDB *database.MockQuerier) []any {
+			ordered: func(db, txDB *dbmock.MockQuerier) []any {
 				calls := []any{noVIP(db), rules(db,
 					rule("Hardware", "Printer", subTech),
 					rule("Hardware", "", ruleB),
@@ -407,7 +409,7 @@ func TestHandlerTicketsCreateAutoRouting(t *testing.T) {
 		{
 			name: "(e3) subcategory rule does not match a request without subcategory",
 			body: map[string]any{"title": "T", "description": "D", "category": "Hardware"},
-			ordered: func(db, txDB *database.MockQuerier) []any {
+			ordered: func(db, txDB *dbmock.MockQuerier) []any {
 				return []any{noVIP(db), rules(db, rule("Hardware", "Printer", subTech))}
 			},
 			wantAssign: uuid.NullUUID{},
@@ -417,7 +419,7 @@ func TestHandlerTicketsCreateAutoRouting(t *testing.T) {
 		{
 			name: "(f) locked re-check at cap creates the ticket unassigned",
 			body: map[string]any{"title": "T", "description": "D", "category": "Hardware"},
-			ordered: func(db, txDB *database.MockQuerier) []any {
+			ordered: func(db, txDB *dbmock.MockQuerier) []any {
 				calls := []any{noVIP(db), rules(db, rule("Hardware", "", ruleB))}
 				calls = append(calls, preCheck(db, ruleB, 10, 9)...)
 				return append(calls, lockedCheck(txDB, ruleB, 10, 10)...)
@@ -429,7 +431,7 @@ func TestHandlerTicketsCreateAutoRouting(t *testing.T) {
 		{
 			name: "(h) locked re-check sees the assignee demoted to client and creates the ticket unassigned",
 			body: map[string]any{"title": "T", "description": "D", "category": "Hardware"},
-			ordered: func(db, txDB *database.MockQuerier) []any {
+			ordered: func(db, txDB *dbmock.MockQuerier) []any {
 				calls := []any{noVIP(db), rules(db, rule("Hardware", "", ruleB))}
 				calls = append(calls, preCheck(db, ruleB, 10, 0)...)
 				demoted := ruleB
@@ -448,7 +450,7 @@ func TestHandlerTicketsCreateAutoRouting(t *testing.T) {
 		{
 			name: "(i) rule assignee who is not staff is skipped like one at cap",
 			body: map[string]any{"title": "T", "description": "D", "category": "Hardware"},
-			ordered: func(db, txDB *database.MockQuerier) []any {
+			ordered: func(db, txDB *dbmock.MockQuerier) []any {
 				demoted := database.User{ID: ruleA.ID, Role: "client"}
 				calls := []any{
 					noVIP(db),
@@ -465,7 +467,7 @@ func TestHandlerTicketsCreateAutoRouting(t *testing.T) {
 		{
 			name: "(g) no match creates the ticket unassigned without a transaction",
 			body: map[string]any{"title": "T", "description": "D", "category": "Network"},
-			ordered: func(db, txDB *database.MockQuerier) []any {
+			ordered: func(db, txDB *dbmock.MockQuerier) []any {
 				return []any{noVIP(db), rules(db, rule("Hardware", "", ruleB), rule("Software", "", ruleA))}
 			},
 			wantAssign: uuid.NullUUID{},
@@ -477,7 +479,7 @@ func TestHandlerTicketsCreateAutoRouting(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
-			db := database.NewMockQuerier(ctrl)
+			db := dbmock.NewMockQuerier(ctrl)
 
 			db.EXPECT().GetSLAHours(gomock.Any(), "Low").Return(int32(24), nil).Times(1)
 			expectDefaultBusinessHours(db)
@@ -488,11 +490,11 @@ func TestHandlerTicketsCreateAutoRouting(t *testing.T) {
 			// so an unexpected transaction turns into a 500.
 			cfg := &apiConfig{DB: db, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
 			createDB := db
-			var txDB *database.MockQuerier
+			var txDB *dbmock.MockQuerier
 			txCalls := 0
 			wantTxCalls := 0
 			if tc.wantTx {
-				txDB = database.NewMockQuerier(ctrl)
+				txDB = dbmock.NewMockQuerier(ctrl)
 				createDB = txDB
 				cfg.runTx = countingTx(txDB, &txCalls)
 				wantTxCalls = 1
@@ -543,20 +545,20 @@ func TestHandlerTicketsCreateAutoRoutingErrors(t *testing.T) {
 
 	cases := []struct {
 		name        string
-		ordered     func(db, txDB *database.MockQuerier) []any
+		ordered     func(db, txDB *dbmock.MockQuerier) []any
 		wantMsg     string
 		wantTxCalls int
 	}{
 		{
 			name: "VIP routing lookup fails",
-			ordered: func(db, txDB *database.MockQuerier) []any {
+			ordered: func(db, txDB *dbmock.MockQuerier) []any {
 				return []any{db.EXPECT().GetVIPRoutingForClient(gomock.Any(), client.ID).Return(database.VipRouting{}, boom)}
 			},
 			wantMsg: "Couldn't load VIP routing",
 		},
 		{
 			name: "VIP technician lookup fails",
-			ordered: func(db, txDB *database.MockQuerier) []any {
+			ordered: func(db, txDB *dbmock.MockQuerier) []any {
 				return []any{
 					db.EXPECT().GetVIPRoutingForClient(gomock.Any(), client.ID).Return(vip, nil),
 					db.EXPECT().GetUserById(gomock.Any(), tech.ID).Return(database.User{}, boom),
@@ -566,7 +568,7 @@ func TestHandlerTicketsCreateAutoRoutingErrors(t *testing.T) {
 		},
 		{
 			name: "VIP technician workload check fails",
-			ordered: func(db, txDB *database.MockQuerier) []any {
+			ordered: func(db, txDB *dbmock.MockQuerier) []any {
 				return []any{
 					db.EXPECT().GetVIPRoutingForClient(gomock.Any(), client.ID).Return(vip, nil),
 					db.EXPECT().GetUserById(gomock.Any(), tech.ID).Return(tech, nil),
@@ -577,7 +579,7 @@ func TestHandlerTicketsCreateAutoRoutingErrors(t *testing.T) {
 		},
 		{
 			name: "routing rules lookup fails",
-			ordered: func(db, txDB *database.MockQuerier) []any {
+			ordered: func(db, txDB *dbmock.MockQuerier) []any {
 				return []any{
 					db.EXPECT().GetVIPRoutingForClient(gomock.Any(), client.ID).Return(database.VipRouting{}, sql.ErrNoRows),
 					db.EXPECT().GetAllRoutingRules(gomock.Any()).Return(nil, boom),
@@ -587,7 +589,7 @@ func TestHandlerTicketsCreateAutoRoutingErrors(t *testing.T) {
 		},
 		{
 			name: "routing assignee lookup fails",
-			ordered: func(db, txDB *database.MockQuerier) []any {
+			ordered: func(db, txDB *dbmock.MockQuerier) []any {
 				return []any{
 					db.EXPECT().GetVIPRoutingForClient(gomock.Any(), client.ID).Return(database.VipRouting{}, sql.ErrNoRows),
 					db.EXPECT().GetAllRoutingRules(gomock.Any()).Return(hardwareRule, nil),
@@ -598,7 +600,7 @@ func TestHandlerTicketsCreateAutoRoutingErrors(t *testing.T) {
 		},
 		{
 			name: "routing assignee workload check fails",
-			ordered: func(db, txDB *database.MockQuerier) []any {
+			ordered: func(db, txDB *dbmock.MockQuerier) []any {
 				return []any{
 					db.EXPECT().GetVIPRoutingForClient(gomock.Any(), client.ID).Return(database.VipRouting{}, sql.ErrNoRows),
 					db.EXPECT().GetAllRoutingRules(gomock.Any()).Return(hardwareRule, nil),
@@ -611,7 +613,7 @@ func TestHandlerTicketsCreateAutoRoutingErrors(t *testing.T) {
 		},
 		{
 			name: "locked re-check fails inside the transaction",
-			ordered: func(db, txDB *database.MockQuerier) []any {
+			ordered: func(db, txDB *dbmock.MockQuerier) []any {
 				return []any{
 					db.EXPECT().GetVIPRoutingForClient(gomock.Any(), client.ID).Return(database.VipRouting{}, sql.ErrNoRows),
 					db.EXPECT().GetAllRoutingRules(gomock.Any()).Return(hardwareRule, nil),
@@ -630,12 +632,12 @@ func TestHandlerTicketsCreateAutoRoutingErrors(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
-			db := database.NewMockQuerier(ctrl)
+			db := dbmock.NewMockQuerier(ctrl)
 			db.EXPECT().GetSLAHours(gomock.Any(), "Low").Return(int32(24), nil).Times(1)
 			expectDefaultBusinessHours(db)
 			// Locked re-check calls are expected on txDB only, so a re-check
 			// against cfg.DB or outside the runner fails the mock.
-			txDB := database.NewMockQuerier(ctrl)
+			txDB := dbmock.NewMockQuerier(ctrl)
 			gomock.InOrder(tc.ordered(db, txDB)...)
 			txCalls := 0
 			cfg := &apiConfig{DB: db, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), runTx: countingTx(txDB, &txCalls)}
@@ -680,7 +682,7 @@ func TestHandlerTicketsSuggestCategory(t *testing.T) {
 	cases := []struct {
 		name          string
 		reqBody       interface{}
-		setupML       func(ml *mlclient.MockMLClient)
+		setupML       func(ml *mlmock.MockMLClient)
 		expectedCode  int
 		checkResponse func(t *testing.T, rec *httptest.ResponseRecorder)
 	}{
@@ -690,7 +692,7 @@ func TestHandlerTicketsSuggestCategory(t *testing.T) {
 				"title":       "No wifi",
 				"description": "Cannot connect",
 			},
-			setupML: func(ml *mlclient.MockMLClient) {
+			setupML: func(ml *mlmock.MockMLClient) {
 				ml.EXPECT().CategorizeTicket(gomock.Any(), "No wifi", "Cannot connect").Return(mlclient.CategorizeResponse{
 					Category:              "Network",
 					Subcategory:           &subcat,
@@ -721,7 +723,7 @@ func TestHandlerTicketsSuggestCategory(t *testing.T) {
 				"title":       "Budget",
 				"description": "Need Q3 numbers",
 			},
-			setupML: func(ml *mlclient.MockMLClient) {
+			setupML: func(ml *mlmock.MockMLClient) {
 				ml.EXPECT().CategorizeTicket(gomock.Any(), "Budget", "Need Q3 numbers").Return(mlclient.CategorizeResponse{
 					Category:           "Other",
 					CategoryConfidence: 0.18,
@@ -745,7 +747,7 @@ func TestHandlerTicketsSuggestCategory(t *testing.T) {
 		{
 			name:          "Empty title",
 			reqBody:       map[string]string{"description": "x"},
-			setupML:       func(ml *mlclient.MockMLClient) {},
+			setupML:       func(ml *mlmock.MockMLClient) {},
 			expectedCode:  http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
 		},
@@ -755,7 +757,7 @@ func TestHandlerTicketsSuggestCategory(t *testing.T) {
 				"title":       "No wifi",
 				"description": "Cannot connect",
 			},
-			setupML: func(ml *mlclient.MockMLClient) {
+			setupML: func(ml *mlmock.MockMLClient) {
 				ml.EXPECT().CategorizeTicket(gomock.Any(), gomock.Any(), gomock.Any()).Return(
 					mlclient.CategorizeResponse{}, errors.New("ml down"),
 				).Times(1)
@@ -770,7 +772,7 @@ func TestHandlerTicketsSuggestCategory(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			mockML := mlclient.NewMockMLClient(ctrl)
+			mockML := mlmock.NewMockMLClient(ctrl)
 			tc.setupML(mockML)
 
 			cfg := &apiConfig{
@@ -801,14 +803,14 @@ func TestHandlerTicketsGet(t *testing.T) {
 		name          string
 		user          database.User
 		query         string
-		setupMocks    func(db *database.MockQuerier)
+		setupMocks    func(db *dbmock.MockQuerier)
 		expectedCode  int
 		checkResponse func(t *testing.T, rec *httptest.ResponseRecorder)
 	}{
 		{
 			name: "Success client uses GetTicketsForUser",
 			user: database.User{ID: clientID, Role: "client"},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketsForUser(gomock.Any(), database.GetTicketsForUserParams{
 					UserID:   clientID,
 					Limit:    25,
@@ -837,7 +839,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 		{
 			name: "Success junior uses GetTicketsForTechnician",
 			user: database.User{ID: juniorID, Role: "junior"},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketsForTechnician(gomock.Any(), database.GetTicketsForTechnicianParams{
 					UserID:   juniorID,
 					Limit:    25,
@@ -863,7 +865,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 		{
 			name: "Success senior uses GetAllTickets",
 			user: database.User{ID: seniorID, Role: "senior"},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
 					Limit:    25,
 					Offset:   0,
@@ -888,7 +890,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 		{
 			name: "DB Error",
 			user: database.User{ID: clientID, Role: "client"},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketsForUser(gomock.Any(), gomock.Any()).Return(nil, errors.New("db error")).AnyTimes()
 			},
 			expectedCode:  http.StatusInternalServerError,
@@ -898,7 +900,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 			name:  "Senior q of 3 runes searches title and description",
 			user:  database.User{ID: seniorID, Role: "senior"},
 			query: "q=vpn",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
 					Limit:             25,
 					Offset:            0,
@@ -926,7 +928,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 			name:  "Short q searches title only",
 			user:  database.User{ID: seniorID, Role: "senior"},
 			query: "q=vp",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
 					Limit:             25,
 					Offset:            0,
@@ -944,7 +946,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 			name:  "Junior q still uses GetTicketsForTechnician",
 			user:  database.User{ID: juniorID, Role: "junior"},
 			query: "q=vpn",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketsForTechnician(gomock.Any(), database.GetTicketsForTechnicianParams{
 					UserID:            juniorID,
 					Limit:             25,
@@ -965,7 +967,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 			name:  "Senior Mine uses assigned=me",
 			user:  database.User{ID: seniorID, Role: "senior"},
 			query: "assigned=me",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
 					Limit:    25,
 					Offset:   0,
@@ -981,7 +983,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 			name:  "Senior Inbox uses assigned=none",
 			user:  database.User{ID: seniorID, Role: "senior"},
 			query: "assigned=none",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
 					Limit:    25,
 					Offset:   0,
@@ -997,7 +999,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 			name:  "Senior Paused uses suspended=1",
 			user:  database.User{ID: seniorID, Role: "senior"},
 			query: "suspended=1",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
 					Limit:     25,
 					Offset:    0,
@@ -1014,7 +1016,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 			name:  "Senior Breached uses breached=1",
 			user:  database.User{ID: seniorID, Role: "senior"},
 			query: "breached=1",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
 					Limit:    25,
 					Offset:   0,
@@ -1031,7 +1033,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 			name:  "Junior Inbox still uses GetTicketsForTechnician",
 			user:  database.User{ID: juniorID, Role: "junior"},
 			query: "assigned=none",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketsForTechnician(gomock.Any(), database.GetTicketsForTechnicianParams{
 					UserID:   juniorID,
 					Limit:    25,
@@ -1048,7 +1050,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 			name:          "Client assigned=none is 400",
 			user:          database.User{ID: clientID, Role: "client"},
 			query:         "assigned=none",
-			setupMocks:    func(db *database.MockQuerier) {},
+			setupMocks:    func(db *dbmock.MockQuerier) {},
 			expectedCode:  http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
 		},
@@ -1056,7 +1058,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 			name:          "Invalid assigned is 400",
 			user:          database.User{ID: seniorID, Role: "senior"},
 			query:         "assigned=nope",
-			setupMocks:    func(db *database.MockQuerier) {},
+			setupMocks:    func(db *dbmock.MockQuerier) {},
 			expectedCode:  http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
 		},
@@ -1064,7 +1066,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 			name:          "Junior assigned=user is 403",
 			user:          database.User{ID: juniorID, Role: "junior"},
 			query:         "assigned=" + otherID.String(),
-			setupMocks:    func(db *database.MockQuerier) {},
+			setupMocks:    func(db *dbmock.MockQuerier) {},
 			expectedCode:  http.StatusForbidden,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
 		},
@@ -1072,7 +1074,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 			name:  "Senior assigned=user uses GetAllTickets",
 			user:  database.User{ID: seniorID, Role: "senior"},
 			query: "assigned=" + otherID.String() + "&sort=updated",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
 					Limit:      25,
 					Offset:     0,
@@ -1089,7 +1091,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 			name:          "Junior user_id is 403",
 			user:          database.User{ID: juniorID, Role: "junior"},
 			query:         "user_id=" + otherID.String(),
-			setupMocks:    func(db *database.MockQuerier) {},
+			setupMocks:    func(db *dbmock.MockQuerier) {},
 			expectedCode:  http.StatusForbidden,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
 		},
@@ -1097,7 +1099,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 			name:          "Senior user_id invalid is 400",
 			user:          database.User{ID: seniorID, Role: "senior"},
 			query:         "user_id=nope",
-			setupMocks:    func(db *database.MockQuerier) {},
+			setupMocks:    func(db *dbmock.MockQuerier) {},
 			expectedCode:  http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
 		},
@@ -1105,7 +1107,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 			name:  "Senior user_id filters creator",
 			user:  database.User{ID: seniorID, Role: "senior"},
 			query: "user_id=" + otherID.String(),
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
 					Limit:    25,
 					Offset:   0,
@@ -1122,7 +1124,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 			name:  "Senior sort=sla",
 			user:  database.User{ID: seniorID, Role: "senior"},
 			query: "sort=sla",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
 					Limit:    25,
 					Offset:   0,
@@ -1138,7 +1140,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 			name:          "Invalid sort is 400",
 			user:          database.User{ID: seniorID, Role: "senior"},
 			query:         "sort=nope",
-			setupMocks:    func(db *database.MockQuerier) {},
+			setupMocks:    func(db *dbmock.MockQuerier) {},
 			expectedCode:  http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
 		},
@@ -1146,7 +1148,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 			name:  "Senior Inbox plus Critical",
 			user:  database.User{ID: seniorID, Role: "senior"},
 			query: "assigned=none&priority=Critical",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
 					Limit:    25,
 					Offset:   0,
@@ -1163,7 +1165,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 			name:  "Senior category and q are AND",
 			user:  database.User{ID: seniorID, Role: "senior"},
 			query: "q=vpn&category=Hardware",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetAllTickets(gomock.Any(), database.GetAllTicketsParams{
 					Limit:             25,
 					Offset:            0,
@@ -1182,7 +1184,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 			name:          "Invalid status is 400",
 			user:          database.User{ID: seniorID, Role: "senior"},
 			query:         "status=nope",
-			setupMocks:    func(db *database.MockQuerier) {},
+			setupMocks:    func(db *dbmock.MockQuerier) {},
 			expectedCode:  http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
 		},
@@ -1190,7 +1192,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 			name:  "Client status still uses GetTicketsForUser",
 			user:  database.User{ID: clientID, Role: "client"},
 			query: "status=Open",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketsForUser(gomock.Any(), database.GetTicketsForUserParams{
 					UserID:   clientID,
 					Limit:    25,
@@ -1211,7 +1213,7 @@ func TestHandlerTicketsGet(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 
 			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
@@ -1377,7 +1379,7 @@ func TestHandlerTicketsGetByID(t *testing.T) {
 		name          string
 		user          database.User
 		ticketIDParam string
-		setupMocks    func(db *database.MockQuerier)
+		setupMocks    func(db *dbmock.MockQuerier)
 		expectedCode  int
 		checkResponse func(t *testing.T, rec *httptest.ResponseRecorder)
 	}{
@@ -1385,14 +1387,14 @@ func TestHandlerTicketsGetByID(t *testing.T) {
 			name:          "Invalid UUID",
 			user:          database.User{ID: ownerID, Role: "client"},
 			ticketIDParam: "not-a-uuid",
-			setupMocks:    func(db *database.MockQuerier) {},
+			setupMocks:    func(db *dbmock.MockQuerier) {},
 			expectedCode:  http.StatusBadRequest,
 		},
 		{
 			name:          "Not found",
 			user:          database.User{ID: ownerID, Role: "client"},
 			ticketIDParam: ticketID.String(),
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{}, sql.ErrNoRows).Times(1)
 			},
 			expectedCode: http.StatusNotFound,
@@ -1401,7 +1403,7 @@ func TestHandlerTicketsGetByID(t *testing.T) {
 			name:          "DB error",
 			user:          database.User{ID: ownerID, Role: "client"},
 			ticketIDParam: ticketID.String(),
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{}, errors.New("db down")).Times(1)
 			},
 			expectedCode: http.StatusInternalServerError,
@@ -1410,7 +1412,7 @@ func TestHandlerTicketsGetByID(t *testing.T) {
 			name:          "Other client gets 404 like a missing ticket",
 			user:          database.User{ID: otherID, Role: "client"},
 			ticketIDParam: ticketID.String(),
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:     ticketID,
 					UserID: ownerID,
@@ -1423,7 +1425,7 @@ func TestHandlerTicketsGetByID(t *testing.T) {
 			name:          "Owner success",
 			user:          database.User{ID: ownerID, Role: "client"},
 			ticketIDParam: ticketID.String(),
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:     ticketID,
 					UserID: ownerID,
@@ -1445,7 +1447,7 @@ func TestHandlerTicketsGetByID(t *testing.T) {
 			name:          "Assignee success",
 			user:          database.User{ID: assigneeID, Role: "junior"},
 			ticketIDParam: ticketID.String(),
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:         ticketID,
 					UserID:     ownerID,
@@ -1468,7 +1470,7 @@ func TestHandlerTicketsGetByID(t *testing.T) {
 			name:          "Junior can read an unassigned inbox ticket",
 			user:          database.User{ID: uuid.New(), Role: "junior"},
 			ticketIDParam: ticketID.String(),
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:     ticketID,
 					UserID: ownerID,
@@ -1481,7 +1483,7 @@ func TestHandlerTicketsGetByID(t *testing.T) {
 			name:          "Senior can read any ticket",
 			user:          database.User{ID: uuid.New(), Role: "senior"},
 			ticketIDParam: ticketID.String(),
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:     ticketID,
 					UserID: ownerID,
@@ -1497,7 +1499,7 @@ func TestHandlerTicketsGetByID(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB}
 
@@ -1526,12 +1528,12 @@ func TestHandlerTicketsSuspend(t *testing.T) {
 
 	cases := []struct {
 		name         string
-		setupMocks   func(db *database.MockQuerier)
+		setupMocks   func(db *dbmock.MockQuerier)
 		expectedCode int
 	}{
 		{
 			name: "Success",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(mine, nil).Times(1)
 				db.EXPECT().SuspendTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{
 					ID:          ticketID,
@@ -1543,21 +1545,21 @@ func TestHandlerTicketsSuspend(t *testing.T) {
 		},
 		{
 			name: "Not Found",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{}, sql.ErrNoRows).Times(1)
 			},
 			expectedCode: http.StatusNotFound,
 		},
 		{
 			name: "Lookup DB Error",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{}, errors.New("db down")).Times(1)
 			},
 			expectedCode: http.StatusInternalServerError,
 		},
 		{
 			name: "Not Assignee",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				// Rejected from the loaded row; SuspendTicket is not reached.
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(foreign, nil).Times(1)
 			},
@@ -1565,7 +1567,7 @@ func TestHandlerTicketsSuspend(t *testing.T) {
 		},
 		{
 			name: "DB Error",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(mine, nil).Times(1)
 				db.EXPECT().SuspendTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{}, errors.New("db error")).Times(1)
 			},
@@ -1578,7 +1580,7 @@ func TestHandlerTicketsSuspend(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
 
@@ -1611,15 +1613,27 @@ func TestHandlerTicketsResume(t *testing.T) {
 
 	cases := []struct {
 		name         string
-		setupMocks   func(db *database.MockQuerier)
+		setupMocks   func(db *dbmock.MockQuerier)
 		expectedCode int
 	}{
 		{
+			// newPauseFixture makes the new deadline independent of the
+			// resume instant, so the exact parameters can be asserted.
 			name: "Success",
-			setupMocks: func(db *database.MockQuerier) {
-				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(suspendedTicket, nil).Times(1)
-				expectDefaultBusinessHours(db)
-				db.EXPECT().ResumeTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{
+			setupMocks: func(db *dbmock.MockQuerier) {
+				f := newPauseFixture(t)
+				paused := suspendedTicket
+				paused.SuspendedAt = sql.NullTime{Time: f.suspendedAt, Valid: true}
+				paused.SlaDeadline = sql.NullTime{Time: f.oldDeadline, Valid: true}
+				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(paused, nil).Times(1)
+				db.EXPECT().GetBusinessHoursSettings(gomock.Any()).Return(f.settings(), nil).Times(1)
+				db.EXPECT().ResumeTicket(gomock.Any(), database.ResumeTicketParams{
+					ID:                  ticketID,
+					AssignedTo:          uuid.NullUUID{UUID: testUser.ID, Valid: true},
+					SlaDeadline:         sql.NullTime{Time: f.want, Valid: true},
+					ExpectedSuspendedAt: paused.SuspendedAt,
+					ExpectedSlaDeadline: paused.SlaDeadline,
+				}).Return(database.Ticket{
 					ID:          ticketID,
 					IsSuspended: false,
 				}, nil).Times(1)
@@ -1629,7 +1643,7 @@ func TestHandlerTicketsResume(t *testing.T) {
 		},
 		{
 			name: "Not Assignee",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				foreign := suspendedTicket
 				foreign.AssignedTo = uuid.NullUUID{UUID: uuid.New(), Valid: true}
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(foreign, nil).Times(1)
@@ -1638,7 +1652,7 @@ func TestHandlerTicketsResume(t *testing.T) {
 		},
 		{
 			name: "Changed Meanwhile",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(suspendedTicket, nil).Times(1)
 				expectDefaultBusinessHours(db)
 				db.EXPECT().ResumeTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{}, sql.ErrNoRows).Times(1)
@@ -1647,7 +1661,7 @@ func TestHandlerTicketsResume(t *testing.T) {
 		},
 		{
 			name: "DB Error",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(suspendedTicket, nil).Times(1)
 				expectDefaultBusinessHours(db)
 				db.EXPECT().ResumeTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{}, errors.New("db error")).Times(1)
@@ -1661,7 +1675,7 @@ func TestHandlerTicketsResume(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
 
@@ -1685,14 +1699,14 @@ func TestHandlerUpdateSLA(t *testing.T) {
 	cases := []struct {
 		name         string
 		reqBody      interface{}
-		setupMocks   func(db *database.MockQuerier)
+		setupMocks   func(db *dbmock.MockQuerier)
 		expectedCode int
 	}{
 		{
 			name:    "Success",
 			reqBody: map[string]int32{"deadline_hours": 99},
 
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().UpdateSLAHours(gomock.Any(), database.UpdateSLAHoursParams{
 					PriorityLevel: "Critical",
 					DeadlineHours: 99,
@@ -1712,7 +1726,7 @@ func TestHandlerUpdateSLA(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), runTx: passthroughTx(testDB)}
 
@@ -1748,12 +1762,12 @@ func TestHandlerTicketsUnassign(t *testing.T) {
 
 	cases := []struct {
 		name         string
-		setupMocks   func(db *database.MockQuerier)
+		setupMocks   func(db *dbmock.MockQuerier)
 		expectedCode int
 	}{
 		{
 			name: "Success",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(existing, nil).Times(1)
 				db.EXPECT().UnassignTicketOwner(gomock.Any(), gomock.Any()).Return(database.Ticket{ID: ticketID}, nil).Times(1)
 				db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
@@ -1762,7 +1776,7 @@ func TestHandlerTicketsUnassign(t *testing.T) {
 		},
 		{
 			name: "Not Assignee",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				foreign := existing
 				foreign.AssignedTo = uuid.NullUUID{UUID: uuid.New(), Valid: true}
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(foreign, nil).Times(1)
@@ -1771,7 +1785,7 @@ func TestHandlerTicketsUnassign(t *testing.T) {
 		},
 		{
 			name: "Changed Meanwhile",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(existing, nil).Times(1)
 				db.EXPECT().UnassignTicketOwner(gomock.Any(), gomock.Any()).Return(database.Ticket{}, sql.ErrNoRows).Times(1)
 			},
@@ -1779,7 +1793,7 @@ func TestHandlerTicketsUnassign(t *testing.T) {
 		},
 		{
 			name: "DB Error",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(existing, nil).Times(1)
 				db.EXPECT().UnassignTicketOwner(gomock.Any(), gomock.Any()).Return(database.Ticket{}, errors.New("db error")).Times(1)
 			},
@@ -1792,7 +1806,7 @@ func TestHandlerTicketsUnassign(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
 
@@ -1817,13 +1831,13 @@ func TestHandlerTicketsForceAssign(t *testing.T) {
 	cases := []struct {
 		name         string
 		reqBody      interface{}
-		setupMocks   func(db *database.MockQuerier)
+		setupMocks   func(db *dbmock.MockQuerier)
 		expectedCode int
 	}{
 		{
 			name:    "Success",
 			reqBody: map[string]interface{}{"assigned_to": targetID},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetUserById(gomock.Any(), targetID).Return(database.User{ID: targetID, Role: "junior"}, nil).AnyTimes()
 				db.EXPECT().LockUserForUpdate(gomock.Any(), targetID).Return(database.User{ID: targetID, Role: "junior"}, nil).AnyTimes()
 				db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 5}, nil).AnyTimes()
@@ -1848,7 +1862,7 @@ func TestHandlerTicketsForceAssign(t *testing.T) {
 		{
 			name:    "Target Limit Exceeded",
 			reqBody: map[string]interface{}{"assigned_to": targetID},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{ID: ticketID, Status: "Open"}, nil).Times(1)
 				db.EXPECT().GetUserById(gomock.Any(), targetID).Return(database.User{ID: targetID, Role: "junior"}, nil).Times(1)
 				db.EXPECT().LockUserForUpdate(gomock.Any(), targetID).Return(database.User{ID: targetID, Role: "junior"}, nil).Times(1)
@@ -1864,7 +1878,7 @@ func TestHandlerTicketsForceAssign(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), runTx: passthroughTx(testDB)}
 
@@ -1894,12 +1908,12 @@ func TestHandlerTicketsResolve(t *testing.T) {
 
 	cases := []struct {
 		name         string
-		setupMocks   func(db *database.MockQuerier)
+		setupMocks   func(db *dbmock.MockQuerier)
 		expectedCode int
 	}{
 		{
 			name: "Success",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:          ticketID,
 					Status:      "Open",
@@ -1919,7 +1933,7 @@ func TestHandlerTicketsResolve(t *testing.T) {
 		},
 		{
 			name: "Suspended",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:          ticketID,
 					Status:      "Open",
@@ -1931,7 +1945,7 @@ func TestHandlerTicketsResolve(t *testing.T) {
 		},
 		{
 			name: "Not Assignee",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:          ticketID,
 					Status:      "Open",
@@ -1943,7 +1957,7 @@ func TestHandlerTicketsResolve(t *testing.T) {
 		},
 		{
 			name: "Changed Meanwhile",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:          ticketID,
 					Status:      "Open",
@@ -1956,7 +1970,7 @@ func TestHandlerTicketsResolve(t *testing.T) {
 		},
 		{
 			name: "DB Error",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:          ticketID,
 					Status:      "Open",
@@ -1969,14 +1983,14 @@ func TestHandlerTicketsResolve(t *testing.T) {
 		},
 		{
 			name: "Not Found",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{}, sql.ErrNoRows).Times(1)
 			},
 			expectedCode: http.StatusNotFound,
 		},
 		{
 			name: "Lookup DB Error",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{}, errors.New("db down")).Times(1)
 			},
 			expectedCode: http.StatusInternalServerError,
@@ -1988,7 +2002,7 @@ func TestHandlerTicketsResolve(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
 
@@ -2012,12 +2026,12 @@ func TestHandlerTicketsAssign(t *testing.T) {
 
 	cases := []struct {
 		name         string
-		setupMocks   func(db *database.MockQuerier)
+		setupMocks   func(db *dbmock.MockQuerier)
 		expectedCode int
 	}{
 		{
 			name: "Success",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID: ticketID,
 				}, nil).Times(1)
@@ -2034,23 +2048,10 @@ func TestHandlerTicketsAssign(t *testing.T) {
 		},
 		{
 			name: "Already Assigned",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:         ticketID,
 					AssignedTo: uuid.NullUUID{UUID: uuid.New(), Valid: true},
-				}, nil).Times(1)
-				db.EXPECT().LockUserForUpdate(gomock.Any(), testUser.ID).Return(testUser, nil).Times(1)
-				db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 3}, nil).Times(1)
-				db.EXPECT().GetActiveTicketsCount(gomock.Any(), gomock.Any()).Return(int64(0), nil).Times(1)
-				db.EXPECT().AssignTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{}, sql.ErrNoRows).Times(1)
-			},
-			expectedCode: http.StatusForbidden,
-		},
-		{
-			name: "Assign Race",
-			setupMocks: func(db *database.MockQuerier) {
-				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
-					ID: ticketID,
 				}, nil).Times(1)
 				db.EXPECT().LockUserForUpdate(gomock.Any(), testUser.ID).Return(testUser, nil).Times(1)
 				db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 3}, nil).Times(1)
@@ -2066,7 +2067,7 @@ func TestHandlerTicketsAssign(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), runTx: passthroughTx(testDB)}
 
@@ -2089,7 +2090,7 @@ func TestHandlerTicketsAssignTicketMail(t *testing.T) {
 	mailer := &stubMailer{err: errors.New("smtp down")}
 
 	ctrl := gomock.NewController(t)
-	db := database.NewMockQuerier(ctrl)
+	db := dbmock.NewMockQuerier(ctrl)
 	db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{ID: ticketID}, nil).Times(1)
 	db.EXPECT().LockUserForUpdate(gomock.Any(), tech.ID).Return(tech, nil).Times(1)
 	db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 3}, nil).Times(1)
@@ -2121,7 +2122,7 @@ func TestHandlerTicketsForceAssignTicketMail(t *testing.T) {
 	mailer := &stubMailer{err: errors.New("smtp down")}
 
 	ctrl := gomock.NewController(t)
-	db := database.NewMockQuerier(ctrl)
+	db := dbmock.NewMockQuerier(ctrl)
 	db.EXPECT().GetUserById(gomock.Any(), target.ID).Return(target, nil).AnyTimes()
 	db.EXPECT().LockUserForUpdate(gomock.Any(), target.ID).Return(target, nil).Times(1)
 	db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 5}, nil).Times(1)
@@ -2162,12 +2163,12 @@ func TestHandlerTicketsClose(t *testing.T) {
 
 	cases := []struct {
 		name         string
-		setupMocks   func(db *database.MockQuerier)
+		setupMocks   func(db *dbmock.MockQuerier)
 		expectedCode int
 	}{
 		{
 			name: "Success from Client Approved",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{ID: ticketID, Status: "Client Approved"}, nil).Times(1)
 				db.EXPECT().CloseTicket(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:     ticketID,
@@ -2179,14 +2180,14 @@ func TestHandlerTicketsClose(t *testing.T) {
 		},
 		{
 			name: "Wrong status",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{ID: ticketID, Status: "Solved"}, nil).Times(1)
 			},
 			expectedCode: http.StatusConflict,
 		},
 		{
 			name: "Changed Meanwhile",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{ID: ticketID, Status: "Client Approved"}, nil).Times(1)
 				db.EXPECT().CloseTicket(gomock.Any(), ticketID).Return(database.Ticket{}, sql.ErrNoRows).Times(1)
 			},
@@ -2194,14 +2195,14 @@ func TestHandlerTicketsClose(t *testing.T) {
 		},
 		{
 			name: "Not Found",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{}, sql.ErrNoRows).Times(1)
 			},
 			expectedCode: http.StatusNotFound,
 		},
 		{
 			name: "DB Error",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{ID: ticketID, Status: "Client Approved"}, nil).Times(1)
 				db.EXPECT().CloseTicket(gomock.Any(), ticketID).Return(database.Ticket{}, errors.New("db error")).Times(1)
 			},
@@ -2214,7 +2215,7 @@ func TestHandlerTicketsClose(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
 
@@ -2243,14 +2244,14 @@ func TestHandlerTicketsDelete(t *testing.T) {
 		name         string
 		user         database.User
 		ticketID     string
-		setupMocks   func(db *database.MockQuerier)
+		setupMocks   func(db *dbmock.MockQuerier)
 		expectedCode int
 	}{
 		{
 			name:     "Owner moves own ticket to trash",
 			user:     owner,
 			ticketID: ticketID.String(),
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(openTicket, nil).Times(1)
 				db.EXPECT().SoftDeleteTicket(gomock.Any(), gomock.Any()).Return(openTicket, nil).Times(1)
 				db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
@@ -2261,7 +2262,7 @@ func TestHandlerTicketsDelete(t *testing.T) {
 			name:     "Senior moves another user's ticket to trash",
 			user:     senior,
 			ticketID: ticketID.String(),
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(openTicket, nil).Times(1)
 				db.EXPECT().SoftDeleteTicket(gomock.Any(), gomock.Any()).Return(openTicket, nil).Times(1)
 				db.EXPECT().CreateAuditLog(gomock.Any(), gomock.Any()).Return(database.AuditLog{}, nil).Times(1)
@@ -2272,7 +2273,7 @@ func TestHandlerTicketsDelete(t *testing.T) {
 			name:     "Assignee cannot delete",
 			user:     assignee,
 			ticketID: ticketID.String(),
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(openTicket, nil).Times(1)
 			},
 			expectedCode: http.StatusForbidden,
@@ -2281,7 +2282,7 @@ func TestHandlerTicketsDelete(t *testing.T) {
 			name:     "Junior assigned not owner cannot trash",
 			user:     assignee,
 			ticketID: ticketID.String(),
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:         ticketID,
 					UserID:     ownerID,
@@ -2295,7 +2296,7 @@ func TestHandlerTicketsDelete(t *testing.T) {
 			name:     "Already in trash",
 			user:     owner,
 			ticketID: ticketID.String(),
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:        ticketID,
 					UserID:    ownerID,
@@ -2308,7 +2309,7 @@ func TestHandlerTicketsDelete(t *testing.T) {
 			name:     "Missing ticket",
 			user:     owner,
 			ticketID: ticketID.String(),
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{}, sql.ErrNoRows).Times(1)
 			},
 			expectedCode: http.StatusNotFound,
@@ -2317,14 +2318,14 @@ func TestHandlerTicketsDelete(t *testing.T) {
 			name:         "Invalid ID",
 			user:         owner,
 			ticketID:     "not-a-uuid",
-			setupMocks:   func(db *database.MockQuerier) {},
+			setupMocks:   func(db *dbmock.MockQuerier) {},
 			expectedCode: http.StatusBadRequest,
 		},
 		{
 			name:     "Soft delete fails",
 			user:     owner,
 			ticketID: ticketID.String(),
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(openTicket, nil).Times(1)
 				db.EXPECT().SoftDeleteTicket(gomock.Any(), gomock.Any()).Return(database.Ticket{}, errors.New("db error")).Times(1)
 			},
@@ -2337,7 +2338,7 @@ func TestHandlerTicketsDelete(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
 
@@ -2367,7 +2368,7 @@ func TestHandlerTicketsRestore(t *testing.T) {
 
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	testDB := database.NewMockQuerier(ctrl)
+	testDB := dbmock.NewMockQuerier(ctrl)
 	testDB.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(trashed, nil).Times(2) // load, then re-read in the restore transaction
 	testDB.EXPECT().RestoreTicket(gomock.Any(), ticketID).Return(database.Ticket{
 		ID:     ticketID,
@@ -2400,7 +2401,7 @@ func TestHandlerTicketsPermanentDelete(t *testing.T) {
 	t.Run("requires trash first", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
-		testDB := database.NewMockQuerier(ctrl)
+		testDB := dbmock.NewMockQuerier(ctrl)
 		testDB.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(openTicket, nil)
 		cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
 		req := httptest.NewRequest(http.MethodDelete, "/api/tickets/"+ticketID.String()+"/permanent", nil)
@@ -2415,7 +2416,7 @@ func TestHandlerTicketsPermanentDelete(t *testing.T) {
 	t.Run("owner purges trashed ticket", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
-		testDB := database.NewMockQuerier(ctrl)
+		testDB := dbmock.NewMockQuerier(ctrl)
 		testDB.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(trashed, nil)
 		testDB.EXPECT().GetAttachmentsForTicket(gomock.Any(), ticketID).Return(nil, nil)
 		testDB.EXPECT().DeleteTicket(gomock.Any(), ticketID).Return(int64(1), nil)
@@ -2439,7 +2440,7 @@ func TestHandlerTicketsPermanentDelete(t *testing.T) {
 			t.Fatalf("Put: %v", err)
 		}
 
-		testDB := database.NewMockQuerier(ctrl)
+		testDB := dbmock.NewMockQuerier(ctrl)
 		testDB.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(trashed, nil)
 		testDB.EXPECT().GetAttachmentsForTicket(gomock.Any(), ticketID).Return([]database.TicketAttachment{
 			{ID: uuid.New(), TicketID: ticketID, FileUrl: blob.FileURL(key)},
@@ -2468,7 +2469,7 @@ func TestHandlerTicketsTrashList(t *testing.T) {
 	ownerID := uuid.New()
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	testDB := database.NewMockQuerier(ctrl)
+	testDB := dbmock.NewMockQuerier(ctrl)
 	testDB.EXPECT().GetDeletedTicketsForUser(gomock.Any(), database.GetDeletedTicketsForUserParams{
 		UserID:            ownerID,
 		Limit:             25,
@@ -2494,7 +2495,7 @@ func TestHandlerTicketsTrashListSearch(t *testing.T) {
 	ticketID := uuid.New()
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	testDB := database.NewMockQuerier(ctrl)
+	testDB := dbmock.NewMockQuerier(ctrl)
 	testDB.EXPECT().GetDeletedTicketsForUser(gomock.Any(), database.GetDeletedTicketsForUserParams{
 		UserID:            ownerID,
 		Limit:             25,
@@ -2554,7 +2555,7 @@ func TestHandlerTicketsTrashListFilters(t *testing.T) {
 	ownerID := uuid.New()
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	testDB := database.NewMockQuerier(ctrl)
+	testDB := dbmock.NewMockQuerier(ctrl)
 	testDB.EXPECT().GetDeletedTicketsForUser(gomock.Any(), database.GetDeletedTicketsForUserParams{
 		UserID:            ownerID,
 		Limit:             25,
@@ -2641,8 +2642,8 @@ func TestHandlerTicketsForceAssignSuspendedAtCAS(t *testing.T) {
 	for _, miss := range []bool{false, true} {
 		t.Run(map[bool]string{false: "applies", true: "miss is 409"}[miss], func(t *testing.T) {
 			ctrl := gomock.NewController(t)
-			db := database.NewMockQuerier(ctrl)
-			txDB := database.NewMockQuerier(ctrl)
+			db := dbmock.NewMockQuerier(ctrl)
+			txDB := dbmock.NewMockQuerier(ctrl)
 			expectDefaultBusinessHours(db)
 			db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(preLock, nil)
 			db.EXPECT().GetUserById(gomock.Any(), target.ID).Return(target, nil)

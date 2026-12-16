@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/database/dbmock"
 	"go.uber.org/mock/gomock"
 )
 
@@ -25,21 +26,21 @@ func TestHandlerVIPRoutingCreate(t *testing.T) {
 		name         string
 		user         database.User
 		reqBody      interface{}
-		setupMocks   func(db *database.MockQuerier)
+		setupMocks   func(db *dbmock.MockQuerier)
 		expectedCode int
 	}{
 		{
 			name:         "Missing Client or Tech ID",
 			user:         testAdmin,
 			reqBody:      map[string]string{"client_id": clientID.String()},
-			setupMocks:   func(db *database.MockQuerier) {},
+			setupMocks:   func(db *dbmock.MockQuerier) {},
 			expectedCode: http.StatusBadRequest,
 		},
 		{
 			name:    "Client Not Found (404)",
 			user:    testAdmin,
 			reqBody: map[string]string{"client_id": clientID.String(), "technician_id": techID.String()},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetUserById(gomock.Any(), clientID).Return(database.User{}, sql.ErrNoRows).Times(1)
 			},
 			expectedCode: http.StatusNotFound,
@@ -48,7 +49,7 @@ func TestHandlerVIPRoutingCreate(t *testing.T) {
 			name:    "Client Lookup DB Error (500)",
 			user:    testAdmin,
 			reqBody: map[string]string{"client_id": clientID.String(), "technician_id": techID.String()},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetUserById(gomock.Any(), clientID).Return(database.User{}, errors.New("db down")).Times(1)
 			},
 			expectedCode: http.StatusInternalServerError,
@@ -57,7 +58,7 @@ func TestHandlerVIPRoutingCreate(t *testing.T) {
 			name:    "Technician Not Found (404)",
 			user:    testAdmin,
 			reqBody: map[string]string{"client_id": clientID.String(), "technician_id": techID.String()},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetUserById(gomock.Any(), clientID).Return(database.User{ID: clientID}, nil).Times(1)
 				db.EXPECT().GetUserById(gomock.Any(), techID).Return(database.User{}, sql.ErrNoRows).Times(1)
 			},
@@ -67,7 +68,7 @@ func TestHandlerVIPRoutingCreate(t *testing.T) {
 			name:    "Duplicate Client (409)",
 			user:    testAdmin,
 			reqBody: map[string]string{"client_id": clientID.String(), "technician_id": techID.String()},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetUserById(gomock.Any(), clientID).Return(database.User{ID: clientID}, nil).Times(1)
 				db.EXPECT().GetUserById(gomock.Any(), techID).Return(database.User{ID: techID, Role: "mid"}, nil).Times(1)
 				db.EXPECT().CreateVIPRouting(gomock.Any(), database.CreateVIPRoutingParams{
@@ -81,7 +82,7 @@ func TestHandlerVIPRoutingCreate(t *testing.T) {
 			name:    "Success",
 			user:    testAdmin,
 			reqBody: map[string]string{"client_id": clientID.String(), "technician_id": techID.String()},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetUserById(gomock.Any(), clientID).Return(database.User{ID: clientID}, nil).Times(1)
 				db.EXPECT().GetUserById(gomock.Any(), techID).Return(database.User{ID: techID, Role: "mid"}, nil).Times(1)
 				db.EXPECT().CreateVIPRouting(gomock.Any(), database.CreateVIPRoutingParams{
@@ -103,7 +104,7 @@ func TestHandlerVIPRoutingCreate(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB}
 
@@ -128,7 +129,7 @@ func TestHandlerVIPRoutingGetAllAndDelete(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		testDB := database.NewMockQuerier(ctrl)
+		testDB := dbmock.NewMockQuerier(ctrl)
 		testDB.EXPECT().GetAllVIPRoutings(gomock.Any()).Return([]database.VipRouting{
 			{ID: ruleID, ClientID: uuid.New(), TechnicianID: uuid.New(), CreatedAt: time.Now()},
 		}, nil).Times(1)
@@ -154,7 +155,7 @@ func TestHandlerVIPRoutingGetAllAndDelete(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		testDB := database.NewMockQuerier(ctrl)
+		testDB := dbmock.NewMockQuerier(ctrl)
 		testDB.EXPECT().DeleteVIPRouting(gomock.Any(), ruleID).Return(int64(1), nil).Times(1)
 
 		cfg := &apiConfig{DB: testDB}
@@ -172,7 +173,7 @@ func TestHandlerVIPRoutingGetAllAndDelete(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
 
-		testDB := database.NewMockQuerier(ctrl)
+		testDB := dbmock.NewMockQuerier(ctrl)
 		testDB.EXPECT().DeleteVIPRouting(gomock.Any(), ruleID).Return(int64(0), nil).Times(1)
 
 		cfg := &apiConfig{DB: testDB}

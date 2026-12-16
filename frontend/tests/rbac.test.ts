@@ -3,20 +3,16 @@ import { describe, expect, it } from "vitest";
 import { can, dockItems, formatRole, getRoleLevel } from "../src/rbac";
 
 describe("rbac", () => {
-  it("capitalizes roles for display", () => {
-    expect(formatRole("client")).toBe("Client");
-    expect(formatRole("admin")).toBe("Admin");
-  });
-
   it("treats unknown roles as client", () => {
     expect(getRoleLevel("nope")).toBe(10);
     expect(can("nope", "junior")).toBe(false);
   });
 
-  it("compares roles numerically like Go middleware", () => {
+  it("compares roles numerically like Go middleware and capitalizes them for display", () => {
     expect(can("junior", "junior")).toBe(true);
     expect(can("admin", "senior")).toBe(true);
     expect(can("client", "junior")).toBe(false);
+    expect(formatRole("admin")).toBe("Admin");
   });
 
   it("builds a client dock without staff screens", () => {

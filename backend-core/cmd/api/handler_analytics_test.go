@@ -9,17 +9,18 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/database/dbmock"
 	"go.uber.org/mock/gomock"
 )
 
-func expectOverviewTrend(db *database.MockQuerier) {
+func expectOverviewTrend(db *dbmock.MockQuerier) {
 	db.EXPECT().GetGlobalSetting(gomock.Any(), gomock.Any()).Return("Europe/Warsaw", nil).AnyTimes()
 	db.EXPECT().CountTicketsCreatedInRange(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
 	db.EXPECT().CountTicketsResolvedInRange(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
 	db.EXPECT().GetCategoryBottlenecks(gomock.Any(), gomock.Any()).Return([]database.GetCategoryBottlenecksRow{}, nil).AnyTimes()
 }
 
-func expectOverviewInbox(db *database.MockQuerier, counts []database.GetInboxPriorityCountsRow) {
+func expectOverviewInbox(db *dbmock.MockQuerier, counts []database.GetInboxPriorityCountsRow) {
 	db.EXPECT().GetInboxPriorityCounts(gomock.Any()).Return(counts, nil).AnyTimes()
 	db.EXPECT().GetOldestInboxTickets(gomock.Any()).Return(nil, nil).AnyTimes()
 }
@@ -32,7 +33,7 @@ func TestHandlerAnalyticsOverview(t *testing.T) {
 		name          string
 		user          database.User
 		query         string
-		setupMocks    func(db *database.MockQuerier)
+		setupMocks    func(db *dbmock.MockQuerier)
 		expectedCode  int
 		checkResponse func(t *testing.T, rec *httptest.ResponseRecorder)
 	}{
@@ -40,7 +41,7 @@ func TestHandlerAnalyticsOverview(t *testing.T) {
 			name:  "Success (Senior) defaults to 14d",
 			user:  testUserSenior,
 			query: "",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				expectOverviewTrend(db)
 				expectOverviewInbox(db, []database.GetInboxPriorityCountsRow{
 					{Priority: "High", TicketCount: 2},
@@ -96,7 +97,7 @@ func TestHandlerAnalyticsOverview(t *testing.T) {
 			name:  "7d has seven buckets",
 			user:  testUserSenior,
 			query: "range=7d",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				expectOverviewTrend(db)
 				expectOverviewInbox(db, nil)
 				db.EXPECT().GetTeamStats(gomock.Any()).Return(database.GetTeamStatsRow{}, nil).AnyTimes()
@@ -120,7 +121,7 @@ func TestHandlerAnalyticsOverview(t *testing.T) {
 			name:          "Invalid range is 400",
 			user:          testUserSenior,
 			query:         "range=nope",
-			setupMocks:    func(db *database.MockQuerier) {},
+			setupMocks:    func(db *dbmock.MockQuerier) {},
 			expectedCode:  http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
 		},
@@ -128,7 +129,7 @@ func TestHandlerAnalyticsOverview(t *testing.T) {
 			name:          "Forbidden (Junior)",
 			user:          testUserJunior,
 			query:         "",
-			setupMocks:    func(db *database.MockQuerier) {},
+			setupMocks:    func(db *dbmock.MockQuerier) {},
 			expectedCode:  http.StatusForbidden,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
 		},
@@ -136,7 +137,7 @@ func TestHandlerAnalyticsOverview(t *testing.T) {
 			name:  "DB Error",
 			user:  testUserSenior,
 			query: "",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				expectOverviewTrend(db)
 				db.EXPECT().GetTeamStats(gomock.Any()).Return(database.GetTeamStatsRow{}, errors.New("db error")).AnyTimes()
 			},
@@ -150,7 +151,7 @@ func TestHandlerAnalyticsOverview(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB}
 
@@ -180,14 +181,14 @@ func TestHandlerAnalyticsTechnician(t *testing.T) {
 		name          string
 		user          database.User
 		query         string
-		setupMocks    func(db *database.MockQuerier)
+		setupMocks    func(db *dbmock.MockQuerier)
 		expectedCode  int
 		checkResponse func(t *testing.T, rec *httptest.ResponseRecorder)
 	}{
 		{
 			name: "Success (Senior) includes 14d trend",
 			user: testUserSenior,
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				expectOverviewTrend(db)
 				db.EXPECT().GetTechnicianPerformance(gomock.Any(), gomock.Any()).Return(database.GetTechnicianPerformanceRow{
 					ActiveTickets: 10,
@@ -221,7 +222,7 @@ func TestHandlerAnalyticsTechnician(t *testing.T) {
 			name:  "7d has seven buckets",
 			user:  testUserSenior,
 			query: "range=7d",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				expectOverviewTrend(db)
 				db.EXPECT().GetTechnicianPerformance(gomock.Any(), gomock.Any()).Return(database.GetTechnicianPerformanceRow{}, nil).Times(1)
 			},
@@ -241,14 +242,14 @@ func TestHandlerAnalyticsTechnician(t *testing.T) {
 			name:          "Invalid range is 400",
 			user:          testUserSenior,
 			query:         "range=nope",
-			setupMocks:    func(db *database.MockQuerier) {},
+			setupMocks:    func(db *dbmock.MockQuerier) {},
 			expectedCode:  http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
 		},
 		{
 			name: "Self junior includes trend",
 			user: database.User{ID: targetTechID, Role: "junior"},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				expectOverviewTrend(db)
 				db.EXPECT().GetTechnicianPerformance(gomock.Any(), gomock.Any()).Return(database.GetTechnicianPerformanceRow{
 					ActiveTickets: 2,
@@ -268,14 +269,14 @@ func TestHandlerAnalyticsTechnician(t *testing.T) {
 		{
 			name:          "Forbidden (Junior)",
 			user:          testUserJunior,
-			setupMocks:    func(db *database.MockQuerier) {},
+			setupMocks:    func(db *dbmock.MockQuerier) {},
 			expectedCode:  http.StatusForbidden,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
 		},
 		{
 			name: "DB Error",
 			user: testUserSenior,
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTechnicianPerformance(gomock.Any(), gomock.Any()).Return(database.GetTechnicianPerformanceRow{}, errors.New("db error")).AnyTimes()
 			},
 			expectedCode:  http.StatusInternalServerError,
@@ -288,7 +289,7 @@ func TestHandlerAnalyticsTechnician(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB}
 

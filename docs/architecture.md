@@ -171,7 +171,7 @@ flowchart LR
   main["cmd/api, package main"] --> auth["internal/auth"]
   main --> blob["internal/blob"]
   main --> build["internal/build"]
-  main --> db["internal/database, sqlc and gomock"]
+  main --> db["internal/database, sqlc"]
   main --> ml["internal/mlclient"]
   main --> rid["internal/requestid"]
   main --> sla["internal/sla"]
@@ -183,12 +183,14 @@ flowchart LR
 | `internal/auth` | HS256 JWT make/validate, bearer header parsing, opaque refresh token generation, SHA-256 token hashing, password policy |
 | `internal/blob` | `Store` interface (`Put`, `Open`, `Delete`), `DirStore`, `S3Store`, `ConfigFromEnv`/`NewStore` (S3 when `S3_BUCKET` is set) |
 | `internal/build` | `GitSHA`, `BuildTime` set by linker flags |
-| `internal/database` | sqlc output (`Querier`, `Queries`, models), `mock_querier.go` from mockgen, Testcontainers integration test |
+| `internal/database` | sqlc output (`Querier`, `Queries`, models), Testcontainers integration tests |
+| `internal/database/dbmock` | `MockQuerier` from mockgen (package `dbmock`); imported only by tests |
 | `internal/mlclient` | `MLClient` interface and HTTP client for the ML service; propagates `X-Request-ID` and W3C trace context |
+| `internal/mlclient/mlmock` | `MockMLClient` from mockgen (package `mlmock`); imported only by tests |
 | `internal/requestid` | Request ID context key and header name |
 | `internal/sla` | Business-hours math: `AddBusinessDuration`, `BusinessDurationBetween`, `ExtendDeadlineAfterPause`, `ParseConfig` |
 
-The graph is acyclic. No `internal/*` package imports `cmd/api`; the only internal-to-internal edge is `mlclient -> requestid`.
+The graph is acyclic. No `internal/*` package imports `cmd/api`; the only internal-to-internal edge in the API binary is `mlclient -> requestid`. The two mock packages import the package they mock (`dbmock -> database`, `mlmock -> mlclient`) and are linked only into test binaries, so `go.uber.org/mock` is not part of the API build.
 
 ### 4.2 `cmd/api` by concern
 
@@ -215,7 +217,11 @@ All files are `package main` and share `apiConfig` (`main.go`), which holds `DB 
 | Input validation | `validation.go`, `upload_policy.go` | text fields (`textField`, `checkText`), `normalizeEmail`, `lookupEmail`, limits; upload type, extension and file-name policy (`uploadFileName`, `sanitizeUploadFileName`); see §4.6 |
 | Demo data | `seed.go` | `seedDemo`, a no-op with a warning when `ENV=production` |
 
-Handler tests use `database.MockQuerier` and `passthroughTx` (`tx_test.go`). Tests that prove a transaction boundary use `countingTx` (`handler_tickets_test.go`), which runs `fn` against a separate tx `Querier` and counts the calls. `e2e_test.go` and the `*_pg_test.go` files run against Postgres via Testcontainers with `runTx: sqlTxRunner(db)`; `pg_env_test.go` wires the full router with real JWTs, and the lock-race tests hold a user row lock from a second transaction. `internal/database/guards_integration_test.go` executes the `WHERE` guards of the state-machine queries.
+Handler tests use `dbmock.MockQuerier` (and `mlmock.MockMLClient` for the suggest handler) with `passthroughTx` (`tx_test.go`). Tests that prove a transaction boundary use `countingTx` (`handler_tickets_test.go`), which runs `fn` against a separate tx `Querier` and counts the calls. The `*_pg_test.go` files run against Postgres via Testcontainers with `runTx: sqlTxRunner(db)`; `pg_env_test.go` wires the full router with real JWTs, and the lock-race tests hold a user row lock from a second transaction or commit a competing change between a handler's read and its write (`race_handover_trash_pg_test.go`, `sla_recalc_race_pg_test.go`).
+
+Each test package that needs Postgres (`cmd/api`, `internal/database`) starts one container, on the first test that asks for a database (`pg_shared_test.go`); `TestMain` stops it. The migrations run once into a template database. Migration tests that need an older schema get a second template cut at that migration. Every test gets its own database from `CREATE DATABASE … TEMPLATE`, dropped `WITH (FORCE)` when the test ends. Tests therefore see an empty migrated schema and none of each other's rows, sessions, or advisory locks. Tests that never touch Postgres do not need Docker.
+
+`internal/database/guards_integration_test.go` executes the `WHERE` guards of the state-machine queries: `TestConditionalUpdateGuards` takes each conditional ticket `UPDATE` and fails one guard part at a time, checking that no row matches and the stored row is unchanged; `TestHandoverStatusGuards` does the same for the handover status updates. `list_filters_integration_test.go` (`TestTicketListFilters`, `TestTrashListFilters`) runs the queue filters, search, sort orders, and paging against the live and trash list queries.
 
 ### 4.3 Startup and request pipeline
 
@@ -516,7 +522,7 @@ Data access:
 
 - Goose owns the schema (`sql/schema`, `-- +goose Up/Down`). Compose runs it as the `migrate` service, Kubernetes as the `db-migrate` Job.
 - sqlc (`sqlc.yaml`, `emit_interface: true`) generates `internal/database` from `sql/queries/*.sql`. Handlers depend on the generated `Querier` interface, not on `*Queries`.
-- `go:generate mockgen` in `internal/database/generate.go` produces `MockQuerier` for handler tests.
+- `go:generate mockgen` in `internal/database/generate.go` produces `dbmock.MockQuerier` (`internal/database/dbmock`) for handler tests.
 - `withTx` passes a `Querier` bound to `*sql.Tx` to the callback, so the same query methods run inside or outside a transaction.
 
 ## 6. Ticket lifecycle
@@ -557,8 +563,9 @@ stateDiagram-v2
 | `ResolveTicket` | `assigned_to = actor`, non-terminal, not suspended | `status='Solved'` |
 | `ClientApproveTicket` | `user_id = actor`, `status='Solved'` | `status='Client Approved'` |
 | `CloseTicket` | `status='Client Approved'` | `status='Closed'` (route requires senior) |
+| `UpdateTicketSLADeadline` | `assigned_to IS NULL`, non-terminal (the filter of `ListUnassignedActiveTicketsByPriority`) | writes `sla_deadline` after an SLA policy change (`PUT /api/sla/{priority}`) |
 
-"Non-terminal" means `status NOT IN ('Solved','Client Approved','Closed')`, the same set as `isTerminalTicketStatus` (and `isTerminalStatus` in `frontend/src/tickets/catalog.ts`). Every assignment write runs under `lockAndCheckUserLimit` in a transaction (claim, force-assign, auto-route create, handover accept/admin accept/reassign, restore). Resume, unassign, force-assign, and handover transfer recompute `sla_deadline` with `deadlineAfterSuspend` from a row read after the lock, and pass that row's `suspended_at` and `sla_deadline` as `expected_suspended_at` and `expected_sla_deadline`, so a concurrent suspend, resume, or deadline rewrite makes the update match no row (409). A ticket hard-deleted during a handover transfer is answered 409 (`errHandoverAssignmentChanged`). A handover whose ticket became terminal, or whose target is no longer staff, is cancelled in the same transaction and answered 409; a cap refusal rolls back and leaves it Pending.
+"Non-terminal" means `status NOT IN ('Solved','Client Approved','Closed')`, the same set as `isTerminalTicketStatus` (and `isTerminalStatus` in `frontend/src/tickets/catalog.ts`). Every assignment write runs under `lockAndCheckUserLimit` in a transaction (claim, force-assign, auto-route create, handover accept/admin accept/reassign, restore). Resume, unassign, force-assign, and handover transfer recompute `sla_deadline` with `deadlineAfterSuspend` from a row read after the lock, and pass that row's `suspended_at` and `sla_deadline` as `expected_suspended_at` and `expected_sla_deadline`, so a concurrent suspend, resume, or deadline rewrite makes the update match no row (409). An SLA policy change (`handlerUpdateSLA`, `recalculateUnassignedTicketSLAs`) lists the unassigned active tickets of the priority and then updates each one. A ticket claimed or resolved between the list and its update no longer matches `UpdateTicketSLADeadline` and keeps its deadline (`TestSLAPolicyChangeSkipsTicketsChangedAfterListPG`). A ticket hard-deleted during a handover transfer is answered 409 (`errHandoverAssignmentChanged`). A handover whose ticket became terminal, or whose target is no longer staff, is cancelled in the same transaction and answered 409; a cap refusal rolls back and leaves it Pending.
 
 Trash is orthogonal to status. `SoftDeleteTicket` sets `deleted_at` and `deleted_by` (`WHERE deleted_at IS NULL`); status, assignee, and SLA fields are untouched. A trashed ticket keeps `assigned_to` but does not count toward the assignee's cap, so restore (`restoreTicketTx`) locks the assignee first: under cap, `RestoreTicket` clears the trash fields; at cap, no longer staff, or deleted, the ticket comes back unassigned through `UnassignTicketAdmin`. `DeleteTicket` (`WHERE deleted_at IS NOT NULL`) hard-deletes (permanent delete from trash, or `purgeExpiredTrash` for tickets trashed more than 30 days ago) and cascades to comments, attachments rows, handovers, and audit logs; attachment blobs are deleted afterwards.
 
@@ -727,14 +734,14 @@ flowchart TB
 
 | Module | Role |
 | --- | --- |
-| `api/client.ts` | The only module that calls `fetch`. Adds the Bearer token, parses `{"error"}` into `ApiError`, and on 401 runs one shared refresh (`refreshInFlight`) and retries the request once. A 401 from `/api/refresh` clears the session |
+| `api/client.ts` | The only module that calls `fetch`. Adds the Bearer token, parses `{"error"}` into `ApiError`, and on 401 runs one shared refresh (`refreshInFlight`) and retries the request once. A 401 from `/api/refresh` clears the session and notifies the `onSessionEnded` listeners |
 | `auth/session.ts` | Access token in a module variable (memory only); refresh token in `sessionStorage` under `remedylog_refresh`. Reload keeps the session; closing the tab ends it |
-| `auth/AuthProvider.tsx` | Creates the client, restores the session on boot with `GET /api/users`, exposes `signIn`, `signOut`, password flows |
+| `auth/AuthProvider.tsx` | Creates the client, restores the session on boot with `GET /api/users`, exposes `signIn`, `signOut`, password flows. Subscribes to `onSessionEnded` and sets the user to `null` when a refresh is refused mid-session, so `AppShell` redirects to `/login` |
 | `rbac.ts`, `components/RequireRole.tsx` | Role levels identical to Go; route guard redirects to `/` |
-| `tickets/` | Access and action predicates mirroring the SQL guards, catalog (`clipForSuggest` to 4000 chars, 600 ms debounce), formatting, bulk trash loop, queue filters (`queuePollMs` 20 s) |
+| `tickets/` | Access and action predicates mirroring the SQL guards; catalog (`clipForSuggest` to 4000 chars, 600 ms debounce; `loadCategorySuggestion` turns any ML failure into no suggestion, `categoryFromSuggestion` fills the form only until the user picks a category, `subcategoryForCreate` sends `null` for a category without subcategories); formatting; the bulk trash loop and the list state after it (`trashableTicketIds`, `settleQueueBulkTrash`, `settleTrashBulk`); queue filters (`queuePollMs` 20 s) |
 | `settings/`, `me/`, `analytics/`, `users/` | Pure helpers for the settings pages, account page, analytics charts and ranges, user display |
 | `text.ts`, `tickets/attachments.ts`, `settings/hours.ts` | Form limits that mirror §4.6: title 255, description 10000, comment 5000 and handover reason 1000 characters counted in code points (not UTF-16 units) on the trimmed value the SPA sends; the attachment extension rule of `upload_policy.go`; `MAX_UPLOAD_SIZE_BYTES` 1 to 10485760. The API stays the guard |
-| `tickets/sections.ts`, `components/TicketMetricChips.tsx` | The ticket page loads comments, attachments and audit in parallel after the ticket itself (each section keeps its own error); only the SLA chips re-render every second |
+| `tickets/sections.ts`, `components/TicketMetricChips.tsx` | The ticket page loads comments, attachments and audit in parallel after the ticket itself (each section keeps its own error); only the SLA chips re-render every second. `ticketLoadFailure`: a 403 or 404 on the ticket sends the viewer back to the queue with the API message, other errors stay on the page |
 | `a11y.ts`, `components/focus.ts` | `aria-invalid`/`aria-describedby` wiring for field errors and focus moves after a panel opens or closes. Error paragraphs use `role="alert"`, flashes and loading/empty text `role="status"` |
 | `pages/` | One component per route; local `useState`/`useEffect` state |
 
@@ -763,7 +770,7 @@ The Go suggest handler cuts the title to 255 and the description to 4000 charact
 | --- | --- | --- |
 | Logs | `log/slog`. Production: one JSON stream to stdout at Info level, no log file. Other envs: `tint` text to stderr at Debug level. `LOG_LEVEL` (`debug`, `info`, `warn`, `error`, case-insensitive) overrides the level; any other value stops startup. Sensitive keys and URL passwords are masked. Every line carries `git_sha`, `build_time`, `env`, `hostname`; request lines add request ID, user, status, size, redacted IP | JSON to stderr, Info level |
 | Metrics | `/metrics` (unauthenticated, not on the HTTPRoute): `http_requests_total{method,path,status}`, `http_request_duration_seconds{method,path}` (`path` is the route pattern or `unmatched`; `method` is a standard method or `OTHER`), `active_tickets_count`, Go and process collectors | `ml_categorize_requests_total{status}`, `ml_categorize_duration_seconds` |
-| Traces | `otelhttp` server spans, OTLP gRPC to `OTEL_EXPORTER_OTLP_ENDPOINT`, service `remedylog-api`, W3C TraceContext + Baggage | FastAPI instrumentation, service `remedylog-ml` |
+| Traces | `otelhttp` server spans, OTLP gRPC to `OTEL_EXPORTER_OTLP_ENDPOINT`, service `remedylog-api`, W3C TraceContext + Baggage | FastAPI instrumentation, service `remedylog-ml`, OTLP gRPC to `OTEL_EXPORTER_OTLP_ENDPOINT` through the provider from `build_tracer_provider()`. `OTEL_SDK_DISABLED=true` installs no provider and exports nothing; `tests/conftest.py` sets it, Compose and Kubernetes leave it unset |
 | Profiling | `/debug/pprof/` and `/debug/pprof/profile`, senior+ | none |
 | Dashboards | Grafana (Compose only) provisioned from `grafana/`: request rate, p95 latency, 5xx rate, active tickets, ML rate and p95, goroutines, RSS | same dashboard |
 
@@ -837,7 +844,7 @@ Status: **tested** (an existing test holds it); **added** (a claims test now hol
 | The bootstrap admin and users created by an admin must change the password at first login (login 403) | `bootstrapAdmin`, `CreateUser` (`requires_password_change = TRUE`) | `TestBootstrapAdmin`, `TestClaimsFirstLoginRequiresPasswordChangePG` | added |
 | Migrations create no user | `sql/schema` | `TestClaimsMigrationDefaultsPG` | added |
 | The SPA keeps the access token in memory and the refresh token in `sessionStorage` only | `frontend/src/auth/session.ts` | `claims-spa.test.ts` | added |
-| The SPA refreshes once on 401 (shared across requests) and clears the session only when refresh is 401 | `frontend/src/api/client.ts` | `client.test.ts`, `session-recovery.test.ts` | tested |
+| The SPA refreshes once on 401 (shared across requests) and clears the session only when refresh is 401; a refused refresh signs the user out at startup and mid-session | `frontend/src/api/client.ts` (`onSessionEnded`), `frontend/src/auth/AuthProvider.tsx` | `client.test.ts` ("reports the ended session once when refresh is unauthorized"), `session-recovery.test.ts` ("ends the session on boot …", "… after boot") | tested |
 
 ### Configuration and demo data
 
@@ -859,7 +866,7 @@ Status: **tested** (an existing test holds it); **added** (a claims test now hol
 
 | Claim | Code | Tests | Status |
 | --- | --- | --- | --- |
-| Staff read any live ticket; the list for junior and mid is own, assigned, and unassigned Open | `hasTicketAccess`, list queries | `TestRBACMatrixPG` | tested |
+| Staff read any live ticket; the list for junior and mid is own, assigned, and unassigned Open | `hasTicketAccess`, list queries | `TestRBACMatrixPG`, `TestTicketListFilters` (`internal/database`, every filter per list scope) | tested |
 | Junior and mid cannot comment or attach before they are assigned (403) | `canWorkTicket`, `loadActiveTicketWithAccess` | `TestRBACMatrixPG` ("visible but not workable"), `TestHandlerCommentsCreateBeforeAssign`, `TestHandlerAttachmentsCreateBeforeAssign` | tested |
 | Trash, restore, and permanent delete: creator or senior+; a junior assignee who does not own the ticket gets 403 | `canDeleteTicket` | `TestRBACMatrixPG`, `TestCanDeleteTicket` | tested |
 | Bulk trash, restore, and delete are a loop of single calls; one 403 does not undo the others | `frontend/src/tickets/bulk.ts`, per-ticket handlers | `ticket-bulk.test.ts`, `TestClaimsBulkTrashIsIndependentPG` | added (server side) |
@@ -874,19 +881,21 @@ Status: **tested** (an existing test holds it); **added** (a claims test now hol
 | Claim | Code | Tests | Status |
 | --- | --- | --- | --- |
 | Default caps: junior 3, mid 5, senior 10, admin 999 | migration `006` | `TestClaimsMigrationDefaultsPG` | added |
-| Cap check and assignment in one transaction under `LockUserForUpdate`; concurrent assignments never exceed the cap; `withTx` fails closed; a staff role without a `role_settings` row is 500 | `lockAndCheckUserLimit`, `checkUserLimit` (`errRoleLimitMissing`), `withTx` | `TestCapExceededIsConflictPG`, `TestRestoreWaitsForAssigneeLockPG`, `TestHandoverAcceptReadsTicketAfterAssigneeLockPG`, `TestWithTxFailsClosed`, `TestInvariantCapHoldsUnderConcurrentAssignPG`, `TestInvariantMissingRoleLimitIsServerErrorPG` | added (invariant) |
+| Cap check and assignment in one transaction under `LockUserForUpdate`; concurrent assignments never exceed the cap; `withTx` fails closed; a staff role without a `role_settings` row is 500 | `lockAndCheckUserLimit`, `checkUserLimit` (`errRoleLimitMissing`), `withTx` | `TestCapExceededIsConflictPG`, `TestRestoreWaitsForAssigneeLockPG`, `TestHandoverAcceptReadsTicketAfterAssigneeLockPG`, `TestWithTxFailsClosed`, `TestInvariantCapHoldsUnderConcurrentAssignPG`, `TestHandoverAcceptCapRacePG`, `TestInvariantMissingRoleLimitIsServerErrorPG` | added (invariant) |
 | Claim is `UPDATE … WHERE assigned_to IS NULL`; losing the race is 403 and never overwrites | `AssignTicket`, `handlerTicketsAssign` | `TestLifecycleAuthorizationOrderPG` ("assign already assigned stays 403"), `TestHandlerTicketsAssign`, `TestInvariantClaimRaceOneWinnerPG` | added (invariant) |
 | "A cap refusal is 409" on every assignment path | `respondUserLimit`, `selectAutoAssignee`, `restoreTicketTx` | `TestCapExceededIsConflictPG`, `TestRestoreRespectsCapPG`, `TestHandlerTicketsCreateAutoRouting` | corrected: 409 on claim, force-assign, handover; auto-route falls through, restore comes back unassigned |
 | VIP mapping wins over routing rules, still under the cap; a category+subcategory rule wins over a category-only rule | `selectAutoAssignee`, `GetAllRoutingRules` | `TestHandlerTicketsCreateAutoRouting`, `TestRoutingPrecedencePG`, `TestGetAllRoutingRulesOrder` (`internal/database`) | tested |
 | Default business hours are Mon-Fri 09:00-17:00, `Europe/Warsaw` | migration `017`, `sla.ParseConfig` | `TestParseConfigDefaults` (`internal/sla`), `TestClaimsMigrationDefaultsPG` | added |
-| Suspend pauses the clock; resume keeps the remaining business time and never moves the deadline earlier; business days are stepped by calendar date across DST; the write is a compare-and-set on `suspended_at` and `sla_deadline` | `sla.ExtendDeadlineAfterPause`, `nextBusinessDayStart`, `deadlineAfterSuspend` | `TestExtendDeadlineAfterPauseAcrossWeekend`, `TestPropertyBusinessDurationBetween`, `TestPropertyBusinessDurationAdditive`, `TestPropertyBusinessDurationZeroOutsideWindow`, `TestPropertyAddBusinessDuration`, `TestPropertyExtendDeadlineAfterPause`, `TestExtendDeadlineAfterPauseNeverShortens`, `TestBusinessHoursAroundDSTDayLength` (`internal/sla`), `TestHandlerTicketsResume`, `TestSuspendedAtCompareAndSet` (`internal/database`), `TestHandlerTicketsForceAssignSuspendedAtCAS`, `TestHandlerHandoversAdminReassignPreservesSLA`, `TestSLADeadlineCASAfterSuspendResumePG` | added (invariant) |
+| Suspend pauses the clock; resume keeps the remaining business time and never moves the deadline earlier; business days are stepped by calendar date across DST; the write is a compare-and-set on `suspended_at` and `sla_deadline` | `sla.ExtendDeadlineAfterPause`, `nextBusinessDayStart`, `deadlineAfterSuspend` | `TestExtendDeadlineAfterPauseAcrossWeekend`, `TestPropertyBusinessDurationBetween`, `TestPropertyBusinessDurationAdditive`, `TestPropertyBusinessDurationZeroOutsideWindow`, `TestPropertyAddBusinessDuration`, `TestPropertyExtendDeadlineAfterPause`, `TestExtendDeadlineAfterPauseNeverShortens`, `TestBusinessHoursAroundDSTDayLength` (`internal/sla`), `TestHandlerTicketsResume`, `TestSuspendedAtCompareAndSet` (`internal/database`), `TestHandlerTicketsForceAssignSuspendedAtCAS`, `TestHandlerHandoversAdminReassignPreservesSLA`, `TestSLADeadlineCASAfterSuspendResumePG`, `TestPauseExtendsDeadlineInBusinessTimePG` | added (invariant) |
+| An SLA policy change rewrites the deadline only of tickets that are still unassigned and non-terminal at the update; one claimed or resolved after the list keeps its deadline | `recalculateUnassignedTicketSLAs`, `UpdateTicketSLADeadline` | `TestSLAPolicyChangeSkipsTicketsChangedAfterListPG`, `TestConditionalUpdateGuards` (`UpdateTicketSLADeadline` rows) | added (the update used to match any live ticket; fixed) |
 | A handover whose ticket was hard-deleted after the handover was read is 409, not 500 | `forceAssignHandoverTicket` (`errHandoverAssignmentChanged`) | `TestHandoverTicketDeletedAfterReadPG` | added (invariant) |
 
 ### Lifecycle, trash, audit, mail
 
 | Claim | Code | Tests | Status |
 | --- | --- | --- | --- |
-| `Open` → `Solved` → `Client Approved` → `Closed`, each step only from the previous one; any other step is 409 and leaves the status unchanged | handler pre-checks, `tickets.sql` guards | `TestClaimsLifecycleAndAuditPG`, `TestLifecycleAuthorizationOrderPG` | added (full chain, every refused step) |
+| `Open` → `Solved` → `Client Approved` → `Closed`, each step only from the previous one; any other step is 409 and leaves the status unchanged | handler pre-checks, `tickets.sql` guards | `TestClaimsLifecycleAndAuditPG`, `TestLifecycleAuthorizationOrderPG`, `TestConditionalUpdateGuards` (`internal/database`) | added (full chain, every refused step) |
+| Two responses to one handover, or trash, restore, and permanent delete racing on one ticket: the request that loses is 409 and leaves what the winner wrote | `handlerHandoversRespond`, trash handlers, `UpdateHandoverStatus` and `deleted_at` guards | `TestHandoverRespondRacePG`, `TestTrashRestoreRacePG`, `TestHandoverStatusGuards` (`internal/database`) | added |
 | Trash keeps a ticket 30 days, then the purge deletes it with its comments and audit rows | `purgeExpiredTrash`, `DeleteTicket` | `TestClaimsTrashPurgePG`, `TestDeleteTicketOnlyRemovesTrashed` (`internal/database`) | added |
 | Restore with the assignee at cap or no longer staff brings the ticket back unassigned | `restoreTicketTx` | `TestRestoreRespectsCapPG` | tested |
 | "Immutable `audit_logs` per ticket action" | `audit.go`, handlers | `TestClaimsLifecycleAndAuditPG`, `TestClaimsAuditHasNoUpdateOrDeleteQuery`, `TestHandlerHandoversCreate` | corrected: append-only in the application, best-effort, deleted with the ticket; a handover request now writes `TICKET_HANDOVER_REQUESTED` (it wrote nothing before) |
@@ -911,9 +920,14 @@ Status: **tested** (an existing test holds it); **added** (a claims test now hol
 | --- | --- | --- | --- |
 | The classifier is TF-IDF + Multinomial Naive Bayes, with no LLM dependency | `service-ml/app/model.py` | `test_shipped_model_is_tfidf_and_multinomial_nb`, `test_no_llm_dependency` | added |
 | Trained on 1227 labelled rows; the shipped `model.pkl` knows exactly the dataset labels | `app/data/data.csv`, `model.pkl` | `test_dataset_has_the_readme_row_count`, `test_shipped_model_knows_exactly_the_dataset_labels` | added |
-| Category confidence under 0.40 returns `Other`; subcategory under 0.15 is omitted | `select_category` | `test_categorize_unknown_fallback`, `test_select_category_omits_weak_subcategory`, `test_category_threshold_boundary`, `test_subcategory_threshold_boundary` | added (boundaries) |
+| `model.pkl` is what training on `data.csv` produces (TF-IDF with English stop words); without the file the service trains from the dataset at start | `build_and_train_model`, `TicketClassifier` | `test_shipped_model_matches_a_fresh_retrain`, `test_missing_model_file_trains_from_the_dataset`, `test_train_model` | added |
+| The category comes from the title and the description together | `categorize_ticket` | `test_description_drives_category_when_title_is_neutral` | added |
+| Category confidence under 0.40 returns `Other`; subcategory under 0.15 is omitted | `select_category` | `test_categorize_unknown_fallback`, `test_category_threshold_boundary`, `test_subcategory_threshold_boundary` | added (boundaries) |
+| `/metrics` counts each categorize call by status (`ok`, `error`) with its duration; a model error is 500 | `categorize_ticket` | `test_metrics_count_successful_categorize`, `test_categorize_error_returns_500_and_counts_error` | added |
+| ML logs are one JSON object per line, extra fields included | `JsonFormatter` | `test_json_formatter_emits_parseable_line_with_extra` | added |
+| ML spans go over OTLP gRPC as service `remedylog-ml`; `OTEL_SDK_DISABLED=true` turns export off | `build_tracer_provider` | `test_tracing.py` | added |
 | Held-out category accuracy is at least 65% | model | `test_heldout_category_accuracy` | tested |
-| ML input is 1-255 / 1-4000 characters (422); the API truncates to those limits first | `TicketRequest`, `handlerTicketsSuggestCategory` | `test_categorize_title_too_long`, `test_categorize_description_too_long`, `TestSuggestCategoryMLInput` | tested |
+| ML input is 1-255 / 1-4000 characters (422, including an empty or missing field); the API truncates to those limits first | `TicketRequest`, `handlerTicketsSuggestCategory` | `test_categorize_rejects_invalid_payload`, `TestSuggestCategoryMLInput` | tested |
 | An ML error or outage makes the suggestion 503; ticket create never calls ML | `handlerTicketsSuggestCategory`, `handlerTicketsCreate` | `TestHandlerTicketsSuggestCategory`, `TestClaimsMLOutagePG` | added |
-| Ticket create, the SPA form, and the ML labels use the same category tree | `ticketCatalog`, `frontend/src/tickets/catalog.ts`, `data.csv` | `TestClaimsCatalogMatchesMLAndSPA` | added |
+| Ticket create, the SPA form, and the ML labels use the same category tree | `ticketCatalog`, `frontend/src/tickets/catalog.ts`, `data.csv` | `TestClaimsCatalogMatchesMLAndSPA`, `TestClaimsMLSuggestionCreatePG` (the suggested pair, posted unchanged, is stored) | added |
 | The queue polls every 20 s while the tab is visible; a failed poll keeps the rows | `queuePollMs`, `HomePage.tsx` | `claims-spa.test.ts`, `ticket-metrics.test.ts` | added (interval) |

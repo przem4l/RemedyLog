@@ -18,7 +18,7 @@ import { canWorkTicket } from "../tickets/access";
 import { attachRejectMessage, isAllowedImage } from "../tickets/attachments";
 import { forceAssignTargets, handoverTargets } from "../tickets/handover";
 import { formatTimestamp } from "../tickets/format";
-import { loadSection } from "../tickets/sections";
+import { loadSection, ticketLoadFailure } from "../tickets/sections";
 import type { Attachment, AuditLog, Comment, Ticket, User } from "../types/api";
 import { formatPerson } from "../users/display";
 
@@ -171,12 +171,12 @@ export function TicketPage() {
         if (cancelled) {
           return;
         }
-        const message = err instanceof ApiError ? err.message : "Something went wrong.";
-        if (err instanceof ApiError && (err.status === 403 || err.status === 404)) {
-          navigate("/", { replace: true, state: { flash: message } });
+        const failure = ticketLoadFailure(err);
+        if (failure.redirect) {
+          navigate("/", { replace: true, state: { flash: failure.flash } });
           return;
         }
-        setError(message);
+        setError(failure.error);
       }
     }
 

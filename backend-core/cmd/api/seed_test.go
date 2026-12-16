@@ -3,20 +3,11 @@ package main
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
-	"github.com/testcontainers/testcontainers-go/wait"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -55,7 +46,7 @@ func TestSeedDemoIgnoredInProduction(t *testing.T) {
 
 func TestSeedDemo(t *testing.T) {
 	ctx := context.Background()
-	db := openSeedDB(t, ctx)
+	db := openTxTestDB(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	if err := seedDemo(ctx, db, "development", logger); err != nil {
@@ -114,7 +105,7 @@ func TestSeedDemo(t *testing.T) {
 
 func TestSeedDemoLeavesExistingUserUntouched(t *testing.T) {
 	ctx := context.Background()
-	db := openSeedDB(t, ctx)
+	db := openTxTestDB(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	existingID := uuid.New()
@@ -339,72 +330,6 @@ func assertGhostUser(t *testing.T, ctx context.Context, db *sql.DB, local, wantR
 	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(local)); err != nil {
 		t.Fatalf("%s password %q does not match hash: %v", email, local, err)
 	}
-}
-
-func openSeedDB(t *testing.T, ctx context.Context) *sql.DB {
-	t.Helper()
-
-	postgresContainer, err := postgres.Run(ctx,
-		testPostgresImage,
-		postgres.WithDatabase("testdb"),
-		postgres.WithUsername("user"),
-		postgres.WithPassword("password"),
-		testcontainers.WithWaitStrategy(
-			wait.ForLog("database system is ready to accept connections").
-				WithOccurrence(2).
-				WithStartupTimeout(60*time.Second),
-		),
-	)
-	if err != nil {
-		t.Fatalf("Failed to start container: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := postgresContainer.Terminate(ctx); err != nil {
-			t.Errorf("Failed to terminate container: %v", err)
-		}
-	})
-
-	connStr, err := postgresContainer.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		t.Fatalf("Failed to get connection string: %v", err)
-	}
-
-	db, err := sql.Open("postgres", connStr)
-	if err != nil {
-		t.Fatalf("Failed to connect to db: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = db.Close()
-	})
-
-	if err := db.Ping(); err != nil {
-		t.Fatalf("Failed to ping db: %v", err)
-	}
-
-	err = filepath.WalkDir("../../sql/schema", func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() || !strings.HasSuffix(d.Name(), ".sql") {
-			return nil
-		}
-		content, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		parts := strings.Split(string(content), "-- +goose Down")
-		if len(parts) == 0 {
-			return nil
-		}
-		if _, err = db.Exec(parts[0]); err != nil {
-			return fmt.Errorf("error executing %s: %v", path, err)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("Failed to run migrations: %v", err)
-	}
-	return db
 }
 
 // demoTicketIDs maps each demo ticket title to its id.

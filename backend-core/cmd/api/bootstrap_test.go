@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/database/dbmock"
 	"go.uber.org/mock/gomock"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -24,7 +25,7 @@ func TestBootstrapAdmin(t *testing.T) {
 
 	t.Run("empty db creates one admin", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		db := database.NewMockQuerier(ctrl)
+		db := dbmock.NewMockQuerier(ctrl)
 		db.EXPECT().CountUsers(gomock.Any()).Return(int64(0), nil)
 		db.EXPECT().CreateUser(gomock.Any(), gomock.Any()).DoAndReturn(
 			func(_ context.Context, arg database.CreateUserParams) (database.User, error) {
@@ -48,7 +49,7 @@ func TestBootstrapAdmin(t *testing.T) {
 
 	t.Run("second start does not create again", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		db := database.NewMockQuerier(ctrl)
+		db := dbmock.NewMockQuerier(ctrl)
 		db.EXPECT().CountUsers(gomock.Any()).Return(int64(1), nil)
 
 		if err := bootstrapAdmin(ctx, passthroughTx(db), bootstrapEmail, bootstrapPass, logger); err != nil {
@@ -58,7 +59,7 @@ func TestBootstrapAdmin(t *testing.T) {
 
 	t.Run("existing users are not overwritten", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		db := database.NewMockQuerier(ctrl)
+		db := dbmock.NewMockQuerier(ctrl)
 		db.EXPECT().CountUsers(gomock.Any()).Return(int64(5), nil)
 
 		if err := bootstrapAdmin(ctx, passthroughTx(db), bootstrapEmail, bootstrapPass, logger); err != nil {
@@ -68,7 +69,7 @@ func TestBootstrapAdmin(t *testing.T) {
 
 	t.Run("weak password fails without creating", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		db := database.NewMockQuerier(ctrl)
+		db := dbmock.NewMockQuerier(ctrl)
 		db.EXPECT().CountUsers(gomock.Any()).Return(int64(0), nil)
 
 		err := bootstrapAdmin(ctx, passthroughTx(db), bootstrapEmail, "short", logger)
@@ -79,7 +80,7 @@ func TestBootstrapAdmin(t *testing.T) {
 
 	t.Run("env unset is a no-op", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		db := database.NewMockQuerier(ctrl)
+		db := dbmock.NewMockQuerier(ctrl)
 
 		if err := bootstrapAdmin(ctx, passthroughTx(db), "", "", logger); err != nil {
 			t.Fatalf("bootstrap: %v", err)
@@ -88,7 +89,7 @@ func TestBootstrapAdmin(t *testing.T) {
 
 	t.Run("only one env set fails without creating", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		db := database.NewMockQuerier(ctrl)
+		db := dbmock.NewMockQuerier(ctrl)
 
 		if err := bootstrapAdmin(ctx, passthroughTx(db), bootstrapEmail, "", logger); err == nil {
 			t.Fatal("expected error")
@@ -97,7 +98,7 @@ func TestBootstrapAdmin(t *testing.T) {
 
 	t.Run("count error does not create", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		db := database.NewMockQuerier(ctrl)
+		db := dbmock.NewMockQuerier(ctrl)
 		db.EXPECT().CountUsers(gomock.Any()).Return(int64(0), errors.New("db down"))
 
 		if err := bootstrapAdmin(ctx, passthroughTx(db), bootstrapEmail, bootstrapPass, logger); err == nil {

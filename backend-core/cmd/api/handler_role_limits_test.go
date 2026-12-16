@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/database/dbmock"
 	"go.uber.org/mock/gomock"
 )
 
@@ -23,7 +24,7 @@ func TestRoleLimitsUpdate(t *testing.T) {
 		user          database.User
 		roleParam     string
 		reqBody       map[string]interface{}
-		setupMocks    func(db *database.MockQuerier)
+		setupMocks    func(db *dbmock.MockQuerier)
 		expectedCode  int
 		checkResponse func(t *testing.T, rec *httptest.ResponseRecorder)
 	}{
@@ -34,7 +35,7 @@ func TestRoleLimitsUpdate(t *testing.T) {
 			reqBody: map[string]interface{}{
 				"limit": 15,
 			},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().UpdateRoleLimit(gomock.Any(), database.UpdateRoleLimitParams{
 					RoleName:             "senior",
 					MaxConcurrentTickets: 15,
@@ -65,7 +66,7 @@ func TestRoleLimitsUpdate(t *testing.T) {
 			reqBody: map[string]interface{}{
 				"limit": 0,
 			},
-			setupMocks:    func(db *database.MockQuerier) {},
+			setupMocks:    func(db *dbmock.MockQuerier) {},
 			expectedCode:  http.StatusBadRequest,
 			checkResponse: func(t *testing.T, rec *httptest.ResponseRecorder) {},
 		},
@@ -76,7 +77,7 @@ func TestRoleLimitsUpdate(t *testing.T) {
 			reqBody: map[string]interface{}{
 				"limit": 5,
 			},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().UpdateRoleLimit(gomock.Any(), gomock.Any()).Return(database.RoleSetting{}, errors.New("db error")).Times(1)
 			},
 			expectedCode:  http.StatusInternalServerError,
@@ -89,7 +90,7 @@ func TestRoleLimitsUpdate(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			db := database.NewMockQuerier(ctrl)
+			db := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(db)
 
 			cfg := &apiConfig{DB: db}
@@ -114,7 +115,7 @@ func TestHandlerRoleLimitsGet(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	db := database.NewMockQuerier(ctrl)
+	db := dbmock.NewMockQuerier(ctrl)
 	db.EXPECT().GetAllRoleLimits(gomock.Any()).Return([]database.RoleSetting{
 		{RoleName: "junior", MaxConcurrentTickets: 3},
 	}, nil).Times(1)

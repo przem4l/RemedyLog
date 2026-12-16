@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/auth"
 	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/database/dbmock"
 	"go.uber.org/mock/gomock"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -32,7 +33,7 @@ func TestHandlerLogin(t *testing.T) {
 	cases := []struct {
 		name         string
 		reqBody      interface{}
-		setupMocks   func(db *database.MockQuerier)
+		setupMocks   func(db *dbmock.MockQuerier)
 		expectedCode int
 	}{
 		{
@@ -41,7 +42,7 @@ func TestHandlerLogin(t *testing.T) {
 				"email":    "test@example.com",
 				"password": "password123",
 			},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetUserByEmail(gomock.Any(), "test@example.com").Return(testUser, nil).Times(1)
 				db.EXPECT().LockUserForUpdate(gomock.Any(), testUser.ID).Return(testUser, nil).Times(1)
 				db.EXPECT().CreateRefreshToken(gomock.Any(), gomock.Any()).Return(database.RefreshToken{}, nil).Times(1)
@@ -54,7 +55,7 @@ func TestHandlerLogin(t *testing.T) {
 				"email":    "test@example.com",
 				"password": "password123",
 			},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				changed := testUser
 				changed.HashedPassword = "$2a$10$another"
 				db.EXPECT().GetUserByEmail(gomock.Any(), "test@example.com").Return(testUser, nil).Times(1)
@@ -68,7 +69,7 @@ func TestHandlerLogin(t *testing.T) {
 				"email":    "test@example.com",
 				"password": "password123",
 			},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				bumped := testUser
 				bumped.TokenVersion++
 				db.EXPECT().GetUserByEmail(gomock.Any(), "test@example.com").Return(testUser, nil).Times(1)
@@ -82,7 +83,7 @@ func TestHandlerLogin(t *testing.T) {
 				"email":    "test@example.com",
 				"password": "password123",
 			},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetUserByEmail(gomock.Any(), "test@example.com").Return(testUser, nil).Times(1)
 				db.EXPECT().LockUserForUpdate(gomock.Any(), testUser.ID).Return(database.User{}, sql.ErrNoRows).Times(1)
 			},
@@ -94,7 +95,7 @@ func TestHandlerLogin(t *testing.T) {
 				"email":    "test@example.com",
 				"password": "password123",
 			},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetUserByEmail(gomock.Any(), "test@example.com").Return(testUser, nil).Times(1)
 				db.EXPECT().LockUserForUpdate(gomock.Any(), testUser.ID).Return(database.User{}, errors.New("connection reset")).Times(1)
 			},
@@ -106,7 +107,7 @@ func TestHandlerLogin(t *testing.T) {
 				"email":    "wrong@example.com",
 				"password": "password123",
 			},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetUserByEmail(gomock.Any(), "wrong@example.com").Return(database.User{}, sql.ErrNoRows).Times(1)
 			},
 			expectedCode: http.StatusUnauthorized,
@@ -117,7 +118,7 @@ func TestHandlerLogin(t *testing.T) {
 				"email":    "test@example.com",
 				"password": "wrongpassword",
 			},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetUserByEmail(gomock.Any(), "test@example.com").Return(testUser, nil).Times(1)
 			},
 			expectedCode: http.StatusUnauthorized,
@@ -128,7 +129,7 @@ func TestHandlerLogin(t *testing.T) {
 				"email":    "test@example.com",
 				"password": "password123",
 			},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				userRequiresChange := testUser
 				userRequiresChange.RequiresPasswordChange = true
 				db.EXPECT().GetUserByEmail(gomock.Any(), "test@example.com").Return(userRequiresChange, nil).Times(1)
@@ -143,7 +144,7 @@ func TestHandlerLogin(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB, runTx: passthroughTx(testDB), Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
 
@@ -180,13 +181,13 @@ func TestHandlerRefresh(t *testing.T) {
 	cases := []struct {
 		name         string
 		tokenHeader  string
-		setupMocks   func(db *database.MockQuerier)
+		setupMocks   func(db *dbmock.MockQuerier)
 		expectedCode int
 	}{
 		{
 			name:        "Success",
 			tokenHeader: "Bearer valid_refresh_token",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetRefreshToken(gomock.Any(), auth.HashOpaqueToken("valid_refresh_token")).Return(validToken, nil).Times(1)
 				db.EXPECT().LockUserForUpdate(gomock.Any(), testUser.ID).Return(testUser, nil).Times(1)
 				db.EXPECT().ClaimRefreshToken(gomock.Any(), auth.HashOpaqueToken("valid_refresh_token")).Return(validToken, nil).Times(1)
@@ -197,13 +198,13 @@ func TestHandlerRefresh(t *testing.T) {
 		{
 			name:         "Missing Token",
 			tokenHeader:  "",
-			setupMocks:   func(db *database.MockQuerier) {},
+			setupMocks:   func(db *dbmock.MockQuerier) {},
 			expectedCode: http.StatusBadRequest,
 		},
 		{
 			name:        "Invalid Token",
 			tokenHeader: "Bearer invalid_token",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetRefreshToken(gomock.Any(), auth.HashOpaqueToken("invalid_token")).Return(database.RefreshToken{}, sql.ErrNoRows).Times(1)
 			},
 			expectedCode: http.StatusUnauthorized,
@@ -211,7 +212,7 @@ func TestHandlerRefresh(t *testing.T) {
 		{
 			name:        "Reuse Detected",
 			tokenHeader: "Bearer reused_token",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetRefreshToken(gomock.Any(), auth.HashOpaqueToken("reused_token")).Return(database.RefreshToken{
 					TokenHash: auth.HashOpaqueToken("reused_token"),
 					UserID:    testUser.ID,
@@ -232,7 +233,7 @@ func TestHandlerRefresh(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB, runTx: passthroughTx(testDB), Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
 
@@ -255,13 +256,13 @@ func TestHandlerRevoke(t *testing.T) {
 	cases := []struct {
 		name         string
 		tokenHeader  string
-		setupMocks   func(db *database.MockQuerier)
+		setupMocks   func(db *dbmock.MockQuerier)
 		expectedCode int
 	}{
 		{
 			name:        "Success",
 			tokenHeader: "Bearer valid_refresh_token",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().RevokeRefreshToken(gomock.Any(), auth.HashOpaqueToken("valid_refresh_token")).Return(nil).Times(1)
 			},
 			expectedCode: http.StatusNoContent,
@@ -269,13 +270,13 @@ func TestHandlerRevoke(t *testing.T) {
 		{
 			name:         "Missing Token",
 			tokenHeader:  "",
-			setupMocks:   func(db *database.MockQuerier) {},
+			setupMocks:   func(db *dbmock.MockQuerier) {},
 			expectedCode: http.StatusBadRequest,
 		},
 		{
 			name:        "DB Error",
 			tokenHeader: "Bearer db_error_token",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().RevokeRefreshToken(gomock.Any(), auth.HashOpaqueToken("db_error_token")).Return(errors.New("db error")).Times(1)
 			},
 			expectedCode: http.StatusInternalServerError,
@@ -287,7 +288,7 @@ func TestHandlerRevoke(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
 
@@ -317,7 +318,7 @@ func TestHandlerChangeInitialPassword(t *testing.T) {
 	cases := []struct {
 		name         string
 		reqBody      interface{}
-		setupMocks   func(db *database.MockQuerier)
+		setupMocks   func(db *dbmock.MockQuerier)
 		expectedCode int
 	}{
 		{
@@ -327,7 +328,7 @@ func TestHandlerChangeInitialPassword(t *testing.T) {
 				"old_password": "Oldpass1!",
 				"new_password": "Newpass1!",
 			},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetUserByEmail(gomock.Any(), "test@example.com").Return(testUser, nil).Times(1)
 				db.EXPECT().LockUserForUpdate(gomock.Any(), testUser.ID).Return(testUser, nil).Times(1)
 				db.EXPECT().UpdateUserPassword(gomock.Any(), gomock.Any()).Return(testUser, nil).Times(1)
@@ -344,7 +345,7 @@ func TestHandlerChangeInitialPassword(t *testing.T) {
 				"old_password": "Oldpass1!",
 				"new_password": "Newpass1!",
 			},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				changed := testUser
 				changed.HashedPassword = "$2a$10$another"
 				db.EXPECT().GetUserByEmail(gomock.Any(), "test@example.com").Return(testUser, nil).Times(1)
@@ -359,7 +360,7 @@ func TestHandlerChangeInitialPassword(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB, runTx: passthroughTx(testDB), Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
 
@@ -404,7 +405,7 @@ func TestHandlerForgotPassword(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			if !tc.found {
 				testDB.EXPECT().GetUserByEmail(gomock.Any(), tc.email).Return(database.User{}, sql.ErrNoRows).Times(1)
 			} else {
@@ -454,7 +455,7 @@ func TestHandlerForgotPassword(t *testing.T) {
 	t.Run("Empty email is 400", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
-		testDB := database.NewMockQuerier(ctrl)
+		testDB := dbmock.NewMockQuerier(ctrl)
 		cfg := &apiConfig{DB: testDB, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
 
 		bodyBytes, _ := json.Marshal(map[string]string{"email": "  "})
@@ -498,7 +499,7 @@ func TestHandlerResetPassword(t *testing.T) {
 	t.Run("Success issues a session", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
-		testDB := database.NewMockQuerier(ctrl)
+		testDB := dbmock.NewMockQuerier(ctrl)
 		testDB.EXPECT().GetPasswordResetTokenUser(gomock.Any(), gomock.Any()).Return(testUser.ID, nil).Times(1)
 		testDB.EXPECT().LockUserForUpdate(gomock.Any(), testUser.ID).Return(testUser, nil).Times(1)
 		testDB.EXPECT().ConsumePasswordResetToken(gomock.Any(), gomock.Any()).Return(database.PasswordResetToken{UserID: testUser.ID}, nil).Times(1)
@@ -521,7 +522,7 @@ func TestHandlerResetPassword(t *testing.T) {
 	t.Run("Unknown token is 400", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
-		testDB := database.NewMockQuerier(ctrl)
+		testDB := dbmock.NewMockQuerier(ctrl)
 		testDB.EXPECT().GetPasswordResetTokenUser(gomock.Any(), gomock.Any()).Return(uuid.Nil, sql.ErrNoRows).Times(1)
 		cfg := &apiConfig{DB: testDB, runTx: passthroughTx(testDB), Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
 
@@ -538,7 +539,7 @@ func TestHandlerResetPassword(t *testing.T) {
 	t.Run("Blank token is 400 without a lookup", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
-		testDB := database.NewMockQuerier(ctrl)
+		testDB := dbmock.NewMockQuerier(ctrl)
 		cfg := &apiConfig{DB: testDB, runTx: passthroughTx(testDB), Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
 
 		bodyBytes, _ := json.Marshal(map[string]string{"token": " \t ", "new_password": "Newpass1!"})
@@ -554,7 +555,7 @@ func TestHandlerResetPassword(t *testing.T) {
 	t.Run("Token is trimmed and hashed before the lookup", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
-		testDB := database.NewMockQuerier(ctrl)
+		testDB := dbmock.NewMockQuerier(ctrl)
 		testDB.EXPECT().GetPasswordResetTokenUser(gomock.Any(), auth.HashOpaqueToken("raw-reset-token")).Return(uuid.Nil, sql.ErrNoRows).Times(1)
 		cfg := &apiConfig{DB: testDB, runTx: passthroughTx(testDB), Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
 
@@ -571,7 +572,7 @@ func TestHandlerResetPassword(t *testing.T) {
 	t.Run("Weak password is 400", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
-		testDB := database.NewMockQuerier(ctrl)
+		testDB := dbmock.NewMockQuerier(ctrl)
 		cfg := &apiConfig{DB: testDB, runTx: passthroughTx(testDB), Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), JWTSecret: "secret"}
 
 		bodyBytes, _ := json.Marshal(map[string]string{"token": "raw-reset-token", "new_password": "short"})

@@ -4,18 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/przem4l/remedylog/internal/database"
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
-	"github.com/testcontainers/testcontainers-go/wait"
 )
 
 // passthroughTx runs fn directly against q. Unit tests with a mocked Querier
@@ -47,7 +39,8 @@ func TestWithTxFailsClosed(t *testing.T) {
 // Alpine variant knows the legacy links and would hide zone mismatches.
 const testPostgresImage = "postgres:15.18"
 
-// openTxTestDB starts a throwaway Postgres with the schema applied.
+// openTxTestDB returns a fresh database with the schema applied, in the
+// package's shared Postgres container (pg_shared_test.go).
 func openTxTestDB(t *testing.T) *sql.DB {
 	t.Helper()
 	return openTxTestDBThrough(t, "")
@@ -57,56 +50,7 @@ func openTxTestDB(t *testing.T) *sql.DB {
 // file name sorts at or before last ("" applies all of them).
 func openTxTestDBThrough(t *testing.T, last string) *sql.DB {
 	t.Helper()
-	ctx := context.Background()
-	container, err := postgres.Run(ctx,
-		testPostgresImage,
-		postgres.WithDatabase("testdb"),
-		postgres.WithUsername("user"),
-		postgres.WithPassword("password"),
-		testcontainers.WithWaitStrategy(
-			wait.ForLog("database system is ready to accept connections").
-				WithOccurrence(2).
-				WithStartupTimeout(60*time.Second),
-		),
-	)
-	if err != nil {
-		t.Fatalf("start container: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := container.Terminate(context.Background()); err != nil {
-			t.Errorf("terminate container: %v", err)
-		}
-	})
-	connStr, err := container.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		t.Fatalf("connection string: %v", err)
-	}
-	db, err := sql.Open("postgres", connStr)
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	err = filepath.WalkDir("../../sql/schema", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".sql") {
-			return err
-		}
-		if last != "" && d.Name() > last {
-			return nil
-		}
-		content, err := os.ReadFile(path) // #nosec G304 -- fixed schema directory in tests
-		if err != nil {
-			return err
-		}
-		up := strings.Split(string(content), "-- +goose Down")[0]
-		if _, err := db.Exec(up); err != nil {
-			return fmt.Errorf("apply %s: %w", path, err)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("migrations: %v", err)
-	}
-	return db
+	return openSharedPGDB(t, last)
 }
 
 func TestSQLTxRunner(t *testing.T) {

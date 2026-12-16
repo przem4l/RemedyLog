@@ -352,10 +352,15 @@ WHERE priority = $1
   AND deleted_at IS NULL;
 
 -- name: UpdateTicketSLADeadline :exec
+-- Same filter as ListUnassignedActiveTicketsByPriority: a ticket claimed or
+-- resolved after that list keeps its deadline.
 UPDATE tickets
 SET sla_deadline = $2,
     updated_at = NOW()
-WHERE id = $1 AND deleted_at IS NULL;
+WHERE id = $1
+  AND assigned_to IS NULL
+  AND status NOT IN ('Solved', 'Client Approved', 'Closed')
+  AND deleted_at IS NULL;
 
 -- name: GetGlobalActiveTicketsCount :one
 SELECT COUNT(*) FROM tickets

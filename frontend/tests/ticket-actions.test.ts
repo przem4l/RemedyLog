@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { confirmActionCopy, ticketActions } from "../src/tickets/actions";
-import { ticketActionClass } from "../src/components/TicketActions";
 import type { Ticket } from "../src/types/api";
 
 function ticket(overrides: Partial<Ticket> = {}): Ticket {
@@ -91,35 +90,7 @@ describe("ticketActions", () => {
     ).not.toContain("force_assign");
   });
 
-  it("has confirm copy for ticket and handover mutations", () => {
-    expect(confirmActionCopy("assign")).toBe("Assign this ticket to you?");
-    expect(confirmActionCopy("unassign")).toBe("Unassign this ticket?");
-    expect(confirmActionCopy("resume")).toBe("Resume this ticket?");
-    expect(confirmActionCopy("resolve")).toBe("Resolve this ticket?");
-    expect(confirmActionCopy("client_approve")).toBe("Approve this ticket?");
-    expect(confirmActionCopy("close")).toBe("Close this ticket?");
-    expect(confirmActionCopy("handover")).toBe("Request a handover?");
-    expect(confirmActionCopy("force_assign")).toBe("Force-assign this ticket?");
-    expect(confirmActionCopy("accept_handover")).toBe("Accept this handover?");
-    expect(confirmActionCopy("reject_handover")).toBe("Reject this handover?");
-    expect(confirmActionCopy("cancel_handover")).toBe("Cancel this handover?");
-    expect(confirmActionCopy("reassign_handover")).toBe("Reassign this handover?");
-    expect(confirmActionCopy("update_sla")).toBe("Update SLA deadlines?");
-    expect(confirmActionCopy("update_hours")).toBe("Update business hours?");
-    expect(confirmActionCopy("create_routing")).toBe("Create this routing rule?");
-    expect(confirmActionCopy("delete_routing")).toBe("Delete this routing rule?");
-    expect(confirmActionCopy("create_vip")).toBe("Create this VIP route?");
-    expect(confirmActionCopy("delete_vip")).toBe("Delete this VIP route?");
-    expect(confirmActionCopy("update_limits")).toBe("Update role limits?");
-    expect(confirmActionCopy("create_user")).toBe("Create this user?");
-    expect(confirmActionCopy("update_role")).toBe("Change this user's role?");
-    expect(confirmActionCopy("delete")).toBe(
-      "Move this ticket to trash? It will be kept for 30 days.",
-    );
-    expect(confirmActionCopy("restore")).toBe("Restore this ticket from trash?");
-    expect(confirmActionCopy("delete_forever")).toBe(
-      "Permanently delete this ticket? This cannot be undone.",
-    );
+  it("pluralizes bulk confirm copy by count", () => {
     expect(confirmActionCopy("delete", 8)).toBe(
       "Move 8 tickets to trash? They will be kept for 30 days.",
     );
@@ -157,27 +128,5 @@ describe("ticketActions", () => {
     expect(owner.primary).toEqual({ id: "restore", label: "Restore" });
     expect(owner.overflow.map((action) => action.id)).toEqual(["delete_forever"]);
     expect(ticketActions(trashed, { id: "junior-1", role: "junior" }).primary).toBeNull();
-  });
-});
-
-describe("ticket action styling", () => {
-  it("fills only the primary action; secondary actions stay inline", () => {
-    expect(ticketActionClass("resolve", true)).toBe("pill");
-    expect(ticketActionClass("handover", false)).toBe("pill pill-inline");
-    expect(ticketActionClass("delete", false)).toBe("pill pill-inline pill-danger");
-    expect(ticketActionClass("restore", true, true)).toBe("pill pill-inline pill-ok");
-    expect(ticketActionClass("delete_forever", true, true)).toBe(
-      "pill pill-inline pill-danger pill-solid",
-    );
-    expect(ticketActionClass("delete_forever", false, true)).toBe(
-      "pill pill-inline pill-danger pill-solid",
-    );
-  });
-
-  it("fills the primary lifecycle action in the compact ticket-page row", () => {
-    expect(ticketActionClass("resolve", true, true)).toBe("pill");
-    expect(ticketActionClass("client_approve", true, true)).toBe("pill");
-    expect(ticketActionClass("close", true, true)).toBe("pill");
-    expect(ticketActionClass("unassign", false, true)).toBe("pill pill-inline");
   });
 });

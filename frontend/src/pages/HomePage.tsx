@@ -10,7 +10,7 @@ import { TicketRow } from "../components/TicketRow";
 import { useConfirmAction } from "../components/useConfirmAction";
 import { focusFirstField } from "../components/focus";
 import { can } from "../rbac";
-import { canTrashTicket, hasTrashableTicket } from "../tickets/access";
+import { canTrashTicket } from "../tickets/access";
 import { ticketCategoryNames, ticketPriorities, ticketStatuses } from "../tickets/catalog";
 import {
   parseQueueSearch,
@@ -30,9 +30,10 @@ import {
 } from "../tickets/metrics";
 import {
   bulkActionFlash,
-  dropBulkSuccess,
   pruneSelected,
   runConfirmedBulkCalls,
+  settleQueueBulkTrash,
+  trashableTicketIds,
 } from "../tickets/bulk";
 import type { AnalyticsOverview, Ticket } from "../types/api";
 
@@ -270,12 +271,12 @@ export function HomePage() {
       if (!result) {
         return;
       }
-      const remaining = dropBulkSuccess(tickets ?? [], result.ok);
+      const { remaining, endPicking } = settleQueueBulkTrash(tickets ?? [], result.ok, viewer);
       const done = new Set(result.ok);
       setTickets(remaining);
       setCountText(queueCountText(remaining.length, hasMore));
       setSelected((prev) => prev.filter((id) => !done.has(id)));
-      if (!hasTrashableTicket(remaining, viewer)) {
+      if (endPicking) {
         setPicking(false);
         setSelected([]);
       }
@@ -304,9 +305,7 @@ export function HomePage() {
   const metrics = tickets ? queueMetrics(tickets, role, user?.id ?? "", overview) : null;
   const viewer = user ?? { id: "", role: "client" };
   // Junior/mid may trash only tickets they created; the API still guards each call.
-  const trashableIds = (tickets ?? [])
-    .filter((ticket) => canTrashTicket(ticket, viewer))
-    .map((ticket) => ticket.id);
+  const trashableIds = trashableTicketIds(tickets ?? [], viewer);
   const visibleSelected = pruneSelected(selected, trashableIds);
 
   const allVisibleSelected =

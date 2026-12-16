@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   applyCategorySuggestion,
+  categoryFromSuggestion,
   clipForSuggest,
+  loadCategorySuggestion,
   formatSuggestionPath,
   matchesSuggestion,
   readyForSuggest,
   subcategoriesFor,
-  suggestDebounceMs,
+  subcategoryForCreate,
   suggestDescriptionMax,
   suggestionConfidencePct,
   suggestionHintText,
@@ -40,7 +42,30 @@ describe("ticket catalog", () => {
     expect(readyForSuggest("Printer", "")).toBe(false);
     expect(readyForSuggest("", "jammed")).toBe(false);
     expect(readyForSuggest("Printer", "jammed")).toBe(true);
-    expect(suggestDebounceMs).toBe(600);
+  });
+
+  it("fills the form from ML only until the user picks a category", () => {
+    const suggestion = { category: "Network", subcategory: "VPN" };
+    expect(categoryFromSuggestion(suggestion, false)).toEqual({
+      category: "Network",
+      subcategory: "VPN",
+    });
+    expect(categoryFromSuggestion(suggestion, true)).toBeNull();
+  });
+
+  it("swallows ML failures as no suggestion", async () => {
+    await expect(
+      loadCategorySuggestion(async () => {
+        throw new Error("ml down");
+      }),
+    ).resolves.toBeNull();
+    const suggestion = { category: "Hardware", subcategory: "Printer" };
+    await expect(loadCategorySuggestion(async () => suggestion)).resolves.toBe(suggestion);
+  });
+
+  it("sends subcategory as null for Other", () => {
+    expect(subcategoryForCreate("Other", "Printer")).toBeNull();
+    expect(subcategoryForCreate("Hardware", "Printer")).toBe("Printer");
   });
 
   it("clips ML description to 4000 chars and maps unknown categories to Other", () => {

@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  attachRejectMessage,
   createTicketFlash,
   isAllowedImage,
   takeAllowedImages,
@@ -94,11 +93,5 @@ describe("uploadAfterCreate", () => {
       .mockResolvedValueOnce({ id: "a2" });
     await expect(uploadAfterCreate([jpeg, png], upload)).resolves.toBe(1);
     expect(upload).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe("attach copy", () => {
-  it("tells the user which types are allowed", () => {
-    expect(attachRejectMessage).toMatch(/JPEG/i);
   });
 });

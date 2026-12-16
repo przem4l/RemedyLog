@@ -8,7 +8,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/database/dbmock"
 	"go.uber.org/mock/gomock"
 )
 
@@ -214,7 +214,7 @@ func TestUploadSizeLimitReader(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.stored, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
-			db := database.NewMockQuerier(ctrl)
+			db := dbmock.NewMockQuerier(ctrl)
 			db.EXPECT().GetGlobalSetting(gomock.Any(), settingMaxUploadSizeBytes).Return(tc.stored, nil)
 			cfg := &apiConfig{DB: db}
 			rec := httptest.NewRecorder()
