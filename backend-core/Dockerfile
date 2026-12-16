@@ -10,11 +10,13 @@ ARG TARGETOS
 ARG TARGETARCH
 
 # goose runs the migrations (Compose migrate service, k8s migrate Job). The
-# no_* tags drop every driver except postgres.
+# no_* tags drop every driver except postgres. DL3062 is a false positive:
+# the package is pinned (@v3.30.2) on a continuation line hadolint skips.
+# hadolint ignore=DL3062
 RUN CGO_ENABLED=0 go install -trimpath \
 	-tags 'no_clickhouse no_libsql no_mssql no_mysql no_sqlite3 no_vertica no_ydb' \
 	-ldflags '-s -w' \
-	github.com/pressly/goose/v3/cmd/goose@v3.27.3
+	github.com/pressly/goose/v3/cmd/goose@v3.30.2
 
 COPY go.mod go.sum ./
 RUN go mod download
@@ -48,6 +50,9 @@ USER app
 
 EXPOSE 8080
 
+# Shell form on purpose (DL3025): "|| exit 1" maps any wget failure to the
+# unhealthy status 1, since Docker reserves exit code 2.
+# hadolint ignore=DL3025
 HEALTHCHECK CMD wget -q -T 3 --spider http://127.0.0.1:8080/api/healthz || exit 1
 
 CMD ["/api"]

@@ -4,6 +4,15 @@ version: 2
 # Python tags must move together with backend-core/go.mod (toolchain line),
 # frontend/.nvmrc and service-ml/.python-version: scripts/check-versions
 # fails CI otherwise, so update those files in the same PR.
+#
+# The ignore rules keep runtime line changes out of Dependabot: a new
+# Python or Go minor, a Node major or an nginx minor (odd minors such as
+# 1.31 are nginx mainline; the repo tracks the stable line, 1.30) is a
+# human decision. Patch bumps (and digest refreshes) still come. Dependabot
+# reads the version from the leading X.Y.Z of the tag and keeps the suffix,
+# so these rules match tags like 3.14.11-slim and 1.30.9-alpine-slim (its
+# own PR metadata classifies 1.30.9-alpine-slim -> 1.31.0-alpine-slim as
+# version-update:semver-minor).
 updates:
   - package-ecosystem: docker
     directory: /backend-core
@@ -12,6 +21,11 @@ updates:
     groups:
       backend-images:
         patterns: ["*"]
+    ignore:
+      - dependency-name: golang
+        update-types:
+          - version-update:semver-minor
+          - version-update:semver-major
 
   - package-ecosystem: docker
     directory: /service-ml
@@ -20,6 +34,11 @@ updates:
     groups:
       ml-images:
         patterns: ["*"]
+    ignore:
+      - dependency-name: python
+        update-types:
+          - version-update:semver-minor
+          - version-update:semver-major
 
   - package-ecosystem: docker
     directory: /frontend
@@ -27,4 +46,23 @@ updates:
       interval: monthly
     groups:
       frontend-images:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: node
+        update-types:
+          - version-update:semver-major
+      - dependency-name: nginx
+        update-types:
+          - version-update:semver-minor
+          - version-update:semver-major
+
+  # Workflow actions are pinned to a commit SHA with the release in a
+  # trailing comment (uses: owner/repo@<sha> # vX.Y.Z). Dependabot updates
+  # both the SHA and the comment. "/" makes it scan .github/workflows.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      github-actions:
         patterns: ["*"]

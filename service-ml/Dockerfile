@@ -19,7 +19,11 @@ FROM python:3.14.11-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62
 # small and root-owned, so nothing tries to write __pycache__ at runtime.
 ENV PYTHONDONTWRITEBYTECODE=1
 
-RUN useradd --create-home --uid 1000 --shell /usr/sbin/nologin appuser
+# The service installs nothing at runtime, so pip (the only package the base
+# image ships, with its vendored dependencies and the pip/pip3 entry points)
+# is removed; that also drops the CVEs scanners report in pip's vendored code.
+RUN python -m pip uninstall --yes --disable-pip-version-check pip \
+	&& useradd --create-home --uid 1000 --shell /usr/sbin/nologin appuser
 
 WORKDIR /app
 
@@ -37,6 +41,9 @@ ARG BUILD_TIME=unknown
 ENV GIT_SHA=${GIT_SHA}
 ENV BUILD_TIME=${BUILD_TIME}
 
+# Shell form on purpose (DL3025): "|| exit 1" maps any failure to the
+# unhealthy status 1, since Docker reserves exit code 2.
+# hadolint ignore=DL3025
 HEALTHCHECK CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/healthz', timeout=3)" || exit 1
 
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

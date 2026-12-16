@@ -1,0 +1,298 @@
+#!/usr/bin/env bash
+# Security and config scans, run the same way as the scan jobs in
+# .github/workflows/ci.yaml: each of those jobs calls this script with one
+# check name, so the pins below are the only copy of these versions.
+# Check-only: nothing in the repo is written. Tools run from digest-pinned
+# images or as "go run pkg@version"; pip-audit is installed into a venv
+# under ${XDG_CACHE_HOME:-~/.cache}/remedylog-ci (the trivy database is
+# cached there too). Needs Docker, and most checks need the network
+# (advisory databases, schemas, package registries), so scripts/ci-all does
+# not call it.
+#
+# Usage: scripts/ci-scan [--images] [CHECK...]
+#   With no CHECK, runs every check but the image scans; --images adds them.
+#   gitleaks        secrets in the full Git history (.gitleaksignore lists
+#                   the known findings; a shallow clone fails)
+#   hadolint        the three Dockerfiles (.hadolint.yaml)
+#   actionlint      .github/workflows (with shellcheck)
+#   kubeconform     k8s/base and k8s/overlays/local rendered by kustomize,
+#                   plus k8s/secrets.example.yaml, strict
+#   govulncheck     backend-core, Go from PATH (toolchain per go.mod)
+#   npm-audit       frontend/package-lock.json, dev dependencies included,
+#                   fails at high or critical
+#   pip-audit       service-ml/requirements.txt and requirements-dev.txt
+#   image-backend, image-ml, image-frontend
+#                   build the image with the CD build args (never pushed)
+#                   and fail on HIGH/CRITICAL vulnerabilities that have a
+#                   fixed version (trivy --ignore-unfixed)
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+GITLEAKS_IMAGE=ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+HADOLINT_IMAGE=hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d
+ACTIONLINT_IMAGE=rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+# registry.k8s.io publishes kustomize for linux/amd64 only.
+KUSTOMIZE_IMAGE=registry.k8s.io/kustomize/kustomize:v5.8.3@sha256:429eda4a1c76a7de458d0c4ca3ded9b5d764899ff6bdaeccc1d98b1b6ee873e4
+KUBECONFORM_IMAGE=ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e
+TRIVY_IMAGE=aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+GOVULNCHECK_VERSION=v1.11.0
+PIP_AUDIT_VERSION=2.10.1
+# Kubernetes schema version for kubeconform; CRDs (Gateway API, HTTPRoute)
+# come from the datree catalog.
+KUBERNETES_VERSION=1.37.0
+CRD_SCHEMA_LOCATION='https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/remedylog-ci"
+DEFAULT_CHECKS=(gitleaks hadolint actionlint kubeconform govulncheck npm-audit pip-audit)
+IMAGE_CHECKS=(image-backend image-ml image-frontend)
+
+usage() {
+  sed -n '/^# Usage:/,/^[^#]/{/^#/s/^# \{0,1\}//p;}' "${BASH_SOURCE[0]}" >&2
+  exit 2
+}
+
+need() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    echo "ci-scan: $1 not found. $2" >&2
+    return 1
+  fi
+}
+
+user_flag() { printf -- '--user=%s:%s' "$(id -u)" "$(id -g)"; }
+
+TMP=""
+cleanup() { [[ -z "$TMP" ]] || rm -rf "$TMP"; }
+trap cleanup EXIT
+
+check_gitleaks() {
+  need docker "Install Docker." || return 1
+  local root common repo
+  local mounts=()
+  root="$(cd "$ROOT" && pwd -P)"
+  # Resolved in two checked steps: inside one substitution a failing
+  # rev-parse would leave cd "" (a no-op) and $root as the answer. A
+  # relative answer is relative to $ROOT.
+  if ! common="$(git -C "$ROOT" rev-parse --git-common-dir)" || [[ -z "$common" ]] ||
+    ! common="$(cd "$ROOT" && cd "$common" && pwd -P)"; then
+    echo "ci-scan: cannot resolve the Git directory of $ROOT" >&2
+    return 1
+  fi
+  if [[ "$(git -C "$ROOT" rev-parse --is-shallow-repository)" == true ]]; then
+    echo "ci-scan: shallow clone; gitleaks needs the full history (git fetch --unshallow, or fetch-depth: 0 in CI)" >&2
+    return 1
+  fi
+  # In a linked worktree $ROOT/.git is a file that points into the main
+  # repository's .git (worktrees/<name>, plus the shared objects and refs
+  # there). Mount that common Git directory read-only too, and both trees at
+  # their host paths, so the pointer (absolute or relative) resolves inside
+  # the container.
+  if [[ "$common" == "$root/.git" ]]; then
+    repo=/repo
+    mounts=(-v "$ROOT:/repo:ro")
+  else
+    repo="$root"
+    mounts=(-v "$root:$root:ro" -v "$common:$common:ro")
+  fi
+  # --redact keeps secret values out of the output. Runs as the repo owner
+  # so git does not refuse the mounted repository as dubious ownership.
+  docker run --rm --network none "$(user_flag)" "${mounts[@]}" \
+    "$GITLEAKS_IMAGE" git "$repo" \
+    --gitleaks-ignore-path "$repo/.gitleaksignore" \
+    --redact --no-banner --verbose --no-color
+}
+
+check_hadolint() {
+  need docker "Install Docker." || return 1
+  docker run --rm --network none -v "$ROOT:/repo:ro" -w /repo \
+    "$HADOLINT_IMAGE" /bin/hadolint --config /repo/.hadolint.yaml --no-color \
+    backend-core/Dockerfile frontend/Dockerfile service-ml/Dockerfile
+}
+
+check_actionlint() {
+  need docker "Install Docker." || return 1
+  docker run --rm --network none -v "$ROOT:/repo:ro" -w /repo \
+    "$ACTIONLINT_IMAGE" -no-color
+}
+
+check_kubeconform() {
+  need docker "Install Docker." || return 1
+  local dir out
+  local files=()
+  for dir in k8s/base k8s/overlays/local; do
+    out="$TMP/${dir//\//_}.yaml"
+    echo "kustomize build $dir"
+    docker run --rm --network none -v "$ROOT/k8s:/repo/k8s:ro" \
+      "$KUSTOMIZE_IMAGE" build "/repo/$dir" >"$out"
+    # Readable by the kubeconform container user whatever the caller's umask.
+    chmod 644 "$out"
+    files+=("/rendered/$(basename "$out")")
+  done
+  # The schemas are downloaded, so this container needs the network.
+  docker run --rm -v "$TMP:/rendered:ro" -v "$ROOT/k8s:/repo/k8s:ro" \
+    "$KUBECONFORM_IMAGE" -strict -summary \
+    -kubernetes-version "$KUBERNETES_VERSION" \
+    -schema-location default -schema-location "$CRD_SCHEMA_LOCATION" \
+    "${files[@]}" /repo/k8s/secrets.example.yaml
+}
+
+check_govulncheck() {
+  need go "Install Go from https://go.dev/dl/" || return 1
+  # go run builds the pinned release into the build cache; nothing lands on
+  # PATH. govulncheck then uses the go command of backend-core (go.mod
+  # toolchain), which also decides the standard library it checks.
+  (cd backend-core && go run "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION" ./...)
+}
+
+check_npm_audit() {
+  need npm "Install Node (frontend/.nvmrc)." || return 1
+  # npm audit reads package-lock.json; node_modules is not needed. Dev
+  # dependencies stay in: they build the shipped bundle and run in CI and
+  # on developer machines.
+  (cd frontend && npm audit --audit-level=high)
+}
+
+check_pip_audit() {
+  local want minor python venv
+  want="$(head -n1 service-ml/.python-version | tr -d '[:space:]')"
+  minor="$(echo "$want" | cut -d. -f1,2)"
+  python="${PYTHON:-}"
+  if [[ -z "$python" ]]; then
+    if command -v "python$minor" >/dev/null 2>&1; then
+      python="python$minor"
+    else
+      python=python3
+    fi
+  fi
+  need "$python" "Install Python $want (service-ml/.python-version) or set PYTHON." || return 1
+  local have
+  have="$("$python" -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+  if [[ "$have" != "$minor" ]]; then
+    echo "ci-scan: warning: $python is Python $have, CI uses $want; dependency resolution may differ" >&2
+  fi
+  venv="$CACHE/pip-audit-$PIP_AUDIT_VERSION-py$have"
+  if ! "$venv/bin/python" -m pip_audit --version 2>/dev/null | grep -qx "pip-audit $PIP_AUDIT_VERSION"; then
+    echo "ci-scan: installing pip-audit $PIP_AUDIT_VERSION into $venv"
+    rm -rf "$venv"
+    mkdir -p "$CACHE"
+    if ! { "$python" -m venv "$venv" &&
+      "$venv/bin/python" -m pip install --quiet --disable-pip-version-check \
+        "pip-audit==$PIP_AUDIT_VERSION"; }; then
+      rm -rf "$venv"
+      echo "ci-scan: could not install pip-audit $PIP_AUDIT_VERSION" >&2
+      return 1
+    fi
+  fi
+  local reqs=(-r requirements.txt)
+  [[ ! -f service-ml/requirements-dev.txt ]] || reqs+=(-r requirements-dev.txt)
+  # pip-audit resolves the requirements (transitive packages included) in a
+  # throwaway environment and checks every resolved version.
+  (cd service-ml && "$venv/bin/python" -m pip_audit --progress-spinner off --strict "${reqs[@]}")
+}
+
+# scan_image NAME CONTEXT [BUILD-ARG...]: builds CONTEXT with the build args
+# CD passes, saves the image to a tar and scans that with trivy (no Docker
+# socket in the scanner container).
+scan_image() {
+  local name="$1" context="$2"
+  shift 2
+  need docker "Install Docker." || return 1
+  local tag="remedylog-ci-scan/$name:local"
+  local sha
+  sha="$(git rev-parse HEAD)"
+  local args=(--build-arg "GIT_SHA=$sha" --build-arg "BUILD_TIME=$(date -u +'%Y-%m-%dT%H:%M:%SZ')")
+  local extra
+  for extra in "$@"; do
+    args+=(--build-arg "$extra")
+  done
+  echo "docker build $context -> $tag"
+  docker build "${args[@]}" -t "$tag" "$context"
+  docker save -o "$TMP/$name.tar" "$tag"
+  chmod 644 "$TMP/$name.tar"
+  mkdir -p "$CACHE/trivy"
+  docker run --rm "$(user_flag)" -e HOME=/tmp \
+    -v "$CACHE/trivy:/cache" -v "$TMP:/in:ro" \
+    "$TRIVY_IMAGE" image --cache-dir /cache --input "/in/$name.tar" \
+    --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+    --exit-code 1 --no-progress
+  rm -f "$TMP/$name.tar"
+}
+
+run_check() {
+  case "$1" in
+  gitleaks) check_gitleaks ;;
+  hadolint) check_hadolint ;;
+  actionlint) check_actionlint ;;
+  kubeconform) check_kubeconform ;;
+  govulncheck) check_govulncheck ;;
+  npm-audit) check_npm_audit ;;
+  pip-audit) check_pip_audit ;;
+  image-backend) scan_image backend backend-core ;;
+  image-ml) scan_image ml service-ml ;;
+  image-frontend) scan_image frontend frontend VITE_API_URL= ;;
+  *)
+    echo "ci-scan: unknown check: $1" >&2
+    usage
+    ;;
+  esac
+}
+
+checks=()
+images=0
+for arg in "$@"; do
+  case "$arg" in
+  --images) images=1 ;;
+  -h | --help) usage ;;
+  -*)
+    echo "ci-scan: unknown option: $arg" >&2
+    usage
+    ;;
+  *) checks+=("$arg") ;;
+  esac
+done
+if [[ ${#checks[@]} -eq 0 ]]; then
+  checks=("${DEFAULT_CHECKS[@]}")
+fi
+if [[ "$images" == 1 ]]; then
+  checks+=("${IMAGE_CHECKS[@]}")
+fi
+# Reject typos before anything slow runs.
+for check in "${checks[@]}"; do
+  case " ${DEFAULT_CHECKS[*]} ${IMAGE_CHECKS[*]} " in
+  *" $check "*) ;;
+  *)
+    echo "ci-scan: unknown check: $check" >&2
+    usage
+    ;;
+  esac
+done
+
+TMP="$(mktemp -d)"
+# Containers may run as another user and must read what is written here.
+chmod 755 "$TMP"
+
+# Each check runs in its own subshell outside any condition and turns
+# errexit back on (the subshell inherits set +e), so it stops at its first
+# failing command; the next check runs anyway.
+failed=()
+for check in "${checks[@]}"; do
+  echo
+  echo "======== $check ========"
+  set +e
+  (
+    set -e
+    run_check "$check"
+  )
+  rc=$?
+  set -e
+  if [[ "$rc" != 0 ]]; then
+    failed+=("$check")
+  fi
+done
+
+echo
+if [[ ${#failed[@]} -gt 0 ]]; then
+  echo "ci-scan: FAILED: ${failed[*]}" >&2
+  exit 1
+fi
+echo "ci-scan: OK"

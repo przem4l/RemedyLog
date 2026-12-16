@@ -4,18 +4,31 @@
 # generate, then go generate for the gomock mocks in both directories) and
 # then compares the result with the Git index. On failure, review and keep
 # or discard the regenerated files yourself. Tool versions match the
-# generated headers and go.mod: sqlc v1.31.1, mockgen v0.6.0.
+# generated headers and go.mod; the generated job in
+# .github/workflows/ci.yaml installs the same ones (scripts/check-versions
+# enforces that).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+SQLC_VERSION=v1.31.1
+MOCKGEN_VERSION=v0.6.0
+
+# need TOOL PKG VERSION VERSION-FLAG: fails with an install hint unless TOOL
+# is on PATH and "TOOL VERSION-FLAG" prints VERSION.
 need() {
+  local have
   if ! command -v "$1" >/dev/null 2>&1; then
-    echo "ci-gen: $1 not found. Install: go install $2" >&2
+    echo "ci-gen: $1 not found. Install: (cd backend-core && go install $2@$3)" >&2
+    exit 1
+  fi
+  have="$("$1" "$4" 2>/dev/null | tr -d '[:space:]' || true)"
+  if [[ "$have" != "$3" ]]; then
+    echo "ci-gen: $1 is ${have:-unknown}, CI uses $3. Install: (cd backend-core && go install $2@$3)" >&2
     exit 1
   fi
 }
-need sqlc github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
-need mockgen go.uber.org/mock/mockgen@v0.6.0
+need sqlc github.com/sqlc-dev/sqlc/cmd/sqlc "$SQLC_VERSION" version
+need mockgen go.uber.org/mock/mockgen "$MOCKGEN_VERSION" -version
 
 echo "== sqlc generate"
 (cd "$ROOT/backend-core" && sqlc generate)

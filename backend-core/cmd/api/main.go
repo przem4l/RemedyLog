@@ -145,6 +145,10 @@ func run() error {
 	if corsOrigin == "" {
 		corsOrigin = "*"
 	}
+
+	if err := validateS3Bucket(env, os.Getenv("S3_BUCKET")); err != nil {
+		return err
+	}
 	publicURL := strings.TrimSpace(os.Getenv("PUBLIC_URL"))
 
 	proxies, err := parseTrustedProxies(os.Getenv("TRUSTED_PROXY_CIDRS"))
@@ -393,6 +397,19 @@ func validateCORSOrigin(env, origin string) error {
 	}
 	if origin == "*" {
 		return fmt.Errorf("CORS_ORIGIN=* is not allowed in production")
+	}
+	return nil
+}
+
+// validateS3Bucket refuses production without S3_BUCKET: blob.NewStore falls
+// back to the local ./uploads directory when the bucket is empty, which loses
+// attachments on pod restart and is not shared between replicas.
+func validateS3Bucket(env, bucket string) error {
+	if env != "production" {
+		return nil
+	}
+	if strings.TrimSpace(bucket) == "" {
+		return fmt.Errorf("S3_BUCKET must be set in production")
 	}
 	return nil
 }

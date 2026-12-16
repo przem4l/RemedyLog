@@ -1,0 +1,22 @@
+# Known gitleaks findings in the Git history (gitleaks git mode, full
+# history). Each entry is one fingerprint (commit:file:rule:line), so the
+# same secret committed again in a new commit still fails CI. Do not add a
+# fingerprint without a reason next to it.
+
+# 5989df0 committed k8s/secrets.yaml with the real JWT_SECRET and
+# POSTGRES_PASSWORD of the k8s deployment; 5366e3e removed the file and
+# gitignored it. History is not rewritten. Rotate both values in every
+# environment that still uses them; ignoring the finding here does not make
+# them safe.
+5989df0423a2708692297461ddb34d846993b27a:k8s/secrets.yaml:kubernetes-secret-yaml:2
+5989df0423a2708692297461ddb34d846993b27a:k8s/secrets.yaml:generic-api-key:8
+5989df0423a2708692297461ddb34d846993b27a:k8s/secrets.yaml:generic-api-key:10
+
+# k8s/secrets.example.yaml holds documented placeholders that must be
+# replaced before use (JWT_SECRET, POSTGRES_PASSWORD) and the SeaweedFS
+# demo key of the local stack (S3_SECRET_KEY, written next to it in a
+# comment).
+5366e3e423768973ce78a91ff21b3319f3e7b782:k8s/secrets.example.yaml:kubernetes-secret-yaml:2
+5366e3e423768973ce78a91ff21b3319f3e7b782:k8s/secrets.example.yaml:generic-api-key:9
+d857f312e3b5c0f1d81ef7f7fbaed8066330c8c4:k8s/secrets.example.yaml:generic-api-key:9
+61e8289423fe87259d554e87b4271ad027d5dc25:k8s/secrets.example.yaml:generic-api-key:26

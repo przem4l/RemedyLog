@@ -6,13 +6,28 @@ on:
   pull_request:
     branches: [main]
 
+# Read-only token for every job; nothing here writes to the repository.
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run it supersedes. Runs on main
+# get one group per commit and are never cancelled: Continuous Deployment
+# starts from each successful main run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The scan jobs call scripts/ci-scan, which holds their tool pins; run it
+# locally to get the same result.
 jobs:
   versions:
     name: Toolchain Version Consistency
     runs-on: ubuntu-latest
     steps:
       - name: Check out code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Check runtime and tool versions
         run: scripts/check-versions
@@ -25,10 +40,12 @@ jobs:
         working-directory: ./backend-core
     steps:
       - name: Check out code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Go environment
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: backend-core/go.mod
           cache-dependency-path: backend-core/go.sum
@@ -51,10 +68,12 @@ jobs:
 
     steps:
       - name: Check out code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Go environment
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: backend-core/go.mod
           cache-dependency-path: backend-core/go.sum
@@ -71,6 +90,48 @@ jobs:
       - name: Run Staticcheck linting
         run: staticcheck ./...
 
+  backend-generated:
+    name: Go Generated Code Drift
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go environment
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: backend-core/go.mod
+          cache-dependency-path: backend-core/go.sum
+
+      - name: Install sqlc and mockgen
+        working-directory: ./backend-core
+        run: |
+          go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
+          go install go.uber.org/mock/mockgen@v0.6.0
+
+      - name: Regenerate and compare with the commit
+        run: scripts/ci-gen
+
+  backend-vulns:
+    name: Go Vulnerability Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go environment
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: backend-core/go.mod
+          cache-dependency-path: backend-core/go.sum
+
+      - name: Run govulncheck
+        run: scripts/ci-scan govulncheck
+
   ml-tests:
     name: Python ML Tests
     runs-on: ubuntu-latest
@@ -79,10 +140,12 @@ jobs:
         working-directory: ./service-ml
     steps:
       - name: Check out Code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python environment
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version-file: service-ml/.python-version
           cache: 'pip'
@@ -105,10 +168,12 @@ jobs:
         working-directory: ./service-ml
     steps:
       - name: Check out code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python environment
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version-file: service-ml/.python-version
           cache: 'pip'
@@ -126,6 +191,23 @@ jobs:
       - name: Run Flake8 linter
         run: flake8 app/ tests/ --count --max-line-length=88 --show-source --statistics
 
+  ml-audit:
+    name: Python Dependency Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python environment
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version-file: service-ml/.python-version
+
+      - name: Run pip-audit
+        run: scripts/ci-scan pip-audit
+
   frontend-tests:
     name: Frontend Tests
     runs-on: ubuntu-latest
@@ -134,10 +216,12 @@ jobs:
         working-directory: ./frontend
     steps:
       - name: Check out code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node environment
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: frontend/.nvmrc
           cache: "npm"
@@ -157,10 +241,12 @@ jobs:
         working-directory: ./frontend
     steps:
       - name: Check out code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node environment
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: frontend/.nvmrc
           cache: "npm"
@@ -177,3 +263,68 @@ jobs:
 
       - name: Run TypeScript typecheck
         run: npx tsc --noEmit
+
+  frontend-audit:
+    name: Frontend Dependency Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # npm audit reads package-lock.json, so no npm ci and no cache.
+      - name: Set up Node environment
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: frontend/.nvmrc
+
+      - name: Run npm audit
+        run: scripts/ci-scan npm-audit
+
+  secrets:
+    name: Secret Scan (Git History)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code with full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run gitleaks
+        run: scripts/ci-scan gitleaks
+
+  config-lint:
+    name: Dockerfile, Workflow & Kubernetes Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run hadolint
+        run: scripts/ci-scan hadolint
+
+      - name: Run actionlint
+        run: scripts/ci-scan actionlint
+
+      - name: Run kubeconform
+        run: scripts/ci-scan kubeconform
+
+  images:
+    name: Image Build & Scan (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [backend, ml, frontend]
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image (no push) and scan it with trivy
+        run: scripts/ci-scan image-${{ matrix.image }}

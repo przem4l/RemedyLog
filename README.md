@@ -121,7 +121,7 @@ The console uses a dark layout with role-aware navigation.
 | **Audit** | Append-only `audit_logs` (no API or query updates or deletes a row) for each ticket action: create, auto-route, claim, unassign, force-assign, suspend, resume, comment, attachment, handover request and outcome, resolve, approve, close, trash, restore. Rows are written after the change, best-effort, and are deleted with the ticket on permanent delete or purge. |
 | **Auth** | JWT access (1h, memory) + rotating refresh tokens (60d, `sessionStorage`; the database stores only their SHA-256). Reload keeps the session; closing the tab signs you out. Sign out revokes that refresh token only; the access token in memory is dropped by the SPA but stays valid until it expires (at most 1h). A password reset or first-login change ends every session at once, access tokens included, and makes any reset link mailed before it invalid. Auth endpoints answer 429 `Too many requests` per client IP in three separate classes (login and change-password; forgot and reset; refresh and sign out), plus a per-email limit on login and change-password that treats unknown emails exactly like known ones. Over the forgot-password per-email limit the answer is the same 200, with no mail. Behind a reverse proxy set `TRUSTED_PROXY_CIDRS` (see [Kubernetes](#kubernetes)). `GET /api/password-policy` is public; the SPA checklist uses that JSON. |
 | **Ticket mail** | After a successful write (not inside the cap+assign lock): create that auto-assigns (VIP/rule), force-assign, and a handover accepted or reassigned by a senior mail the **new assignee**; a comment mails the other party (client ↔ assignee). The actor never gets mail for their own action, so a claim and a handover accepted by its addressee send none. SMTP failure is logged; the ticket still saves. No `SMTP_HOST`: the API still starts and sends nothing. Compose: open **[http://localhost:8025](http://localhost:8025)**. There is no mail on suspend, trash, or close. |
-| **Attachments** | JPEG/PNG/WEBP only, detected from the file bytes; a name with another extension (`.exe`, `.svg`, `.html`, …) is refused (415). One file per request, at most 20 per ticket (409). The size limit is the global setting `MAX_UPLOAD_SIZE_BYTES` (default 5242880, i.e. 5 MiB, from migration `009`; senior+ change it in Settings within 1 to 10485760, i.e. 10 MiB); a larger file is 413. It is a database row, not an environment variable. Default store is the local folder `./uploads`. Set `S3_BUCKET` (plus endpoint/keys) and bytes go to an S3-compatible bucket instead — same UI. Compose default `up` stays on the folder, mounted from the named volume `uploads_data` at `/app/uploads`, so rebuilding or recreating the API keeps attachments and `docker compose down -v` deletes them. Optional SeaweedFS: `docker compose --profile seaweed -f docker-compose.yml -f docker-compose.seaweed.yml up --build -d` (S3 at `http://localhost:8333`). Stop it with `docker compose --profile seaweed down`; a plain `down` skips profile services, so `remedylog-seaweed` keeps running and the network cannot be removed. The container name is fixed, so a later `--profile seaweed up` from another Compose project or checkout fails with a name conflict (the same project reuses the container). |
+| **Attachments** | JPEG/PNG/WEBP only, detected from the file bytes; a name with another extension (`.exe`, `.svg`, `.html`, …) is refused (415). One file per request, at most 20 per ticket (409). The size limit is the global setting `MAX_UPLOAD_SIZE_BYTES` (default 5242880, i.e. 5 MiB, from migration `009`; senior+ change it in Settings within 1 to 10485760, i.e. 10 MiB); a larger file is 413. It is a database row, not an environment variable. Default store is the local folder `./uploads`. Set `S3_BUCKET` (plus endpoint/keys) and bytes go to an S3-compatible bucket instead — same UI. With `ENV=production` the API refuses to start when `S3_BUCKET` is empty; other environments, Compose included, may use the folder. Compose default `up` stays on the folder, mounted from the named volume `uploads_data` at `/app/uploads`, so rebuilding or recreating the API keeps attachments and `docker compose down -v` deletes them. Optional SeaweedFS: `docker compose --profile seaweed -f docker-compose.yml -f docker-compose.seaweed.yml up --build -d` (S3 at `http://localhost:8333`). Stop it with `docker compose --profile seaweed down`; a plain `down` skips profile services, so `remedylog-seaweed` keeps running and the network cannot be removed. The container name is fixed, so a later `--profile seaweed up` from another Compose project or checkout fails with a name conflict (the same project reuses the container). |
 | **Forgot password** | Same 200 for every email (no enumeration). Tokens are SHA-256, 1h TTL, one unused token per user. The JSON never includes `reset_token`. Locally Compose sends a plaintext mail through Mailpit; open **[http://localhost:8025](http://localhost:8025)** and follow `/reset-password?token=…`. The token write and the mail run after the response, so known and unknown emails answer the same way; SMTP errors are logged only. Production (`k8s` ConfigMap `ENV: production`) has no Mailpit; without `SMTP_HOST` the API still starts and still never returns the token. |
 
 SLA remaining time on resume, the assign cap transaction, and refresh-token reuse are spelled out in [`docs/design.md`](docs/design.md) — do not “simplify” those paths without reading it.
@@ -154,17 +154,42 @@ For a recorded demo, show request rate, API/ML latency, and one trace while expl
 
 ### CI / CD
 
-Pushes and PRs to `main` run [`.github/workflows/ci.yaml`](.github/workflows/ci.yaml): `scripts/check-versions` (job `versions`), Go tests + fmt/vet/staticcheck/gosec, Python pytest + black/flake8, frontend Vitest + Prettier + ESLint + `tsc`. The setup steps read the Go, Node, and Python versions from `backend-core/go.mod`, `frontend/.nvmrc`, and `service-ml/.python-version`.
+Pushes and PRs to `main` run [`.github/workflows/ci.yaml`](.github/workflows/ci.yaml). A new push to a PR cancels the run it replaces; runs on `main` are never cancelled.
 
-Base images in the three Dockerfiles are pinned as tag@digest. [`.github/dependabot.yml`](.github/dependabot.yml) checks them monthly and opens one grouped PR per Dockerfile directory. A Go, Node, or Python tag bump must change the `toolchain` line in `go.mod`, `.nvmrc`, or `.python-version` in the same PR, or the `versions` job fails.
+| Job | What it checks |
+| --- | --- |
+| `versions` | `scripts/check-versions` |
+| `backend-tests` | `go test -cover`, gosec |
+| `backend-style` | gofmt, `go vet`, staticcheck |
+| `backend-generated` | `scripts/ci-gen`: regenerated sqlc code and mocks must match the commit |
+| `backend-vulns` | govulncheck on `backend-core` |
+| `ml-tests` | pytest |
+| `ml-style` | black, flake8 |
+| `ml-audit` | pip-audit on `requirements.txt` and `requirements-dev.txt` |
+| `frontend-tests` | Vitest |
+| `frontend-style` | Prettier, ESLint, `tsc --noEmit` |
+| `frontend-audit` | `npm audit` on `package-lock.json`, dev dependencies included; fails at high or critical |
+| `secrets` | gitleaks over the full Git history |
+| `config-lint` | hadolint on the three Dockerfiles (`.hadolint.yaml`), actionlint on the workflows, kubeconform on the rendered `k8s/base` and `k8s/overlays/local` plus `k8s/secrets.example.yaml` |
+| `images` | Matrix over backend, ml, frontend. Builds the image with the CD build args (never pushed) and runs trivy; fails on HIGH or CRITICAL vulnerabilities that have a fixed version |
 
-After a green CI on `main`, [`.github/workflows/cd.yaml`](.github/workflows/cd.yaml) builds and pushes:
+The setup steps read the Go, Node, and Python versions from `backend-core/go.mod`, `frontend/.nvmrc`, and `service-ml/.python-version`. Every action is pinned by commit SHA, with the release in a trailing comment. The workflow token is read-only (`contents: read`), and checkouts do not keep credentials.
 
-- `DOCKER_USERNAME/remedylog-backend:<VERSION>` + `:latest` + `:<git-sha>`
-- `DOCKER_USERNAME/remedylog-ml:<VERSION>` + `:latest` + `:<git-sha>`
-- `DOCKER_USERNAME/remedylog-frontend:<VERSION>` + `:latest` + `:<git-sha>`
+Each scan job (`backend-vulns`, `ml-audit`, `frontend-audit`, `secrets`, `config-lint`, `images`) calls `scripts/ci-scan <check>`. That script holds the only copy of the scanner pins (images by digest, govulncheck and pip-audit by version), so a local run gives the CI result. `scripts/ci-scan` runs every check but the image scans, `scripts/ci-scan --images` adds them, and `scripts/ci-scan <check>` runs one. It needs Docker and, for most checks, the network, so `scripts/ci-all` does not call it.
 
-`<VERSION>` is the SemVer in the root [`VERSION`](VERSION) file (currently `0.11.0`). CD stops at the registry; it does not apply `k8s/` or roll the cluster. `k8s/base/kustomization.yaml` sets that same SemVer as the tag of all three images (`images:` `newTag: "0.11.0"`) — not `:latest` — and `scripts/check-versions` fails when it drifts from `VERSION`. Apply the manifests yourself after a push (see [Kubernetes](#kubernetes)). Required GitHub secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`.
+[`.gitleaksignore`](.gitleaksignore) lists fingerprints (commit, file, rule, line) of known findings in the Git history, each with its reason. A fingerprint matches one commit only, so the same secret committed again still fails the `secrets` job. An ignored finding is still in the history; ignoring it here does not make the value safe to keep using.
+
+[`.github/dependabot.yml`](.github/dependabot.yml) runs monthly with four update entries in two ecosystems: Docker base images in three directories, `backend-core`, `service-ml`, and `frontend` (one grouped PR per directory), and GitHub Actions (SHA and comment updated together). Go modules and npm and pip packages have no Dependabot entry; the audit jobs report their known vulnerabilities. Base images are pinned as tag@digest, and the runtime versions have one source each (`toolchain` line in `go.mod`, `.nvmrc`, `.python-version`), which `scripts/check-versions` enforces. Dependabot therefore ignores the updates that change a runtime line: Go and Python minor and major, Node major, and nginx minor and major (odd nginx minors are mainline; the repo tracks stable). Digest and patch updates still come, as do Node and Alpine minor updates. A Go, Node, or Python tag bump must change the version file in the same PR, or the `versions` job fails.
+
+[`.github/workflows/cd.yaml`](.github/workflows/cd.yaml) runs after CI completes, and its job runs only when that CI run succeeded and was triggered by a push to `main` of this repository (not a PR, not a fork). One publishing job runs at a time (job-level `concurrency`, so skipped runs never join the queue); a newer one waits, and if a third arrives meanwhile, the waiting one is cancelled and that commit gets no `<git-sha>` image until CD is re-run for it by hand. It calls `scripts/publish-image` for `DOCKER_USERNAME/remedylog-backend`, `DOCKER_USERNAME/remedylog-ml`, and `DOCKER_USERNAME/remedylog-frontend`, with these tags:
+
+- `:<git-sha>`, the full commit SHA, for every commit. The script builds and pushes it when absent. A re-run of CD for the same commit reuses the pushed image and does not rebuild it.
+- `:<VERSION>`, created once in the registry from the `<git-sha>` image, with the same digest and no rebuild. If the tag already exists at another digest, the script leaves it, prints a warning, and succeeds, so a commit that does not bump `VERSION` still publishes its `<git-sha>` image.
+- No `latest` tag.
+
+A registry lookup that fails for any reason other than "not found" (auth, network, rate limit) fails the run, so a transient error cannot move a version tag. The script cannot stop someone with push rights from overwriting a tag by hand; if your Docker Hub plan offers tag immutability, enabling it on the three repositories closes that gap.
+
+`<VERSION>` is the SemVer in the root [`VERSION`](VERSION) file (currently `0.11.0`). CD stops at the registry; it does not apply `k8s/` or roll the cluster. `k8s/base/kustomization.yaml` sets that same SemVer as the tag of all three images (`images:` `newTag: "0.11.0"`), and `scripts/check-versions` fails when it drifts from `VERSION`. Apply the manifests yourself after a push (see [Kubernetes](#kubernetes)). Required GitHub secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`.
 
 ### Kubernetes
 
@@ -224,7 +249,7 @@ The GatewayClass references EnvoyProxy `remedylog-proxy` (`k8s/base/gateway.yaml
 
 Edit `JWT_SECRET`, the Postgres password, `DATABASE_URL`, and the five `S3_*` keys (access and secret key must match the `seaweed-s3-config` ConfigMap in `k8s/base/seaweed.yaml`). Do **not** commit `k8s/secrets.yaml`. There is no demo seed on the cluster (`SEED_DEMO: "0"`).
 
-- **Attachments.** The API keeps no files on the cluster: attachments go to in-cluster SeaweedFS (`k8s/base/seaweed.yaml`, S3 on port 8333) and there is no uploads PVC. All five `S3_*` keys are required; a missing one stops the backend pod at start (`CreateContainerConfigError`). Keep `S3_BUCKET` non-empty: an empty value selects the local disk store, which fails on the API's read-only root filesystem. External S3 is the same secret with a different `S3_ENDPOINT` (and NetworkPolicy egress to that endpoint, not `app: seaweed`).
+- **Attachments.** The API keeps no files on the cluster: attachments go to in-cluster SeaweedFS (`k8s/base/seaweed.yaml`, S3 on port 8333) and there is no uploads PVC. All five `S3_*` keys are required; a missing one stops the backend pod at start (`CreateContainerConfigError`). An empty `S3_BUCKET` also stops it, because with `ENV: production` the API exits at startup with `S3_BUCKET must be set in production`. External S3 is the same secret with a different `S3_ENDPOINT` (and NetworkPolicy egress to that endpoint, not `app: seaweed`).
 - **Client IP.** `TRUSTED_PROXY_CIDRS` in the ConfigMap (`10.244.0.0/16`, the kind pod network) names the Envoy Gateway pods whose `X-Forwarded-For` the API trusts for the client IP. Set it to the pod CIDR of your cluster, or every client shares one rate-limit bucket. Compose leaves it empty because the API is published directly.
 - **Bootstrap admin.** If the database has no users, set both `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` (password rules are the same as in the API), apply the secret, restart the backend Deployment, log in, and **Update password**. Leave the keys blank to skip. The bootstrap and SMTP credential keys are optional references, so a `secrets.yaml` without them still starts the pod.
 - **Mail.** Off by default. To send it, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, and `SMTP_FROM` in the ConfigMap (`k8s/base/configmap.yaml`, or a patch in your overlay), put relay credentials (if any) in the optional `SMTP_USERNAME` and `SMTP_PASSWORD` secret keys, and enable the commented SMTP example in `backend-egress` (`k8s/base/networkpolicy.yaml`) with the relay's address and port.
@@ -358,17 +383,17 @@ kubectl -n remedylog rollout status deployment/backend-deployment --timeout=5m
 | `service-ml/tests/` | API, training, classification, and held-out accuracy tests |
 | `grafana/`, `prometheus.yml` | Provisioned dashboard, datasource, and scrape configuration |
 | `k8s/` | Kustomize base (`k8s/base/`: deployment, storage, networking, migration, and backup manifests), the kind overlay (`k8s/overlays/local/`), and the Secret template |
-| `scripts/` | Local check scripts that mirror CI (`check-versions`, `ci-go`, `ci-ml`, `ci-web`, `ci-gen`, `ci-all`) |
+| `scripts/` | Local check scripts that mirror CI (`check-versions`, `ci-go`, `ci-ml`, `ci-web`, `ci-gen`, `ci-all`, `ci-scan`) and `publish-image`, which CD uses to push images |
 | `docs/` | [`architecture.md`](docs/architecture.md) (components, deployment, flows, trade-offs) and [`design.md`](docs/design.md) (invariants) |
 
 ## Scope and limitations
 
 - ML is a small English-language text classifier (TF-IDF with English stop words + Multinomial Naive Bayes), not an LLM. It only suggests a category; the client can override it. The held-out accuracy floor is a test criterion, not a measured production accuracy claim.
-- Compose is the reproducible local demo. Its sample credentials and configuration are for local development. Production mode requires a JWT secret of at least 32 bytes, an explicit CORS origin, and demo seed disabled.
+- Compose is the reproducible local demo. Its sample credentials and configuration are for local development. Production mode (`ENV=production`) requires a JWT secret of at least 32 bytes, an explicit CORS origin, and a non-empty `S3_BUCKET`, and ignores the demo seed. Compose does not run in production mode and needs no S3.
 - SMTP is optional and best-effort. Without `SMTP_HOST`, password recovery still returns the same response but delivers no mail. With `SMTP_HOST` set, `SMTP_FROM` is required and `SMTP_PORT` (1-65535) defaults to `1025` whatever `SMTP_TLS` is (set `587` or `465` yourself). `SMTP_TLS` is `starttls` (STARTTLS required; the send fails if the server does not offer it), `tls` (implicit TLS), `none` (never TLS), or empty (STARTTLS when the server offers it, else plain text; what Mailpit gets). `SMTP_USERNAME` and `SMTP_PASSWORD` enable AUTH PLAIN; set both or neither. Credentials are never sent unencrypted to a host other than `localhost`, `127.0.0.1`, or `::1`. The server certificate is always verified against `SMTP_HOST` (TLS 1.2 or later). An unknown `SMTP_TLS`, an invalid `SMTP_PORT`, a missing `SMTP_FROM`, only one of the two credentials, or `SMTP_TLS=none` with credentials for a remote host stops the API at startup. Each send is bounded by the caller's context, or 30 s when that context has no deadline. An AUTH failure is logged with the server's reply code only. Locally the server is Mailpit.
 - Prometheus, Grafana, and Mailpit are included in Compose only. Kubernetes deployment and registry publication are separate operations; CD does not deploy to a cluster.
 - Multiple backend replicas need shared attachment storage such as S3/SeaweedFS; the local upload directory (the Compose default) serves one API instance. The Kubernetes manifests require S3 and give the API no volume for attachments.
-- CI does not apply the Kubernetes manifests, so their settings (`ENV: production`, `SEED_DEMO: "0"`, NetworkPolicies, `/metrics` kept off the HTTPRoute) are checked only by reading them. The Go tests pin what the API does with those values.
+- CI renders the Kubernetes manifests and validates them against the Kubernetes schemas (kubeconform) but does not apply them, so their settings (`ENV: production`, `SEED_DEMO: "0"`, NetworkPolicies, `/metrics` kept off the HTTPRoute) are checked only by reading them. The Go tests pin what the API does with those values.
 - Behaviour claims and the tests that hold them are listed in [`docs/architecture.md`](docs/architecture.md#13-claims-and-the-tests-that-hold-them).
 
 ## Development and checks
@@ -385,7 +410,7 @@ cp .env.example .env
 
 ### Tools
 
-Install these versions into `$(go env GOPATH)/bin`. CI installs the same staticcheck and gosec; it does not install sqlc or mockgen. Run `go install` inside `backend-core` so the `toolchain` line in `go.mod` selects the Go that builds the tools; a staticcheck built by an older local Go cannot read the export data of the newer toolchain.
+Install these versions into `$(go env GOPATH)/bin`. CI installs the same four (sqlc and mockgen in the `backend-generated` job). Run `go install` inside `backend-core` so the `toolchain` line in `go.mod` selects the Go that builds the tools; a staticcheck built by an older local Go cannot read the export data of the newer toolchain.
 
 ```bash
 cd backend-core
@@ -398,22 +423,23 @@ cd ..
 
 `sqlc` reads `backend-core/sqlc.yaml` and writes `backend-core/internal/database`. `mockgen` runs from the `//go:generate` lines in `internal/database/generate.go` and `internal/mlclient/client.go`. Their versions match the headers of the generated files and `go.uber.org/mock` in `go.mod`.
 
-`scripts/ci-go` fails when the installed staticcheck or gosec is not exactly the version above.
+`scripts/ci-go` fails when the installed staticcheck or gosec is not exactly the version above; `scripts/ci-gen` does the same for sqlc and mockgen.
 
 ### Check scripts
 
-`scripts/` holds check-only scripts that mirror the jobs in [`.github/workflows/ci.yaml`](.github/workflows/ci.yaml). They do not run formatters in write mode and do not install packages. Run them from any directory:
+`scripts/` holds check-only scripts that mirror the jobs in [`.github/workflows/ci.yaml`](.github/workflows/ci.yaml). They do not run formatters in write mode and do not install packages into the project (`ci-scan` keeps its pip-audit venv in its own cache). Run them from any directory:
 
 | Script | What it runs |
 | --- | --- |
-| `scripts/check-versions` | Fails when a Dockerfile base-image tag differs from the `go.mod` `toolchain` line, `.nvmrc`, or `.python-version`; when a `setup-go`, `setup-node`, or `setup-python` step in `ci.yaml` does not read exactly those files; or when the staticcheck or gosec version in `ci.yaml` differs from the pin in `scripts/ci-go`. |
+| `scripts/check-versions` | Fails when a Dockerfile base-image tag differs from the `go.mod` `toolchain` line, `.nvmrc`, or `.python-version`; when a `setup-go`, `setup-node`, or `setup-python` step in `ci.yaml` does not read exactly those files; when the staticcheck or gosec version in `ci.yaml` differs from the pin in `scripts/ci-go`, or the sqlc or mockgen version from the pin in `scripts/ci-gen`; or when a `newTag` in `k8s/base/kustomization.yaml` differs from `VERSION`. |
 | `scripts/ci-go` | gofmt check, `go vet`, staticcheck, gosec, `go test -cover`, and a build of `./cmd/api`. Needs Docker for Testcontainers. |
 | `scripts/ci-ml` | `black --check`, flake8, and pytest, inside an active virtualenv or `service-ml/.venv`. |
 | `scripts/ci-web` | `npm run format:check` (Prettier), `npm run lint` (ESLint), `npm run typecheck` (`tsc --noEmit`), `npm test` (Vitest), and `npm run build`. Needs `frontend/node_modules` from `npm ci`. |
-| `scripts/ci-gen` | Regenerates sqlc code and mocks in place, then fails if `backend-core/internal/database` or `backend-core/internal/mlclient` differs from the Git index or has untracked files. CI does not run this step. |
+| `scripts/ci-gen` | Regenerates sqlc code and mocks in place, then fails if `backend-core/internal/database` or `backend-core/internal/mlclient` differs from the Git index or has untracked files. CI job `backend-generated`. |
 | `scripts/ci-all` | `check-versions`, `ci-gen`, `ci-go`, `ci-ml`, and `ci-web` in that order. |
+| `scripts/ci-scan` | The scan jobs of CI (see [CI / CD](#ci--cd)): gitleaks, hadolint, actionlint, kubeconform, govulncheck, `npm audit`, pip-audit; `--images` adds the trivy image scans. Needs Docker and the network; not part of `ci-all`. Installs pip-audit into a venv and caches the trivy database under `~/.cache/remedylog-ci`. |
 
-The build steps in `ci-go` and `ci-web` and the whole of `ci-gen` go beyond what CI checks today.
+The build steps in `ci-go` and `ci-web` have no CI step of their own; the `images` job builds the API and the SPA inside their Dockerfiles.
 
 ### Go backend
 
