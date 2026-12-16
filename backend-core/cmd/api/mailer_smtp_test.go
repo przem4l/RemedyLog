@@ -563,61 +563,92 @@ func TestSMTPSendHonoursContextDeadline(t *testing.T) {
 // deadline, so the connection deadline cannot end the session) closes the
 // connection at once, send returns context.Canceled, and the cancel
 // callback has finished by the time send returns.
+//
+// The fake server reports ready once it has accepted (plain) or finished
+// the handshake (implicit TLS), which can be before DialContext returns on
+// the client. A cancel in that window ends the dial itself: session returns
+// before it registers the callback, so there is nothing to wait for. Such
+// an attempt is retried; one where the callback ran is checked.
 func TestSMTPSendHonoursContextCancel(t *testing.T) {
 	for _, mode := range []string{"plain", "implicit tls"} {
 		t.Run(mode, func(t *testing.T) {
-			opts := fakeSMTPOptions{silent: true}
-			cfg := smtpConfig{host: "127.0.0.1", port: "0", from: "noreply@remedylog.local"}
-			var cert testCert
-			if mode == "implicit tls" {
-				cert = newTestCert(t)
-				opts.cert, opts.implicitTLS = &cert, true
-				cfg.host, cfg.tlsMode = fakeSMTPHost, smtpTLSImplicit
-			}
-			srv := startFakeSMTP(t, opts)
-			m := newSMTPMailerFromConfig(cfg)
-			m.dialAddr = srv.addr
-			if opts.cert != nil {
-				m.rootCAs = cert.pool
-			}
-			// Without the cancel callback the session would end only at
-			// this timeout.
-			m.timeout = 5 * time.Second
-			var callbackDone atomic.Bool
-			m.afterCancelClose = func() {
-				time.Sleep(200 * time.Millisecond)
-				callbackDone.Store(true)
-			}
-
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			go func() {
-				select {
-				case <-srv.ready:
-					cancel()
-				case <-time.After(5 * time.Second):
+			const attempts = 20
+			for i := range attempts {
+				if smtpCancelAttempt(t, mode) {
+					return
 				}
-			}()
-			start := time.Now()
-			err := m.SendTicketNotice(ctx, "tech@example.com", "s", "b")
-			elapsed := time.Since(start)
-			if !callbackDone.Load() {
-				t.Error("send returned while the cancel callback was still running")
-			}
-			if !errors.Is(err, context.Canceled) {
-				t.Fatalf("err = %v, want context.Canceled", err)
-			}
-			if elapsed > 2*time.Second {
-				t.Fatalf("send returned after %v", elapsed)
-			}
-			if !waitClosed(srv, 2*time.Second) {
-				t.Fatal("connection still open after send returned")
-			}
-			if n := srv.last().bytesAfterHandshake; n != 0 {
-				t.Errorf("client wrote %d bytes after the handshake (TLS close_notify); cancel must close the TCP connection directly", n)
+				if i == attempts-1 {
+					t.Fatalf("the cancel callback never ran in %d attempts; every cancel ended the dial", attempts)
+				}
 			}
 		})
 	}
+}
+
+// smtpCancelAttempt runs one cancelled send and reports whether the cancel
+// callback ran. It fails the test when send returned before a started
+// callback finished.
+func smtpCancelAttempt(t *testing.T, mode string) bool {
+	t.Helper()
+	opts := fakeSMTPOptions{silent: true}
+	cfg := smtpConfig{host: "127.0.0.1", port: "0", from: "noreply@remedylog.local"}
+	var cert testCert
+	if mode == "implicit tls" {
+		cert = newTestCert(t)
+		opts.cert, opts.implicitTLS = &cert, true
+		cfg.host, cfg.tlsMode = fakeSMTPHost, smtpTLSImplicit
+	}
+	srv := startFakeSMTP(t, opts)
+	m := newSMTPMailerFromConfig(cfg)
+	m.dialAddr = srv.addr
+	if opts.cert != nil {
+		m.rootCAs = cert.pool
+	}
+	// Without the cancel callback the session would end only at
+	// this timeout.
+	m.timeout = 5 * time.Second
+	var callbackStarted, callbackDone atomic.Bool
+	m.afterCancelClose = func() {
+		callbackStarted.Store(true)
+		time.Sleep(200 * time.Millisecond)
+		callbackDone.Store(true)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		select {
+		case <-srv.ready:
+			cancel()
+		case <-time.After(5 * time.Second):
+		}
+	}()
+	start := time.Now()
+	err := m.SendTicketNotice(ctx, "tech@example.com", "s", "b")
+	elapsed := time.Since(start)
+	doneAtReturn := callbackDone.Load()
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	if elapsed > 2*time.Second {
+		t.Fatalf("send returned after %v", elapsed)
+	}
+	// A callback registered before the cancel starts right after it; a
+	// send that did not wait for it returns before it has started.
+	time.Sleep(50 * time.Millisecond)
+	if !callbackStarted.Load() {
+		return false
+	}
+	if !doneAtReturn {
+		t.Fatal("send returned while the cancel callback was still running")
+	}
+	if !waitClosed(srv, 2*time.Second) {
+		t.Fatal("connection still open after send returned")
+	}
+	if n := srv.last().bytesAfterHandshake; n != 0 {
+		t.Errorf("client wrote %d bytes after the handshake (TLS close_notify); cancel must close the TCP connection directly", n)
+	}
+	return true
 }
 
 func TestSMTPSendHasDefaultTimeout(t *testing.T) {
