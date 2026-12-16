@@ -123,6 +123,14 @@ export function createApiClient(
   }
 
   let refreshInFlight: Promise<boolean> | null = null;
+  const sessionEndedListeners = new Set<() => void>();
+
+  function onSessionEnded(listener: () => void): () => void {
+    sessionEndedListeners.add(listener);
+    return () => {
+      sessionEndedListeners.delete(listener);
+    };
+  }
 
   async function refreshSession(): Promise<boolean> {
     if (!refreshInFlight) {
@@ -146,6 +154,9 @@ export function createApiClient(
     if (!res.ok) {
       if (res.status === 401) {
         store.clear();
+        for (const listener of sessionEndedListeners) {
+          listener();
+        }
         return false;
       }
       throw await parseError(res);
@@ -254,6 +265,8 @@ export function createApiClient(
     },
 
     passwordPolicy,
+
+    onSessionEnded,
 
     async forgotPassword(email: string): Promise<ForgotPasswordResponse> {
       return request<ForgotPasswordResponse>("/api/users/forgot-password", {

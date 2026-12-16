@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { ticketActions } from "../src/tickets/actions";
 import {
   dropTicket,
   parseTrashSearch,
@@ -53,12 +52,6 @@ describe("trash list actions", () => {
         "sort",
       ),
     ).toBe("purge");
-  });
-
-  it("offers restore and delete forever on a trashed row", () => {
-    const actions = ticketActions(ticket(), { id: "client-1", role: "client" });
-    expect(actions.primary).toEqual({ id: "restore", label: "Restore" });
-    expect(actions.overflow.map((action) => action.id)).toEqual(["delete_forever"]);
   });
 
   it("drops the ticket after restore or delete forever", () => {

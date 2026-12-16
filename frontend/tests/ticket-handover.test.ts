@@ -93,7 +93,6 @@ describe("handovers page create flow", () => {
     const created = handover("h1", "ok");
     const createHandover = vi.fn().mockResolvedValue(created);
     const listPending = vi.fn().mockResolvedValue([created]);
-    const listAll = vi.fn();
     await expect(
       requestHandoverFromList({
         ticketId: "ok",
@@ -105,7 +104,6 @@ describe("handovers page create flow", () => {
     ).resolves.toEqual({ created: true, mine: [created] });
     expect(createHandover).toHaveBeenCalledWith("ok", "mid-1", "need backup");
     expect(listPending).toHaveBeenCalledOnce();
-    expect(listAll).not.toHaveBeenCalled();
   });
 
   it("reloads all pending after create when the viewer can list them", async () => {

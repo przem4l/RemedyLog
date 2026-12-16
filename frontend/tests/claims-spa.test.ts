@@ -84,7 +84,7 @@ describe("claims: where the SPA keeps tokens", () => {
 });
 
 describe("claims: queue polling", () => {
-  it("polls the queue every 20 seconds (README Console)", () => {
+  it("sets the queue poll interval to the README's 20 seconds", () => {
     expect(queuePollMs).toBe(20_000);
   });
 });

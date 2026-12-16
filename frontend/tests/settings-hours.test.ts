@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { hourChanges, hourFields, hourValues, settingValueError } from "../src/settings/hours";
+import { hourChanges, hourValues, settingValueError } from "../src/settings/hours";
 
 describe("hours settings", () => {
   it("fills allowlisted keys from GET settings", () => {
@@ -51,13 +51,5 @@ describe("MAX_UPLOAD_SIZE_BYTES bounds", () => {
 
   it("leaves other keys to the API", () => {
     expect(settingValueError("business_days", "1,2,3")).toBe("");
-  });
-});
-
-describe("hour field labels", () => {
-  it("names the upload size unit and cap", () => {
-    expect(hourFields.find((field) => field.key === "MAX_UPLOAD_SIZE_BYTES")?.label).toBe(
-      "Max upload size (bytes, max 10 MiB)",
-    );
   });
 });

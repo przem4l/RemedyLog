@@ -14,6 +14,7 @@ import (
 	"github.com/przem4l/remedylog/internal/auth"
 	"github.com/przem4l/remedylog/internal/blob"
 	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/database/dbmock"
 	"go.uber.org/mock/gomock"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -23,7 +24,7 @@ import (
 // own type and disposition.
 func TestAPISecurityHeaders(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	db := database.NewMockQuerier(ctrl)
+	db := dbmock.NewMockQuerier(ctrl)
 	store := blob.NewDirStore(t.TempDir())
 	if err := store.Put(t.Context(), "obj.png", strings.NewReader("png-bytes")); err != nil {
 		t.Fatal(err)

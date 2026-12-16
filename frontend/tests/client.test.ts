@@ -236,8 +236,12 @@ describe("createApiClient", () => {
         : jsonResponse(401, { error: "Unauthorized" }),
     );
 
+    const sessionEnded = vi.fn();
+    client.onSessionEnded(sessionEnded);
+
     await expect(client.me()).rejects.toMatchObject({ status });
     expect(store.getRefresh()).toBe("valid-refresh");
+    expect(sessionEnded).not.toHaveBeenCalled();
   });
 
   it("preserves refresh credentials after a network error", async () => {
@@ -248,8 +252,12 @@ describe("createApiClient", () => {
       return jsonResponse(401, { error: "Unauthorized" });
     });
 
+    const sessionEnded = vi.fn();
+    client.onSessionEnded(sessionEnded);
+
     await expect(client.me()).rejects.toThrow("Failed to fetch");
     expect(store.getRefresh()).toBe("valid-refresh");
+    expect(sessionEnded).not.toHaveBeenCalled();
   });
 
   it("clears the session when refresh is unauthorized", async () => {
@@ -261,6 +269,86 @@ describe("createApiClient", () => {
     await expect(client.me()).rejects.toMatchObject({ status: 401 });
     expect(store.getRefresh()).toBeNull();
     expect(store.getAccess()).toBeNull();
+  });
+
+  it("reports the ended session once when refresh is unauthorized", async () => {
+    const store = memoryStore();
+    store.setAccess("expired");
+    store.setRefresh("revoked-refresh");
+    const client = createApiClient(store, async () => jsonResponse(401, { error: "Unauthorized" }));
+    const sessionEnded = vi.fn();
+    client.onSessionEnded(sessionEnded);
+
+    await Promise.allSettled([client.me(), client.listTickets()]);
+    await expect(client.me()).rejects.toMatchObject({ status: 401 });
+
+    expect(sessionEnded).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops reporting to an unsubscribed listener", async () => {
+    const store = memoryStore();
+    store.setRefresh("revoked-refresh");
+    const client = createApiClient(store, async () => jsonResponse(401, { error: "Unauthorized" }));
+    const sessionEnded = vi.fn();
+    client.onSessionEnded(sessionEnded)();
+
+    await expect(client.me()).rejects.toMatchObject({ status: 401 });
+    expect(sessionEnded).not.toHaveBeenCalled();
+  });
+
+  it("revokes the refresh token on logout and clears the store", async () => {
+    const store = memoryStore();
+    store.setAccess("access");
+    store.setRefresh("refresh-1");
+    const calls: string[] = [];
+    const client = createApiClient(store, async (input, init) => {
+      calls.push(`${init?.method ?? "GET"} ${String(input)} ${authHeader(init)}`);
+      return new Response(null, { status: 204 });
+    });
+
+    await client.logout();
+
+    expect(calls).toEqual(["POST /api/revoke Bearer refresh-1"]);
+    expect(store.getAccess()).toBeNull();
+    expect(store.getRefresh()).toBeNull();
+  });
+
+  it("clears the store on logout even when revoke fails", async () => {
+    const store = memoryStore();
+    store.setAccess("access");
+    store.setRefresh("refresh-1");
+    const client = createApiClient(store, async () => {
+      throw new TypeError("Failed to fetch");
+    });
+
+    await expect(client.logout()).rejects.toThrow("Failed to fetch");
+    expect(store.getAccess()).toBeNull();
+    expect(store.getRefresh()).toBeNull();
+  });
+
+  it("changes the password with snake_case fields and stores the new session", async () => {
+    const store = memoryStore();
+    let body: unknown;
+    let auth: string | null = "unset";
+    const client = createApiClient(store, async (input, init) => {
+      expect(String(input)).toBe("/api/users/change-password");
+      expect(init?.method).toBe("POST");
+      body = JSON.parse(String(init?.body));
+      auth = authHeader(init);
+      return jsonResponse(200, {
+        token: "access-new",
+        refresh_token: "refresh-new",
+        user: { id: "1", email: "a@b.c", role: "client" },
+      });
+    });
+
+    const session = await client.changePassword("a@b.c", "old-pass", "new-pass");
+
+    expect(body).toEqual({ email: "a@b.c", old_password: "old-pass", new_password: "new-pass" });
+    expect(auth).toBeNull();
+    expect(session.user.email).toBe("a@b.c");
+    expect(store.getAccess()).toBe("access-new");
+    expect(store.getRefresh()).toBe("refresh-new");
   });
 
   it("surfaces API error text", async () => {

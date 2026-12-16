@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -22,7 +23,7 @@ func createStaffUser(t *testing.T, db *sql.DB, queries *Queries, role string) Us
 
 // TestBreachedFilterExcludesTerminalTickets pins the queue "breached" filter
 // to the capacity analytics definition on every list query that carries it:
-// non-terminal, not suspended, sla_deadline in the past.
+// non-terminal, not suspended, sla_deadline set and in the past.
 func TestBreachedFilterExcludesTerminalTickets(t *testing.T) {
 	db, queries := openIntegrationDB(t)
 	ctx := context.Background()
@@ -53,6 +54,7 @@ func TestBreachedFilterExcludesTerminalTickets(t *testing.T) {
 	_ = newTicket("closed overdue", "Closed", past, false)
 	_ = newTicket("suspended overdue", "Open", past, true)
 	_ = newTicket("in progress not due", "Open", future, false)
+	_ = newTicket("in progress no deadline", "Open", sql.NullTime{}, false)
 
 	lists := map[string]func() ([]Ticket, error){
 		"GetAllTickets": func() ([]Ticket, error) {
@@ -309,4 +311,321 @@ func TestSuspendedAtCompareAndSet(t *testing.T) {
 			t.Fatalf("unassign of an unassigned ticket error = %v, want sql.ErrNoRows", err)
 		}
 	})
+}
+
+// guardRow is the stored state of a fixture ticket for TestConditionalUpdateGuards.
+type guardRow struct {
+	assignee  string // "", "tech" or "other"
+	status    string // "" = Open
+	suspended bool
+	deleted   bool
+}
+
+// TestConditionalUpdateGuards walks the guard parts of every conditional
+// ticket UPDATE: per query, one row where every guard part holds (the update
+// applies) and one row per guard part where exactly that part fails (no row
+// matches and the stored row is unchanged). The CAS columns of the SLA
+// updates are covered by TestSuspendedAtCompareAndSet, the terminal status
+// of TransferAssignedTicket by TestTransferAssignedTicketSkipsTerminal.
+func TestConditionalUpdateGuards(t *testing.T) {
+	db, queries := openIntegrationDB(t)
+	ctx := context.Background()
+	owner := CreateRandomUser(t, queries)
+	stranger := CreateRandomUser(t, queries)
+	users := map[string]uuid.UUID{
+		"tech":  createStaffUser(t, db, queries, "junior").ID,
+		"other": createStaffUser(t, db, queries, "mid").ID,
+	}
+	third := uuid.NullUUID{UUID: createStaffUser(t, db, queries, "senior").ID, Valid: true}
+	tech := uuid.NullUUID{UUID: users["tech"], Valid: true}
+	newDeadline := sql.NullTime{Time: time.Date(2031, time.March, 3, 12, 0, 0, 0, time.UTC), Valid: true}
+
+	shape := func(t *testing.T, r guardRow) Ticket {
+		t.Helper()
+		ticket, err := queries.CreateTicket(ctx, CreateTicketParams{
+			Title: "guard", Description: "d", UserID: owner.ID, Category: "Hardware", Priority: "Medium",
+			SlaDeadline: sql.NullTime{Time: time.Date(2031, time.March, 3, 10, 0, 0, 0, time.UTC), Valid: true},
+		})
+		if err != nil {
+			t.Fatalf("create: %v", err)
+		}
+		var assignee uuid.NullUUID
+		if r.assignee != "" {
+			assignee = uuid.NullUUID{UUID: users[r.assignee], Valid: true}
+		}
+		if r.status == "" {
+			r.status = "Open"
+		}
+		var suspendedAt, deletedAt sql.NullTime
+		if r.suspended {
+			suspendedAt = sql.NullTime{Time: time.Date(2031, time.March, 2, 9, 0, 0, 0, time.UTC), Valid: true}
+		}
+		if r.deleted {
+			deletedAt = sql.NullTime{Time: time.Now(), Valid: true}
+		}
+		// updated_at is set in the past so an applied update, which writes
+		// NOW(), always moves it forward.
+		if _, err := db.Exec(`UPDATE tickets SET assigned_to = $2, status = $3, is_suspended = $4, suspended_at = $5, deleted_at = $6,
+			updated_at = $7 WHERE id = $1`,
+			ticket.ID, assignee, r.status, r.suspended, suspendedAt, deletedAt, time.Date(2020, time.January, 1, 0, 0, 0, 0, time.UTC)); err != nil {
+			t.Fatalf("shape: %v", err)
+		}
+		got, err := queries.GetTicketById(ctx, ticket.ID)
+		if err != nil {
+			t.Fatalf("load: %v", err)
+		}
+		return got
+	}
+
+	// call runs the query against the row as read; the CAS parameters echo
+	// the read values so only the guard under test can fail.
+	type call func(tk Ticket) error
+	one := func(_ Ticket, err error) error { return err }
+	calls := map[string]call{
+		"AssignTicket": func(tk Ticket) error {
+			return one(queries.AssignTicket(ctx, AssignTicketParams{ID: tk.ID, AssignedTo: tech}))
+		},
+		"SuspendTicket": func(tk Ticket) error {
+			return one(queries.SuspendTicket(ctx, SuspendTicketParams{ID: tk.ID, AssignedTo: tech}))
+		},
+		"ResumeTicket": func(tk Ticket) error {
+			return one(queries.ResumeTicket(ctx, ResumeTicketParams{ID: tk.ID, AssignedTo: tech, SlaDeadline: newDeadline,
+				ExpectedSuspendedAt: tk.SuspendedAt, ExpectedSlaDeadline: tk.SlaDeadline}))
+		},
+		"UnassignTicketOwner": func(tk Ticket) error {
+			return one(queries.UnassignTicketOwner(ctx, UnassignTicketOwnerParams{ID: tk.ID, AssignedTo: tech, SlaDeadline: newDeadline,
+				ExpectedSuspendedAt: tk.SuspendedAt, ExpectedSlaDeadline: tk.SlaDeadline}))
+		},
+		"UnassignTicketAdmin": func(tk Ticket) error {
+			return one(queries.UnassignTicketAdmin(ctx, UnassignTicketAdminParams{ID: tk.ID, SlaDeadline: newDeadline,
+				ExpectedSuspendedAt: tk.SuspendedAt, ExpectedSlaDeadline: tk.SlaDeadline}))
+		},
+		"ForceAssignTicket": func(tk Ticket) error {
+			return one(queries.ForceAssignTicket(ctx, ForceAssignTicketParams{ID: tk.ID, AssignedTo: third, SlaDeadline: newDeadline,
+				ExpectedSuspendedAt: tk.SuspendedAt, ExpectedSlaDeadline: tk.SlaDeadline}))
+		},
+		"TransferAssignedTicket": func(tk Ticket) error {
+			return one(queries.TransferAssignedTicket(ctx, TransferAssignedTicketParams{ID: tk.ID, AssignedTo: third, FromUser: tech,
+				SlaDeadline: newDeadline, ExpectedSuspendedAt: tk.SuspendedAt, ExpectedSlaDeadline: tk.SlaDeadline}))
+		},
+		"ResolveTicket": func(tk Ticket) error {
+			return one(queries.ResolveTicket(ctx, ResolveTicketParams{ID: tk.ID, AssignedTo: tech}))
+		},
+		"ClientApproveTicket": func(tk Ticket) error {
+			return one(queries.ClientApproveTicket(ctx, ClientApproveTicketParams{ID: tk.ID, UserID: owner.ID}))
+		},
+		"ClientApproveTicket by another user": func(tk Ticket) error {
+			return one(queries.ClientApproveTicket(ctx, ClientApproveTicketParams{ID: tk.ID, UserID: stranger.ID}))
+		},
+		"CloseTicket": func(tk Ticket) error {
+			return one(queries.CloseTicket(ctx, tk.ID))
+		},
+		"SoftDeleteTicket": func(tk Ticket) error {
+			return one(queries.SoftDeleteTicket(ctx, SoftDeleteTicketParams{ID: tk.ID, DeletedBy: uuid.NullUUID{UUID: owner.ID, Valid: true}}))
+		},
+		"RestoreTicket": func(tk Ticket) error {
+			return one(queries.RestoreTicket(ctx, tk.ID))
+		},
+	}
+
+	terminal := []string{"Solved", "Client Approved", "Closed"}
+	type guardCase struct {
+		name    string
+		query   string
+		row     guardRow
+		applies bool
+	}
+	var cases []guardCase
+	ok := func(query string, row guardRow) {
+		cases = append(cases, guardCase{query + " applies", query, row, true})
+	}
+	refused := func(query, guard string, row guardRow) {
+		cases = append(cases, guardCase{query + " refused: " + guard, query, row, false})
+	}
+	refusedTerminal := func(query string, row guardRow) {
+		for _, s := range terminal {
+			r := row
+			r.status = s
+			refused(query, "status "+s, r)
+		}
+	}
+	deleted := func(r guardRow) guardRow { r.deleted = true; return r }
+
+	running := guardRow{assignee: "tech"}
+	paused := guardRow{assignee: "tech", suspended: true}
+	unassigned := guardRow{}
+
+	ok("AssignTicket", unassigned)
+	refused("AssignTicket", "already assigned", guardRow{assignee: "other"})
+	refused("AssignTicket", "deleted", deleted(unassigned))
+
+	ok("SuspendTicket", running)
+	refused("SuspendTicket", "assigned to another user", guardRow{assignee: "other"})
+	refused("SuspendTicket", "already suspended", paused)
+	refusedTerminal("SuspendTicket", running)
+	refused("SuspendTicket", "deleted", deleted(running))
+
+	ok("ResumeTicket", paused)
+	refused("ResumeTicket", "assigned to another user", guardRow{assignee: "other", suspended: true})
+	refused("ResumeTicket", "not suspended", running)
+	refused("ResumeTicket", "deleted", deleted(paused))
+
+	ok("UnassignTicketOwner", running)
+	refused("UnassignTicketOwner", "moved to another user", guardRow{assignee: "other"})
+	refusedTerminal("UnassignTicketOwner", running)
+	refused("UnassignTicketOwner", "deleted", deleted(running))
+
+	ok("UnassignTicketAdmin", running)
+	refused("UnassignTicketAdmin", "unassigned", unassigned)
+	refusedTerminal("UnassignTicketAdmin", running)
+	refused("UnassignTicketAdmin", "deleted", deleted(running))
+
+	ok("ForceAssignTicket", running)
+	refusedTerminal("ForceAssignTicket", running)
+	refused("ForceAssignTicket", "deleted", deleted(running))
+
+	ok("TransferAssignedTicket", running)
+	refused("TransferAssignedTicket", "from_user mismatch", guardRow{assignee: "other"})
+	refused("TransferAssignedTicket", "deleted", deleted(running))
+
+	ok("ResolveTicket", running)
+	refused("ResolveTicket", "assigned to another user", guardRow{assignee: "other"})
+	refusedTerminal("ResolveTicket", running)
+	refused("ResolveTicket", "suspended", paused)
+	refused("ResolveTicket", "deleted", deleted(running))
+
+	solved := guardRow{assignee: "tech", status: "Solved"}
+	ok("ClientApproveTicket", solved)
+	refused("ClientApproveTicket by another user", "user_id is not the owner", solved)
+	for _, s := range []string{"Open", "Client Approved", "Closed"} {
+		refused("ClientApproveTicket", "status "+s, guardRow{assignee: "tech", status: s})
+	}
+	refused("ClientApproveTicket", "deleted", deleted(solved))
+
+	approved := guardRow{assignee: "tech", status: "Client Approved"}
+	ok("CloseTicket", approved)
+	for _, s := range []string{"Open", "Solved", "Closed"} {
+		refused("CloseTicket", "status "+s, guardRow{assignee: "tech", status: s})
+	}
+	refused("CloseTicket", "deleted", deleted(approved))
+
+	ok("SoftDeleteTicket", running)
+	refused("SoftDeleteTicket", "already deleted", deleted(running))
+
+	ok("RestoreTicket", deleted(running))
+	refused("RestoreTicket", "not deleted", running)
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			before := shape(t, tc.row)
+			err := calls[tc.query](before)
+			after, lerr := queries.GetTicketById(ctx, before.ID)
+			if lerr != nil {
+				t.Fatalf("reload: %v", lerr)
+			}
+			if tc.applies {
+				if err != nil {
+					t.Fatalf("error = %v, want the update to apply", err)
+				}
+				if !after.UpdatedAt.After(before.UpdatedAt) {
+					t.Fatalf("updated_at %v not advanced: row not written", after.UpdatedAt)
+				}
+				return
+			}
+			if !errors.Is(err, sql.ErrNoRows) {
+				t.Fatalf("error = %v, want sql.ErrNoRows", err)
+			}
+			if !reflect.DeepEqual(before, after) {
+				t.Fatalf("refused update changed the row:\nbefore %+v\nafter  %+v", before, after)
+			}
+		})
+	}
+
+	// UpdateTicketSLADeadline is :exec, so a refused update is visible only
+	// as an unchanged row. Its filter matches
+	// ListUnassignedActiveTicketsByPriority.
+	t.Run("UpdateTicketSLADeadline", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			row     guardRow
+			applies bool
+		}{
+			{"applies", unassigned, true},
+			{"refused: assigned", running, false},
+			{"refused: status Solved", guardRow{status: "Solved"}, false},
+			{"refused: status Client Approved", guardRow{status: "Client Approved"}, false},
+			{"refused: status Closed", guardRow{status: "Closed"}, false},
+			{"refused: deleted", deleted(unassigned), false},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				before := shape(t, tc.row)
+				if err := queries.UpdateTicketSLADeadline(ctx, UpdateTicketSLADeadlineParams{ID: before.ID, SlaDeadline: newDeadline}); err != nil {
+					t.Fatalf("update: %v", err)
+				}
+				after, err := queries.GetTicketById(ctx, before.ID)
+				if err != nil {
+					t.Fatalf("reload: %v", err)
+				}
+				if tc.applies {
+					if !after.SlaDeadline.Time.Equal(newDeadline.Time) {
+						t.Fatalf("sla_deadline = %v, want %v", after.SlaDeadline.Time, newDeadline.Time)
+					}
+					return
+				}
+				if !reflect.DeepEqual(before, after) {
+					t.Fatalf("refused update changed the row:\nbefore %+v\nafter  %+v", before, after)
+				}
+			})
+		}
+	})
+}
+
+// TestHandoverStatusGuards: both handover status updates change only a
+// Pending handover; a resolved one keeps its status.
+func TestHandoverStatusGuards(t *testing.T) {
+	db, queries := openIntegrationDB(t)
+	ctx := context.Background()
+	owner := CreateRandomUser(t, queries)
+	from := createStaffUser(t, db, queries, "junior")
+	to := createStaffUser(t, db, queries, "mid")
+	ticket := CreateRandomTicket(t, queries, owner.ID)
+
+	updates := map[string]func(id uuid.UUID, status string) (TicketHandover, error){
+		"UpdateHandoverStatus": func(id uuid.UUID, status string) (TicketHandover, error) {
+			return queries.UpdateHandoverStatus(ctx, UpdateHandoverStatusParams{ID: id, Status: status})
+		},
+		"UpdateHandoverStatusAdmin": func(id uuid.UUID, status string) (TicketHandover, error) {
+			return queries.UpdateHandoverStatusAdmin(ctx, UpdateHandoverStatusAdminParams{ID: id, Status: status})
+		},
+	}
+	for name, update := range updates {
+		for _, stored := range []string{"Pending", "Accepted", "Rejected", "Cancelled"} {
+			t.Run(name+" from "+stored, func(t *testing.T) {
+				h, err := queries.CreateHandover(ctx, CreateHandoverParams{ID: uuid.New(), TicketID: ticket.ID, FromUser: from.ID, ToUser: to.ID})
+				if err != nil {
+					t.Fatalf("create handover: %v", err)
+				}
+				if _, err := db.Exec(`UPDATE ticket_handovers SET status = $2 WHERE id = $1`, h.ID, stored); err != nil {
+					t.Fatalf("set status: %v", err)
+				}
+				before, _ := queries.GetHandover(ctx, h.ID)
+				// Accepting an Accepted handover is refused too: the guard is
+				// on the stored status, not on a change.
+				_, err = update(h.ID, "Accepted")
+				after, _ := queries.GetHandover(ctx, h.ID)
+				if stored == "Pending" {
+					if err != nil || after.Status != "Accepted" {
+						t.Fatalf("update = %v, status %q; want Accepted", err, after.Status)
+					}
+					return
+				}
+				if !errors.Is(err, sql.ErrNoRows) {
+					t.Fatalf("error = %v, want sql.ErrNoRows", err)
+				}
+				if !reflect.DeepEqual(before, after) {
+					t.Fatalf("refused update changed the handover:\nbefore %+v\nafter  %+v", before, after)
+				}
+			})
+		}
+	}
 }

@@ -13,7 +13,7 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 )
 
-//go:generate mockgen -source=client.go -destination=mock_mlclient.go -package=mlclient
+//go:generate mockgen -source=client.go -destination=mlmock/mock_mlclient.go -package=mlmock
 
 type MLClient interface {
 	CategorizeTicket(ctx context.Context, title, description string) (CategorizeResponse, error)

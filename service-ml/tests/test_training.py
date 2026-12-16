@@ -2,6 +2,7 @@ import os
 import tempfile
 
 import joblib
+from sklearn.pipeline import Pipeline
 
 from app.train import train_model
 
@@ -16,7 +17,6 @@ def test_train_model():
 
         model = joblib.load(model_path)
 
-        assert hasattr(model, "predict")
+        assert isinstance(model, Pipeline)
         prediction = model.predict(["Cannot connect to the office wifi network"])[0]
-        assert isinstance(prediction, str)
-        assert "Network" in prediction
+        assert prediction == "Network:Wifi"

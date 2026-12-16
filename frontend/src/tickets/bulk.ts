@@ -1,4 +1,6 @@
 import { ApiError } from "../api/client";
+import type { Ticket } from "../types/api";
+import { canTrashTicket, hasTrashableTicket } from "./access";
 
 export type BulkTicketResult = {
   ok: string[];
@@ -68,4 +70,35 @@ export async function runConfirmedBulkCalls(
 export function dropBulkSuccess<T extends { id: string }>(items: T[], okIds: string[]): T[] {
   const done = new Set(okIds);
   return items.filter((item) => !done.has(item.id));
+}
+
+type Viewer = { id: string; role: string };
+
+/** Queue rows the viewer may pick for bulk trash (owner or senior+; the API still guards each call). */
+export function trashableTicketIds(tickets: readonly Ticket[], viewer: Viewer): string[] {
+  return tickets.filter((ticket) => canTrashTicket(ticket, viewer)).map((ticket) => ticket.id);
+}
+
+export type BulkSettlement<T> = {
+  remaining: T[];
+  endPicking: boolean;
+};
+
+/** After queue bulk trash: drop moved rows; leave picking mode once nothing trashable remains. */
+export function settleQueueBulkTrash(
+  tickets: Ticket[],
+  okIds: string[],
+  viewer: Viewer,
+): BulkSettlement<Ticket> {
+  const remaining = dropBulkSuccess(tickets, okIds);
+  return { remaining, endPicking: !hasTrashableTicket(remaining, viewer) };
+}
+
+/** After trash bulk restore/delete: drop handled rows; leave picking mode once the list is empty. */
+export function settleTrashBulk<T extends { id: string }>(
+  tickets: T[],
+  okIds: string[],
+): BulkSettlement<T> {
+  const remaining = dropBulkSuccess(tickets, okIds);
+  return { remaining, endPicking: remaining.length === 0 };
 }

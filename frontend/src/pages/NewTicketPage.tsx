@@ -16,10 +16,13 @@ import {
 } from "../tickets/attachments";
 import {
   applyCategorySuggestion,
+  categoryFromSuggestion,
   clipForSuggest,
+  loadCategorySuggestion,
   matchesSuggestion,
   readyForSuggest,
   subcategoriesFor,
+  subcategoryForCreate,
   suggestDebounceMs,
   suggestionHintText,
   suggestionIsWeak,
@@ -59,22 +62,19 @@ export function NewTicketPage() {
 
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      void client
-        .suggestCategory(title.trim(), clipForSuggest(description))
-        .then((next) => {
-          if (cancelled) {
-            return;
-          }
-          setSuggestion(next);
-          if (!userPicked.current) {
-            const applied = applyCategorySuggestion(next);
-            setCategory(applied.category);
-            setSubcategory(applied.subcategory);
-          }
-        })
-        .catch(() => {
-          // ML failure must not block create.
-        });
+      void loadCategorySuggestion(() =>
+        client.suggestCategory(title.trim(), clipForSuggest(description)),
+      ).then((next) => {
+        if (cancelled || !next) {
+          return;
+        }
+        setSuggestion(next);
+        const applied = categoryFromSuggestion(next, userPicked.current);
+        if (applied) {
+          setCategory(applied.category);
+          setSubcategory(applied.subcategory);
+        }
+      });
     }, suggestDebounceMs);
 
     return () => {
@@ -124,7 +124,7 @@ export function NewTicketPage() {
         description: description.trim(),
         priority,
         category,
-        subcategory: subs.length > 0 ? subcategory : null,
+        subcategory: subcategoryForCreate(category, subcategory),
       });
       const attachFailed = await uploadAfterCreate(files, (file) =>
         client.uploadAttachment(ticket.id, file),

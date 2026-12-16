@@ -239,6 +239,14 @@ func rbacMatrixRows() []matrixRow {
 			listQuery("/api/tickets", func(f *matrixFix) string { return "assigned=" + f.id(callerJunior2).String() })),
 		r("GET /api/tickets", callerSenior, "senior sees all live", http.StatusOK, listFixture("/api/tickets?limit=100&sort=newest"),
 			listScope([]string{"own", "foreign", "foreignAssigned"}, []string{"ownTrashed", "foreignTrashed"})),
+		// mid uses the technician scope (own, assigned to it, unassigned
+		// Open); admin uses the all-live-tickets scope.
+		r("GET /api/tickets", callerMid, "mid list: technician scope", http.StatusOK, listFixture("/api/tickets?limit=100"),
+			listScope([]string{"own", "foreign"}, []string{"ownAssigned", "foreignAssigned", "foreignAssignedJunior", "ownTrashed", "foreignTrashed", "foreignTrashedAssignedJunior"})),
+		r("GET /api/tickets", callerMid, "mid assigned=<other> filter", http.StatusForbidden,
+			listQuery("/api/tickets", func(f *matrixFix) string { return "assigned=" + f.id(callerJunior).String() })),
+		r("GET /api/tickets", callerAdmin, "admin sees all live", http.StatusOK, listFixture("/api/tickets?limit=100"),
+			listScope([]string{"own", "ownAssigned", "foreign", "foreignAssigned", "foreignAssignedJunior"}, []string{"ownTrashed", "foreignTrashed", "foreignTrashedAssignedJunior"})),
 		r("GET /api/trash", callerAnon, "", http.StatusUnauthorized, fixed("/api/trash")),
 		r("GET /api/trash", callerOwner, "client sees own trash only", http.StatusOK, listFixture("/api/trash?limit=100"),
 			listScope([]string{"ownTrashed"}, []string{"foreignTrashed", "foreignTrashedAssignedJunior", "own"})),
@@ -248,6 +256,10 @@ func rbacMatrixRows() []matrixRow {
 			listQuery("/api/trash", func(f *matrixFix) string { return "user_id=" + f.id(callerClient2).String() })),
 		r("GET /api/trash", callerSenior, "senior sees all trash", http.StatusOK, listFixture("/api/trash?limit=100"),
 			listScope([]string{"ownTrashed", "foreignTrashed"}, []string{"own"})),
+		r("GET /api/trash", callerMid, "mid sees only its own trash (none)", http.StatusOK, listFixture("/api/trash?limit=100"),
+			listScope(nil, []string{"ownTrashed", "foreignTrashed", "foreignTrashedAssignedJunior", "own"})),
+		r("GET /api/trash", callerAdmin, "admin sees all trash", http.StatusOK, listFixture("/api/trash?limit=100"),
+			listScope([]string{"ownTrashed", "foreignTrashed", "foreignTrashedAssignedJunior"}, []string{"own", "foreignAssigned"})),
 
 		// Ticket read.
 		r("GET /api/tickets/{id}", callerAnon, "", http.StatusUnauthorized, onTicket(own, "", nil)),

@@ -136,3 +136,35 @@ func TestRunRefusesInvalidLogLevel(t *testing.T) {
 		t.Fatalf("run() = %v, want a LOG_LEVEL error", err)
 	}
 }
+
+// TestMaskLogAttr covers each branch of the log attribute masking.
+func TestMaskLogAttr(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		in   slog.Attr
+		want string // the masked attribute as slog prints it
+	}{
+		{"sensitive key", slog.String("refresh_token", "abc"), "refresh_token=***MASKED***"},
+		{"sensitive key with a non-string value", slog.Int("pin", 1234), "pin=***MASKED***"},
+		{"sensitive key match is exact", slog.String("token_count", "3"), "token_count=3"},
+		{"URL password", slog.String("dsn", "postgres://app:hunter2@db:5432/x"), "dsn=postgres://app:%2A%2A%2AMASKED%2A%2A%2A@db:5432/x"},
+		{"URL user without password", slog.String("dsn", "postgres://app@db:5432/x"), "dsn=postgres://app@db:5432/x"},
+		{"plain string", slog.String("path", "/api/tickets"), "path=/api/tickets"},
+		{"error value", slog.Any("error", errors.New("boom")), "error=[msg=boom]"},
+		{"error as string", slog.String("error", "boom"), "error=[msg=boom]"},
+		{"error key with another kind", slog.Int("error", 3), "error=3"},
+		{"other kind", slog.Int("status", 500), "status=500"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := maskLogAttr(nil, tc.in).String()
+			if got != tc.want {
+				t.Fatalf("maskLogAttr(%v) = %q, want %q", tc.in, got, tc.want)
+			}
+			if strings.Contains(got, "hunter2") {
+				t.Fatalf("password leaked: %q", got)
+			}
+		})
+	}
+}

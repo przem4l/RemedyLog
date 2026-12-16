@@ -37,6 +37,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [recoveryAttempt, setRecoveryAttempt] = useState(0);
   const [recoveryError, setRecoveryError] = useState("");
 
+  useEffect(() => client.onSessionEnded(() => setUser(null)), [client]);
+
   useEffect(() => {
     let cancelled = false;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;

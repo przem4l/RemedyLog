@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/database/dbmock"
 	"go.uber.org/mock/gomock"
 )
 
@@ -18,7 +19,7 @@ func TestHandlerUsersCreate(t *testing.T) {
 	cases := []struct {
 		name          string
 		reqBody       interface{}
-		setupMocks    func(db *database.MockQuerier)
+		setupMocks    func(db *dbmock.MockQuerier)
 		expectedCode  int
 		checkResponse func(t *testing.T, rec *httptest.ResponseRecorder)
 	}{
@@ -29,7 +30,7 @@ func TestHandlerUsersCreate(t *testing.T) {
 				"password": "StrongPassword1!",
 				"role":     "client",
 			},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().CreateUser(gomock.Any(), gomock.Any()).DoAndReturn(func(ctx interface{}, arg database.CreateUserParams) (database.User, error) {
 					return database.User{
 						ID:    uuid.New(),
@@ -55,7 +56,7 @@ func TestHandlerUsersCreate(t *testing.T) {
 				"password": "StrongPassword1!",
 				"role":     "client",
 			},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().CreateUser(gomock.Any(), gomock.Any()).Return(database.User{}, errors.New("db error")).Times(1)
 			},
 			expectedCode:  http.StatusInternalServerError,
@@ -68,7 +69,7 @@ func TestHandlerUsersCreate(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB}
 
@@ -140,20 +141,20 @@ func TestHandlerUsersList(t *testing.T) {
 
 	cases := []struct {
 		name         string
-		setupMocks   func(db *database.MockQuerier)
+		setupMocks   func(db *dbmock.MockQuerier)
 		expectedCode int
 		check        func(t *testing.T, rec *httptest.ResponseRecorder)
 	}{
 		{
 			name: "DB Error",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().ListUsers(gomock.Any()).Return(nil, errors.New("db error")).Times(1)
 			},
 			expectedCode: http.StatusInternalServerError,
 		},
 		{
 			name: "Success omits password and uses snake_case",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().ListUsers(gomock.Any()).Return([]database.User{
 					{
 						ID:             uuid.New(),
@@ -186,7 +187,7 @@ func TestHandlerUsersList(t *testing.T) {
 		},
 		{
 			name: "Empty list is JSON array",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().ListUsers(gomock.Any()).Return(nil, nil).Times(1)
 			},
 			expectedCode: http.StatusOK,
@@ -203,7 +204,7 @@ func TestHandlerUsersList(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB}
 
@@ -231,7 +232,7 @@ func TestHandlerUsersUpdateRole(t *testing.T) {
 		actor        database.User
 		idParam      string
 		body         interface{}
-		setupMocks   func(db *database.MockQuerier)
+		setupMocks   func(db *dbmock.MockQuerier)
 		expectedCode int
 		check        func(t *testing.T, rec *httptest.ResponseRecorder)
 	}{
@@ -240,7 +241,7 @@ func TestHandlerUsersUpdateRole(t *testing.T) {
 			actor:        admin,
 			idParam:      "not-a-uuid",
 			body:         map[string]string{"role": "junior"},
-			setupMocks:   func(db *database.MockQuerier) {},
+			setupMocks:   func(db *dbmock.MockQuerier) {},
 			expectedCode: http.StatusBadRequest,
 		},
 		{
@@ -248,7 +249,7 @@ func TestHandlerUsersUpdateRole(t *testing.T) {
 			actor:        admin,
 			idParam:      adminID.String(),
 			body:         map[string]string{"role": "junior"},
-			setupMocks:   func(db *database.MockQuerier) {},
+			setupMocks:   func(db *dbmock.MockQuerier) {},
 			expectedCode: http.StatusForbidden,
 		},
 		{
@@ -256,7 +257,7 @@ func TestHandlerUsersUpdateRole(t *testing.T) {
 			actor:        admin,
 			idParam:      targetID.String(),
 			body:         map[string]string{"role": "owner"},
-			setupMocks:   func(db *database.MockQuerier) {},
+			setupMocks:   func(db *dbmock.MockQuerier) {},
 			expectedCode: http.StatusBadRequest,
 		},
 		{
@@ -264,7 +265,7 @@ func TestHandlerUsersUpdateRole(t *testing.T) {
 			actor:   admin,
 			idParam: targetID.String(),
 			body:    map[string]string{"role": "junior"},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				// The role change locks the user row first; a missing row
 				// ends there.
 				db.EXPECT().LockUserForUpdate(gomock.Any(), targetID).Return(database.User{}, sql.ErrNoRows).Times(1)
@@ -276,7 +277,7 @@ func TestHandlerUsersUpdateRole(t *testing.T) {
 			actor:   admin,
 			idParam: targetID.String(),
 			body:    map[string]string{"role": "junior"},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().LockUserForUpdate(gomock.Any(), targetID).Return(database.User{ID: targetID, Role: "client"}, nil).Times(1)
 				db.EXPECT().UpdateUserRole(gomock.Any(), database.UpdateUserRoleParams{
 					Role: "junior",
@@ -305,7 +306,7 @@ func TestHandlerUsersUpdateRole(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB, runTx: passthroughTx(testDB)}
 

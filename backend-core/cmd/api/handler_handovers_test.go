@@ -15,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/database/dbmock"
 	"go.uber.org/mock/gomock"
 )
 
@@ -29,7 +30,7 @@ func TestHandlerHandoversCreate(t *testing.T) {
 	cases := []struct {
 		name         string
 		reqBody      map[string]interface{}
-		setupMocks   func(db *database.MockQuerier)
+		setupMocks   func(db *dbmock.MockQuerier)
 		expectedCode int
 	}{
 		{
@@ -38,7 +39,7 @@ func TestHandlerHandoversCreate(t *testing.T) {
 				"to_user": targetUserID.String(),
 				"reason":  "I am going on vacation",
 			},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:         ticketID,
 					Status:     "Open",
@@ -71,7 +72,7 @@ func TestHandlerHandoversCreate(t *testing.T) {
 				"to_user": targetUserID.String(),
 				"reason":  "Please take this",
 			},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:         ticketID,
 					Status:     "Open",
@@ -95,7 +96,7 @@ func TestHandlerHandoversCreate(t *testing.T) {
 			reqBody: map[string]interface{}{
 				"to_user": targetUserID.String(),
 			},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:         ticketID,
 					Status:     "Open",
@@ -116,7 +117,7 @@ func TestHandlerHandoversCreate(t *testing.T) {
 			reqBody: map[string]interface{}{
 				"to_user": targetUserID.String(),
 			},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:         ticketID,
 					Status:     "Open",
@@ -130,7 +131,7 @@ func TestHandlerHandoversCreate(t *testing.T) {
 			reqBody: map[string]interface{}{
 				"to_user": targetUserID.String(),
 			},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:         ticketID,
 					Status:     "Closed",
@@ -144,7 +145,7 @@ func TestHandlerHandoversCreate(t *testing.T) {
 			reqBody: map[string]interface{}{
 				"to_user": targetUserID.String(),
 			},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:          ticketID,
 					Status:      "Open",
@@ -159,7 +160,7 @@ func TestHandlerHandoversCreate(t *testing.T) {
 			reqBody: map[string]interface{}{
 				"to_user": targetUserID.String(),
 			},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:         ticketID,
 					Status:     "Open",
@@ -176,7 +177,7 @@ func TestHandlerHandoversCreate(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			db := database.NewMockQuerier(ctrl)
+			db := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(db)
 
 			cfg := &apiConfig{DB: db}
@@ -211,13 +212,13 @@ func TestHandlerHandoversRespond(t *testing.T) {
 	cases := []struct {
 		name         string
 		reqBody      map[string]string
-		setupMocks   func(db *database.MockQuerier)
+		setupMocks   func(db *dbmock.MockQuerier)
 		expectedCode int
 	}{
 		{
 			name:    "Accept Clears Suspend",
 			reqBody: map[string]string{"status": "Accepted"},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				deadline := time.Now().Add(2 * time.Hour)
 				db.EXPECT().GetHandover(gomock.Any(), handoverID).Return(pending, nil).Times(1)
 				db.EXPECT().UpdateHandoverStatus(gomock.Any(), database.UpdateHandoverStatusParams{
@@ -256,7 +257,7 @@ func TestHandlerHandoversRespond(t *testing.T) {
 		{
 			name:    "Accept Not Pending",
 			reqBody: map[string]string{"status": "Accepted"},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetHandover(gomock.Any(), handoverID).Return(pending, nil).Times(1)
 				// The transfer runs first; the status compare-and-set then
 				// fails and the transaction rolls the transfer back.
@@ -278,7 +279,7 @@ func TestHandlerHandoversRespond(t *testing.T) {
 		{
 			name:    "Accept Ticket Owner Changed",
 			reqBody: map[string]string{"status": "Accepted"},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetHandover(gomock.Any(), handoverID).Return(pending, nil).Times(1)
 				db.EXPECT().LockUserForUpdate(gomock.Any(), toUser.ID).Return(toUser, nil).Times(1)
 				db.EXPECT().GetRoleLimitByRole(gomock.Any(), "junior").Return(database.RoleSetting{MaxConcurrentTickets: 3}, nil).Times(1)
@@ -299,7 +300,7 @@ func TestHandlerHandoversRespond(t *testing.T) {
 		{
 			name:    "Reject",
 			reqBody: map[string]string{"status": "Rejected"},
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetHandover(gomock.Any(), handoverID).Return(pending, nil).Times(1)
 				db.EXPECT().UpdateHandoverStatus(gomock.Any(), database.UpdateHandoverStatusParams{
 					ID:     handoverID,
@@ -316,7 +317,7 @@ func TestHandlerHandoversRespond(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			db := database.NewMockQuerier(ctrl)
+			db := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(db)
 			cfg := &apiConfig{DB: db, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), runTx: passthroughTx(db)}
 
@@ -344,7 +345,7 @@ func TestHandlerHandoversAdminReassignPreservesSLA(t *testing.T) {
 
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	db := database.NewMockQuerier(ctrl)
+	db := dbmock.NewMockQuerier(ctrl)
 	cfg := &apiConfig{DB: db, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil)), runTx: passthroughTx(db)}
 
 	db.EXPECT().GetHandover(gomock.Any(), handoverID).Return(database.TicketHandover{
@@ -421,8 +422,8 @@ func TestHandoverAcceptSuspensionChangedKeepsPending(t *testing.T) {
 	suspended.SuspendedAt = sql.NullTime{Time: time.Now(), Valid: true}
 
 	ctrl := gomock.NewController(t)
-	db := database.NewMockQuerier(ctrl)
-	txDB := database.NewMockQuerier(ctrl)
+	db := dbmock.NewMockQuerier(ctrl)
+	txDB := dbmock.NewMockQuerier(ctrl)
 	expectDefaultBusinessHours(db)
 	db.EXPECT().GetHandover(gomock.Any(), handoverID).Return(database.TicketHandover{
 		ID: handoverID, TicketID: ticketID, FromUser: fromUserID, ToUser: toUser.ID, Status: handoverStatusPending,
@@ -468,8 +469,8 @@ func TestHandoverAcceptTxErrorMapping(t *testing.T) {
 		AssignedTo:  uuid.NullUUID{UUID: fromUserID, Valid: true},
 		SlaDeadline: sql.NullTime{Time: time.Now().Add(time.Hour), Valid: true},
 	}
-	transferMiss := func(diagErr error) func(txDB *database.MockQuerier) {
-		return func(txDB *database.MockQuerier) {
+	transferMiss := func(diagErr error) func(txDB *dbmock.MockQuerier) {
+		return func(txDB *dbmock.MockQuerier) {
 			gomock.InOrder(
 				txDB.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(running, nil),
 				txDB.EXPECT().LockUserForUpdate(gomock.Any(), toUser.ID).Return(toUser, nil),
@@ -484,13 +485,13 @@ func TestHandoverAcceptTxErrorMapping(t *testing.T) {
 
 	cases := []struct {
 		name     string
-		setup    func(txDB *database.MockQuerier)
+		setup    func(txDB *dbmock.MockQuerier)
 		wantCode int
 		wantBody string
 	}{
 		{
 			name: "assignee row gone at lock is 404",
-			setup: func(txDB *database.MockQuerier) {
+			setup: func(txDB *dbmock.MockQuerier) {
 				gomock.InOrder(
 					txDB.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(running, nil),
 					txDB.EXPECT().LockUserForUpdate(gomock.Any(), toUser.ID).Return(database.User{}, sql.ErrNoRows),
@@ -515,8 +516,8 @@ func TestHandoverAcceptTxErrorMapping(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
-			db := database.NewMockQuerier(ctrl)
-			txDB := database.NewMockQuerier(ctrl)
+			db := dbmock.NewMockQuerier(ctrl)
+			txDB := dbmock.NewMockQuerier(ctrl)
 			expectDefaultBusinessHours(db)
 			db.EXPECT().GetHandover(gomock.Any(), handoverID).Return(database.TicketHandover{
 				ID: handoverID, TicketID: ticketID, FromUser: fromUserID, ToUser: toUser.ID, Status: handoverStatusPending,

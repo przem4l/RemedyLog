@@ -127,6 +127,8 @@ type Querier interface {
 	UpdateHandoverStatusAdmin(ctx context.Context, arg UpdateHandoverStatusAdminParams) (TicketHandover, error)
 	UpdateRoleLimit(ctx context.Context, arg UpdateRoleLimitParams) (RoleSetting, error)
 	UpdateSLAHours(ctx context.Context, arg UpdateSLAHoursParams) (SlaSetting, error)
+	// Same filter as ListUnassignedActiveTicketsByPriority: a ticket claimed or
+	// resolved after that list keeps its deadline.
 	UpdateTicketSLADeadline(ctx context.Context, arg UpdateTicketSLADeadlineParams) error
 	// Bumping token_version makes every access token issued before the change
 	// fail in middlewareAuth.

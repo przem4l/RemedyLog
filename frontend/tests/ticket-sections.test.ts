@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { ApiError } from "../src/api/client";
-import { loadSection, sectionError } from "../src/tickets/sections";
+import { loadSection, sectionError, ticketLoadFailure } from "../src/tickets/sections";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -79,5 +79,25 @@ describe("loadSection", () => {
       { ok: false, error: "Couldn't load attachments." },
       { ok: true, value: ["log"] },
     ]);
+  });
+});
+
+describe("ticketLoadFailure", () => {
+  it.each([403, 404])("redirects to the queue with the API message on %i", (status) => {
+    expect(ticketLoadFailure(new ApiError(status, "ticket not found"))).toEqual({
+      redirect: true,
+      flash: "ticket not found",
+    });
+  });
+
+  it("keeps other failures on the page", () => {
+    expect(ticketLoadFailure(new ApiError(500, "boom"))).toEqual({
+      redirect: false,
+      error: "boom",
+    });
+    expect(ticketLoadFailure(new TypeError("Failed to fetch"))).toEqual({
+      redirect: false,
+      error: "Something went wrong.",
+    });
   });
 });

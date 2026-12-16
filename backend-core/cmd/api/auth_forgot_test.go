@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/auth"
 	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/database/dbmock"
 	"github.com/przem4l/remedylog/internal/requestid"
 	"go.uber.org/mock/gomock"
 )
@@ -84,7 +85,7 @@ func TestForgotPasswordResponsePath(t *testing.T) {
 	}
 
 	ctrl := gomock.NewController(t)
-	db := database.NewMockQuerier(ctrl)
+	db := dbmock.NewMockQuerier(ctrl)
 	mailer := &stubMailer{}
 	bg := &bgTracker{}
 	cfg := &apiConfig{

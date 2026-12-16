@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/database/dbmock"
 	"go.uber.org/mock/gomock"
 )
 
@@ -19,7 +20,7 @@ import (
 // cancelled (shutdown), no further ticket is deleted.
 func TestPurgeExpiredTrashStopsWhenContextEnds(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	db := database.NewMockQuerier(ctrl)
+	db := dbmock.NewMockQuerier(ctrl)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -43,7 +44,7 @@ type purgeCtxKey struct{}
 // ticker runs, gets the loop context, so shutdown cancels a purge in flight.
 func TestTrashPurgeLoopUsesLoopContext(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	db := database.NewMockQuerier(ctrl)
+	db := dbmock.NewMockQuerier(ctrl)
 	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), purgeCtxKey{}, "loop"))
 	defer cancel()
 
@@ -85,7 +86,7 @@ func TestPurgeExpiredTrashPassHasTimeout(t *testing.T) {
 		t.Fatalf("pass timeout %v is not below the interval %v", trashPurgePassTimeout, trashPurgeInterval)
 	}
 	ctrl := gomock.NewController(t)
-	db := database.NewMockQuerier(ctrl)
+	db := dbmock.NewMockQuerier(ctrl)
 	db.EXPECT().ListExpiredDeletedTickets(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(c context.Context, _ sql.NullTime) ([]database.Ticket, error) {
 			deadline, ok := c.Deadline()
@@ -109,7 +110,7 @@ func TestStartTrashPurgeLoopStopWaits(t *testing.T) {
 
 	t.Run("waits for the loop to exit", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		db := database.NewMockQuerier(ctrl)
+		db := dbmock.NewMockQuerier(ctrl)
 		listing := make(chan struct{})
 		var exited atomic.Bool
 		db.EXPECT().ListExpiredDeletedTickets(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -137,7 +138,7 @@ func TestStartTrashPurgeLoopStopWaits(t *testing.T) {
 
 	t.Run("bounded by the wait context", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		db := database.NewMockQuerier(ctrl)
+		db := dbmock.NewMockQuerier(ctrl)
 		listing := make(chan struct{})
 		release := make(chan struct{})
 		db.EXPECT().ListExpiredDeletedTickets(gomock.Any(), gomock.Any()).DoAndReturn(

@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/database/dbmock"
 	"github.com/przem4l/remedylog/internal/mlclient"
 	"go.uber.org/mock/gomock"
 )
@@ -34,7 +35,7 @@ func TestTicketCreateRejectsUnknownCategory(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			// No expectations: any database call fails the test.
-			db := database.NewMockQuerier(ctrl)
+			db := dbmock.NewMockQuerier(ctrl)
 			cfg := &apiConfig{DB: db, Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))}
 			tc.body["title"] = "T"
 			tc.body["description"] = "D"

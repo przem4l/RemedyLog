@@ -31,6 +31,20 @@ function CurrentUser() {
   return createElement("p", null, user?.email ?? "Signed out");
 }
 
+function TicketsProbe() {
+  const { client, user } = useAuth();
+  return createElement(
+    "button",
+    {
+      type: "button",
+      onClick: () => {
+        void client.listTickets().catch(() => undefined);
+      },
+    },
+    user?.email ?? "Signed out",
+  );
+}
+
 function response(status: number, body: unknown) {
   return new Response(JSON.stringify(body), { status });
 }
@@ -95,7 +109,7 @@ describe("session recovery", () => {
     },
   );
 
-  it("ends the session when refresh is rejected with 401", async () => {
+  it("ends the session on boot when refresh is rejected with 401", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => response(401, { error: "Unauthorized" })),
@@ -103,6 +117,35 @@ describe("session recovery", () => {
     await act(async () =>
       root.render(createElement(AuthProvider, null, createElement(CurrentUser))),
     );
+    expect(getRefreshToken()).toBeNull();
+    expect(container.textContent).toBe("Signed out");
+  });
+
+  it("ends the session when refresh is rejected with 401 after boot", async () => {
+    let refreshCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/refresh") {
+          refreshCalls++;
+          return refreshCalls === 1
+            ? response(200, { token: "access", refresh_token: "rotated-refresh" })
+            : response(401, { error: "Unauthorized" });
+        }
+        if (url === "/api/users" && new Headers(init?.headers).has("Authorization")) {
+          return response(200, { id: "1", email: "admin@ghost.local", role: "admin" });
+        }
+        return response(401, { error: "Unauthorized" });
+      }),
+    );
+    await act(async () =>
+      root.render(createElement(AuthProvider, null, createElement(TicketsProbe))),
+    );
+    expect(container.textContent).toBe("admin@ghost.local");
+
+    await act(async () => container.querySelector<HTMLButtonElement>("button")!.click());
+
+    expect(refreshCalls).toBe(2);
     expect(getRefreshToken()).toBeNull();
     expect(container.textContent).toBe("Signed out");
   });

@@ -101,6 +101,10 @@ func TestClientAddr(t *testing.T) {
 		{"entry with a port", proxies, "10.244.1.5:5000", []string{"198.51.100.7:4711"}, "198.51.100.7"},
 		{"IPv6 peer and entry", proxies, "[fd00::1]:5000", []string{"2001:db8::7"}, "2001:db8::7"},
 		{"IPv4-mapped peer is matched as IPv4", proxies, "[::ffff:10.244.1.5]:5000", []string{"198.51.100.7"}, "198.51.100.7"},
+		{"empty entries are skipped", proxies, "10.244.1.5:5000", []string{"198.51.100.7, ,", " "}, "198.51.100.7"},
+		{"peer without a port", nil, "203.0.113.9", nil, "203.0.113.9"},
+		{"non-IP peer host: the host", proxies, "unix-socket:0", []string{"198.51.100.7"}, "unix-socket"},
+		{"non-IP peer without a port: RemoteAddr as is", proxies, "@", []string{"198.51.100.7"}, "@"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -132,6 +136,10 @@ func TestRateKeyGroupsIPv6By64(t *testing.T) {
 	}
 	if got := key("198.51.100.7:1"); got != "198.51.100.7" {
 		t.Errorf("IPv4 key = %q", got)
+	}
+	// A peer that is not an IP is keyed by its clientIP text.
+	if got := key("unix-socket:0"); got != "unix-socket" {
+		t.Errorf("non-IP key = %q, want unix-socket", got)
 	}
 }
 

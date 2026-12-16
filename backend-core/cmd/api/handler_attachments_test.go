@@ -20,6 +20,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/blob"
 	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/database/dbmock"
 	"go.uber.org/mock/gomock"
 )
 
@@ -32,21 +33,21 @@ func TestHandlerAttachmentsGet(t *testing.T) {
 		name          string
 		user          database.User
 		ticketIDParam string
-		setupMocks    func(db *database.MockQuerier)
+		setupMocks    func(db *dbmock.MockQuerier)
 		expectedCode  int
 	}{
 		{
 			name:          "Invalid Ticket UUID",
 			user:          testUserClient,
 			ticketIDParam: "invalid-uuid",
-			setupMocks:    func(db *database.MockQuerier) {},
+			setupMocks:    func(db *dbmock.MockQuerier) {},
 			expectedCode:  http.StatusBadRequest,
 		},
 		{
 			name:          "Ticket Not Found",
 			user:          testUserClient,
 			ticketIDParam: ticketID.String(),
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{}, sql.ErrNoRows).Times(1)
 			},
 			expectedCode: http.StatusNotFound,
@@ -55,7 +56,7 @@ func TestHandlerAttachmentsGet(t *testing.T) {
 			name:          "Ticket Lookup DB Error",
 			user:          testUserClient,
 			ticketIDParam: ticketID.String(),
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{}, errors.New("db down")).Times(1)
 			},
 			expectedCode: http.StatusInternalServerError,
@@ -64,7 +65,7 @@ func TestHandlerAttachmentsGet(t *testing.T) {
 			name:          "Foreign ticket gets 404 like a missing ticket",
 			user:          testUserClient,
 			ticketIDParam: ticketID.String(),
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:     ticketID,
 					UserID: uuid.New(), // different user
@@ -76,7 +77,7 @@ func TestHandlerAttachmentsGet(t *testing.T) {
 			name:          "Success",
 			user:          testUserClient,
 			ticketIDParam: ticketID.String(),
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:     ticketID,
 					UserID: userID,
@@ -103,7 +104,7 @@ func TestHandlerAttachmentsGet(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB}
 
@@ -129,12 +130,12 @@ func TestHandlerAttachmentFile(t *testing.T) {
 
 	cases := []struct {
 		name         string
-		setupMocks   func(db *database.MockQuerier)
+		setupMocks   func(db *dbmock.MockQuerier)
 		expectedCode int
 	}{
 		{
 			name: "Foreign ticket gets 404 like a missing attachment",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetAttachmentById(gomock.Any(), attachmentID).Return(database.TicketAttachment{
 					ID:       attachmentID,
 					TicketID: ticketID,
@@ -151,14 +152,14 @@ func TestHandlerAttachmentFile(t *testing.T) {
 		},
 		{
 			name: "Attachment Not Found",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetAttachmentById(gomock.Any(), attachmentID).Return(database.TicketAttachment{}, sql.ErrNoRows).Times(1)
 			},
 			expectedCode: http.StatusNotFound,
 		},
 		{
 			name: "Stored path that reduces to .. is an invalid path",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetAttachmentById(gomock.Any(), attachmentID).Return(database.TicketAttachment{
 					ID: attachmentID, TicketID: ticketID, FileUrl: "/uploads/..", FileName: "x.png", MimeType: "image/png",
 				}, nil).Times(1)
@@ -168,7 +169,7 @@ func TestHandlerAttachmentFile(t *testing.T) {
 		},
 		{
 			name: "Attachment Lookup DB Error",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetAttachmentById(gomock.Any(), attachmentID).Return(database.TicketAttachment{}, errors.New("db down")).Times(1)
 			},
 			expectedCode: http.StatusInternalServerError,
@@ -180,7 +181,7 @@ func TestHandlerAttachmentFile(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB}
 
@@ -227,7 +228,7 @@ func TestHandlerAttachmentsCreateValidation(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 
-	testDB := database.NewMockQuerier(ctrl)
+	testDB := dbmock.NewMockQuerier(ctrl)
 	testDB.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 		ID:     ticketID,
 		UserID: userID,
@@ -251,7 +252,7 @@ func TestHandlerAttachmentsCreateBeforeAssign(t *testing.T) {
 	ticketID := uuid.New()
 	mid := database.User{ID: uuid.New(), Role: "mid"}
 	ctrl := gomock.NewController(t)
-	db := database.NewMockQuerier(ctrl)
+	db := dbmock.NewMockQuerier(ctrl)
 	db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 		ID:     ticketID,
 		UserID: uuid.New(),
@@ -275,12 +276,12 @@ func TestHandlerAttachmentsCreateFailClosedLimit(t *testing.T) {
 
 	cases := []struct {
 		name         string
-		setupMocks   func(db *database.MockQuerier)
+		setupMocks   func(db *dbmock.MockQuerier)
 		expectedCode int
 	}{
 		{
 			name: "Missing limit setting",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:     ticketID,
 					UserID: userID,
@@ -291,7 +292,7 @@ func TestHandlerAttachmentsCreateFailClosedLimit(t *testing.T) {
 		},
 		{
 			name: "Invalid limit value",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:     ticketID,
 					UserID: userID,
@@ -302,7 +303,7 @@ func TestHandlerAttachmentsCreateFailClosedLimit(t *testing.T) {
 		},
 		{
 			name: "DB error loading limit",
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:     ticketID,
 					UserID: userID,
@@ -318,7 +319,7 @@ func TestHandlerAttachmentsCreateFailClosedLimit(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB}
 
@@ -349,7 +350,7 @@ func TestFailedAttachLeavesCreatedTicket(t *testing.T) {
 
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
-	db := database.NewMockQuerier(ctrl)
+	db := dbmock.NewMockQuerier(ctrl)
 	db.EXPECT().GetVIPRoutingForClient(gomock.Any(), gomock.Any()).Return(database.VipRouting{}, sql.ErrNoRows).AnyTimes()
 	db.EXPECT().GetSLAHours(gomock.Any(), gomock.Any()).Return(int32(24), nil).AnyTimes()
 	expectDefaultBusinessHours(db)
@@ -428,7 +429,7 @@ func TestHandlerAttachmentFileHeaders(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
-			db := database.NewMockQuerier(ctrl)
+			db := dbmock.NewMockQuerier(ctrl)
 			attachmentID, ticketID := uuid.New(), uuid.New()
 			db.EXPECT().GetAttachmentById(gomock.Any(), attachmentID).Return(database.TicketAttachment{
 				ID: attachmentID, TicketID: ticketID, FileUrl: "/uploads/obj.png",
@@ -499,7 +500,7 @@ func TestHandlerAttachmentsCreateCleanupOutlivesRequest(t *testing.T) {
 	ticketID := uuid.New()
 	user := database.User{ID: uuid.New(), Role: "client"}
 	ctrl := gomock.NewController(t)
-	db := database.NewMockQuerier(ctrl)
+	db := dbmock.NewMockQuerier(ctrl)
 	db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{ID: ticketID, UserID: user.ID}, nil)
 	db.EXPECT().GetGlobalSetting(gomock.Any(), "MAX_UPLOAD_SIZE_BYTES").Return("4096", nil)
 	db.EXPECT().LockTicketForAttachment(gomock.Any(), ticketID).DoAndReturn(

@@ -13,9 +13,9 @@ import { queueSearchDebounceMs } from "../tickets/metrics";
 import { ticketActions, type TicketActionId } from "../tickets/actions";
 import {
   bulkActionFlash,
-  dropBulkSuccess,
   pruneSelected,
   runConfirmedBulkCalls,
+  settleTrashBulk,
 } from "../tickets/bulk";
 import {
   dropTicket,
@@ -181,11 +181,11 @@ export function TrashPage() {
       if (!result) {
         return;
       }
-      const remaining = dropBulkSuccess(tickets ?? [], result.ok);
+      const { remaining, endPicking } = settleTrashBulk(tickets ?? [], result.ok);
       const done = new Set(result.ok);
       setTickets(remaining);
       setSelected((prev) => prev.filter((id) => !done.has(id)));
-      if (remaining.length === 0) {
+      if (endPicking) {
         setPicking(null);
         setSelected([]);
       }

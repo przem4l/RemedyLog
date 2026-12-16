@@ -1354,7 +1354,10 @@ const updateTicketSLADeadline = `-- name: UpdateTicketSLADeadline :exec
 UPDATE tickets
 SET sla_deadline = $2,
     updated_at = NOW()
-WHERE id = $1 AND deleted_at IS NULL
+WHERE id = $1
+  AND assigned_to IS NULL
+  AND status NOT IN ('Solved', 'Client Approved', 'Closed')
+  AND deleted_at IS NULL
 `
 
 type UpdateTicketSLADeadlineParams struct {
@@ -1362,6 +1365,8 @@ type UpdateTicketSLADeadlineParams struct {
 	SlaDeadline sql.NullTime
 }
 
+// Same filter as ListUnassignedActiveTicketsByPriority: a ticket claimed or
+// resolved after that list keeps its deadline.
 func (q *Queries) UpdateTicketSLADeadline(ctx context.Context, arg UpdateTicketSLADeadlineParams) error {
 	_, err := q.db.ExecContext(ctx, updateTicketSLADeadline, arg.ID, arg.SlaDeadline)
 	return err

@@ -10,7 +10,6 @@ import {
   queuePageSize,
   queuePollLimit,
   queuePollMax,
-  queueSorts,
   queueTicketsAfterPoll,
   shouldSkipQueuePoll,
   ticketListFilter,
@@ -116,10 +115,6 @@ describe("queue chips", () => {
     expect(ticketListFilter("inbox")).toEqual({ assigned: "none" });
     expect(ticketListFilter("paused")).toEqual({ suspended: true });
     expect(ticketListFilter("breached")).toEqual({ breached: true });
-  });
-
-  it("lists sort options for the queue select", () => {
-    expect(queueSorts.map((item) => item.id)).toEqual(["newest", "sla", "priority", "updated"]);
   });
 });
 

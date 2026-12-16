@@ -2,7 +2,7 @@ import json
 import logging
 import os
 import time
-from typing import Optional
+from typing import Mapping, Optional
 
 from fastapi import FastAPI, Response
 from pydantic import BaseModel, Field
@@ -89,14 +89,33 @@ app = FastAPI(
     version="1.0.0",
 )
 
-endpoint = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", "localhost:4317")
-insecure = os.getenv("OTEL_EXPORTER_OTLP_INSECURE", "true").lower() == "true"
+SERVICE_NAME = "remedylog-ml"
 
-resource = Resource.create({"service.name": "remedylog-ml"})
-provider = TracerProvider(resource=resource)
-processor = BatchSpanProcessor(OTLPSpanExporter(endpoint=endpoint, insecure=insecure))
-provider.add_span_processor(processor)
-trace.set_tracer_provider(provider)
+
+def build_tracer_provider(
+    environ: Mapping[str, str], exporter_cls=OTLPSpanExporter
+) -> Optional[TracerProvider]:
+    """Return an OTLP-exporting provider, or None when OTEL_SDK_DISABLED=true.
+
+    Tests set OTEL_SDK_DISABLED so importing the app never opens a gRPC
+    exporter; Compose and k8s leave it unset and export as before.
+    """
+    if environ.get("OTEL_SDK_DISABLED", "").strip().lower() == "true":
+        return None
+    endpoint = environ.get("OTEL_EXPORTER_OTLP_ENDPOINT", "localhost:4317")
+    insecure = environ.get("OTEL_EXPORTER_OTLP_INSECURE", "true").lower() == "true"
+    provider = TracerProvider(resource=Resource.create({"service.name": SERVICE_NAME}))
+    provider.add_span_processor(
+        BatchSpanProcessor(exporter_cls(endpoint=endpoint, insecure=insecure))
+    )
+    return provider
+
+
+provider = build_tracer_provider(os.environ)
+if provider is None:
+    logger.info("Tracing disabled by OTEL_SDK_DISABLED")
+else:
+    trace.set_tracer_provider(provider)
 
 FastAPIInstrumentor.instrument_app(app)
 

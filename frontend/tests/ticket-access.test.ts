@@ -80,7 +80,7 @@ describe("ticket access", () => {
     expect(canTrashTicket(own, { id: "admin-1", role: "admin" })).toBe(true);
   });
 
-  it("ends bulk select when no remaining row is trashable for the viewer", () => {
+  it("reports whether any row is trashable for the viewer", () => {
     const junior = { id: "junior-1", role: "junior" };
     const others = [ticket({ id: "a" }), ticket({ id: "b", assigned_to: "junior-1" })];
     expect(hasTrashableTicket(others, junior)).toBe(false);

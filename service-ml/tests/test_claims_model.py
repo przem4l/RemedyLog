@@ -3,16 +3,22 @@
 import csv
 import os
 
+import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import Pipeline
 
+from app import model as model_module
 from app.model import (
     CATEGORY_THRESHOLD,
     SUBCATEGORY_THRESHOLD,
+    TicketClassifier,
+    build_and_train_model,
     classifier,
     select_category,
 )
+from tests.test_heldout import HELDOUT_CASES
+from tests.test_obvious_cases import OBVIOUS_CASES
 
 APP_DIR = os.path.join(os.path.dirname(__file__), "..", "app")
 DATA_CSV = os.path.join(APP_DIR, "data", "data.csv")
@@ -29,6 +35,28 @@ def test_shipped_model_is_tfidf_and_multinomial_nb():
     assert isinstance(model, Pipeline)
     steps = [type(step) for _, step in model.steps]
     assert steps == [TfidfVectorizer, MultinomialNB]
+
+
+def test_shipped_model_matches_a_fresh_retrain():
+    shipped = classifier.model
+    assert shipped.named_steps["tfidfvectorizer"].stop_words == "english"
+    fresh = build_and_train_model()
+    texts = [text for text, _ in HELDOUT_CASES] + [
+        f"{title}. {description}" for title, description, _ in OBVIOUS_CASES
+    ]
+    assert list(shipped.classes_) == list(fresh.classes_)
+    assert np.allclose(shipped.predict_proba(texts), fresh.predict_proba(texts))
+
+
+def test_missing_model_file_trains_from_the_dataset(monkeypatch):
+    def no_pickle(path):
+        raise AssertionError(f"joblib.load called for {path}")
+
+    monkeypatch.setattr(model_module.os.path, "exists", lambda path: False)
+    monkeypatch.setattr(model_module.joblib, "load", no_pickle)
+    fallback = TicketClassifier()
+    assert isinstance(fallback.model, Pipeline)
+    assert sorted(fallback.model.classes_) == sorted(set(_dataset_labels()))
 
 
 def test_dataset_has_the_readme_row_count():

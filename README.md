@@ -421,7 +421,7 @@ go install go.uber.org/mock/mockgen@v0.6.0
 cd ..
 ```
 
-`sqlc` reads `backend-core/sqlc.yaml` and writes `backend-core/internal/database`. `mockgen` runs from the `//go:generate` lines in `internal/database/generate.go` and `internal/mlclient/client.go`. Their versions match the headers of the generated files and `go.uber.org/mock` in `go.mod`.
+`sqlc` reads `backend-core/sqlc.yaml` and writes `backend-core/internal/database`. `mockgen` runs from the `//go:generate` lines in `internal/database/generate.go` and `internal/mlclient/client.go` and writes the test-only packages `internal/database/dbmock` and `internal/mlclient/mlmock`. Their versions match the headers of the generated files and `go.uber.org/mock` in `go.mod`.
 
 `scripts/ci-go` fails when the installed staticcheck or gosec is not exactly the version above; `scripts/ci-gen` does the same for sqlc and mockgen.
 

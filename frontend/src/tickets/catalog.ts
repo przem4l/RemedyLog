@@ -53,6 +53,30 @@ export function applyCategorySuggestion(suggestion: {
   return { category, subcategory };
 }
 
+/** The ML suggestion fills the form only until the user picks a category themselves. */
+export function categoryFromSuggestion(
+  suggestion: { category: string; subcategory?: string | null },
+  userPicked: boolean,
+): { category: TicketCategory; subcategory: string } | null {
+  return userPicked ? null : applyCategorySuggestion(suggestion);
+}
+
+/** ML is advisory: any failure resolves to no suggestion so it never blocks create. */
+export async function loadCategorySuggestion(
+  load: () => Promise<CategorySuggestion>,
+): Promise<CategorySuggestion | null> {
+  try {
+    return await load();
+  } catch {
+    return null;
+  }
+}
+
+/** Categories without subcategories (Other) send subcategory as null. */
+export function subcategoryForCreate(category: string, subcategory: string): string | null {
+  return subcategoriesFor(category).length > 0 ? subcategory : null;
+}
+
 export function matchesSuggestion(
   category: string,
   subcategory: string,

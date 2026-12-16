@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/przem4l/remedylog/internal/database"
+	"github.com/przem4l/remedylog/internal/database/dbmock"
 	"go.uber.org/mock/gomock"
 )
 
@@ -21,7 +22,7 @@ func TestHandlerCommentsCreate(t *testing.T) {
 	cases := []struct {
 		name          string
 		reqBody       interface{}
-		setupMocks    func(db *database.MockQuerier)
+		setupMocks    func(db *dbmock.MockQuerier)
 		expectedCode  int
 		checkResponse func(t *testing.T, rec *httptest.ResponseRecorder)
 	}{
@@ -29,7 +30,7 @@ func TestHandlerCommentsCreate(t *testing.T) {
 			name:    "Success",
 			reqBody: map[string]string{"content": "Printer is blinking red again!"},
 
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:     ticketID,
 					UserID: testUser.ID,
@@ -63,7 +64,7 @@ func TestHandlerCommentsCreate(t *testing.T) {
 			name:    "DB Error",
 			reqBody: map[string]string{"content": "Printer is blinking red again!"},
 
-			setupMocks: func(db *database.MockQuerier) {
+			setupMocks: func(db *dbmock.MockQuerier) {
 				db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 					ID:     ticketID,
 					UserID: testUser.ID,
@@ -80,7 +81,7 @@ func TestHandlerCommentsCreate(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 
-			testDB := database.NewMockQuerier(ctrl)
+			testDB := dbmock.NewMockQuerier(ctrl)
 			tc.setupMocks(testDB)
 			cfg := &apiConfig{DB: testDB}
 
@@ -109,7 +110,7 @@ func TestHandlerCommentsCreateBeforeAssign(t *testing.T) {
 	ticketID := uuid.New()
 	mid := database.User{ID: uuid.New(), Role: "mid"}
 	ctrl := gomock.NewController(t)
-	db := database.NewMockQuerier(ctrl)
+	db := dbmock.NewMockQuerier(ctrl)
 	db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(database.Ticket{
 		ID:     ticketID,
 		UserID: uuid.New(),
@@ -138,7 +139,7 @@ func TestHandlerCommentsCreateTicketMail(t *testing.T) {
 		AssignedTo: uuid.NullUUID{UUID: tech.ID, Valid: true},
 	}
 
-	expectCommentCreated := func(db *database.MockQuerier, viewer database.User) {
+	expectCommentCreated := func(db *dbmock.MockQuerier, viewer database.User) {
 		db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(ticket, nil).Times(1)
 		db.EXPECT().CreateComment(gomock.Any(), gomock.Any()).Return(database.TicketComment{
 			ID:       uuid.New(),
@@ -151,7 +152,7 @@ func TestHandlerCommentsCreateTicketMail(t *testing.T) {
 
 	t.Run("smtp failure still creates comment", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		db := database.NewMockQuerier(ctrl)
+		db := dbmock.NewMockQuerier(ctrl)
 		expectCommentCreated(db, owner)
 		db.EXPECT().GetUserById(gomock.Any(), tech.ID).Return(tech, nil).Times(1)
 		mailer := &stubMailer{err: errors.New("smtp down")}
@@ -176,7 +177,7 @@ func TestHandlerCommentsCreateTicketMail(t *testing.T) {
 
 	t.Run("nil mailer still creates comment", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		db := database.NewMockQuerier(ctrl)
+		db := dbmock.NewMockQuerier(ctrl)
 		expectCommentCreated(db, owner)
 		cfg := &apiConfig{DB: db}
 
@@ -199,7 +200,7 @@ func TestHandlerCommentsCreateTicketMail(t *testing.T) {
 
 	t.Run("author does not mail self", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
-		db := database.NewMockQuerier(ctrl)
+		db := dbmock.NewMockQuerier(ctrl)
 		selfAssigned := ticket
 		selfAssigned.AssignedTo = uuid.NullUUID{UUID: owner.ID, Valid: true}
 		db.EXPECT().GetTicketById(gomock.Any(), ticketID).Return(selfAssigned, nil).Times(1)
