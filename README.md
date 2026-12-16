@@ -189,7 +189,7 @@ Each scan job (`backend-vulns`, `ml-audit`, `frontend-audit`, `secrets`, `config
 
 A registry lookup that fails for any reason other than "not found" (auth, network, rate limit) fails the run, so a transient error cannot move a version tag. The script cannot stop someone with push rights from overwriting a tag by hand; if your Docker Hub plan offers tag immutability, enabling it on the three repositories closes that gap.
 
-`<VERSION>` is the SemVer in the root [`VERSION`](VERSION) file (currently `0.11.0`). CD stops at the registry; it does not apply `k8s/` or roll the cluster. `k8s/base/kustomization.yaml` sets that same SemVer as the tag of all three images (`images:` `newTag: "0.11.0"`), and `scripts/check-versions` fails when it drifts from `VERSION`. Apply the manifests yourself after a push (see [Kubernetes](#kubernetes)). Required GitHub secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`.
+`<VERSION>` is the SemVer in the root [`VERSION`](VERSION) file (currently `0.11.1`). CD stops at the registry; it does not apply `k8s/` or roll the cluster. `k8s/base/kustomization.yaml` sets that same SemVer as the tag of all three images (`images:` `newTag: "0.11.1"`), and `scripts/check-versions` fails when it drifts from `VERSION`. Apply the manifests yourself after a push (see [Kubernetes](#kubernetes)). Required GitHub secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`.
 
 ### Kubernetes
 
