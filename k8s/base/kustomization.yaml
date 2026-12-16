@@ -38,8 +38,8 @@ resources:
   - httproute.yaml
 images:
   - name: przem4l/remedylog-backend
-    newTag: "0.11.1"
+    newTag: "1.0.0"
   - name: przem4l/remedylog-ml
-    newTag: "0.11.1"
+    newTag: "1.0.0"
   - name: przem4l/remedylog-frontend
-    newTag: "0.11.1"
+    newTag: "1.0.0"
