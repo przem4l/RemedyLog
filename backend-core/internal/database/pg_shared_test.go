@@ -27,9 +27,22 @@ import (
 
 // TestMain runs the package tests and then stops the shared container.
 func TestMain(m *testing.M) {
+	keepRyukForRun()
 	code := m.Run()
 	stopSharedPG()
 	os.Exit(code)
+}
+
+// keepRyukForRun makes Ryuk wait 10 minutes (the default go test -timeout)
+// after its last client leaves before it removes the session's containers.
+// This package and cmd/api share one Ryuk under go test ./..., and either may
+// start it. cmd/api/pg_shared_test.go explains the lost connection this
+// guards against. An explicit RYUK_RECONNECTION_TIMEOUT wins.
+func keepRyukForRun() {
+	if os.Getenv("RYUK_RECONNECTION_TIMEOUT") != "" || os.Getenv("TESTCONTAINERS_RYUK_RECONNECTION_TIMEOUT") != "" {
+		return
+	}
+	_ = os.Setenv("TESTCONTAINERS_RYUK_RECONNECTION_TIMEOUT", "10m")
 }
 
 // pgCluster is the shared container plus the bookkeeping for the databases
