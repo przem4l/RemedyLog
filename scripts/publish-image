@@ -1,0 +1,191 @@
+#!/usr/bin/env bash
+# Builds one image and publishes it under two tags (used by
+# .github/workflows/cd.yaml; never pushes "latest"):
+#   <image>:<sha>      one tag per commit, built and pushed when absent. When
+#                      it already exists (a re-run of CD for the same
+#                      commit), it is reused as is: a rebuild would get a
+#                      new digest (the provenance attestation carries build
+#                      timestamps) and would move the tag.
+#   <image>:<version>  pushed once. When the tag does not exist yet, it is
+#                      created in the registry from the pushed <sha> image
+#                      (same digest, no rebuild). When it already points at
+#                      the same digest, nothing happens. When it points at
+#                      another digest, it is left alone: the script prints a
+#                      notice (a ::warning:: annotation under GitHub Actions)
+#                      and exits 0, so a commit that did not bump VERSION
+#                      still publishes its <sha> image.
+# Only a registry answer of "not found" counts as "tag absent". Any other
+# lookup failure (auth, network, rate limit) fails the run, so a transient
+# error can never move a published version tag.
+#
+# Usage:
+#   scripts/publish-image --image REPO --version X.Y.Z --sha HEX \
+#     --context DIR [--build-arg KEY=VALUE ...]
+# IMAGE, VERSION and SHA in the environment are used when the flag is not
+# given. GIT_SHA=<sha> and BUILD_TIME=<now, UTC> are always passed as build
+# args (set BUILD_TIME in the environment to fix it); --build-arg adds more.
+# Needs docker with buildx and a prior docker login to the registry.
+set -euo pipefail
+
+die() {
+  echo "publish-image: $*" >&2
+  exit 1
+}
+
+usage() {
+  sed -n '/^# Usage:/,/^# Needs docker/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+  exit 2
+}
+
+image="${IMAGE:-}"
+version="${VERSION:-}"
+sha="${SHA:-}"
+context=""
+extra_args=()
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --image) image="${2:-}"; shift 2 || usage ;;
+    --version) version="${2:-}"; shift 2 || usage ;;
+    --sha) sha="${2:-}"; shift 2 || usage ;;
+    --context) context="${2:-}"; shift 2 || usage ;;
+    --build-arg)
+      [[ "${2:-}" == *=* ]] || die "--build-arg needs KEY=VALUE, got: '${2:-}'"
+      extra_args+=(--build-arg "$2")
+      shift 2
+      ;;
+    -h | --help) usage ;;
+    *) die "unknown argument: $1" ;;
+  esac
+done
+
+[[ -n "$image" ]] || die "--image (or IMAGE) is required"
+[[ "${image##*/}" != *:* ]] || die "--image must not carry a tag: $image"
+[[ "$image" != *@* ]] || die "--image must not carry a digest: $image"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "--version must be SemVer X.Y.Z, got: '$version'"
+[[ "$sha" =~ ^[0-9a-f]{7,40}$ ]] || die "--sha must be 7-40 lowercase hex characters, got: '$sha'"
+[[ -n "$context" && -d "$context" ]] || die "--context must be a directory, got: '$context'"
+
+sha_ref="$image:$sha"
+version_ref="$image:$version"
+build_time="${BUILD_TIME:-$(date -u +'%Y-%m-%dT%H:%M:%SZ')}"
+
+# Scratch space for registry lookups, removed on any exit (an interrupt
+# included).
+TMP=""
+cleanup() { [[ -z "$TMP" ]] || rm -rf "$TMP"; }
+trap cleanup EXIT
+TMP="$(mktemp -d)"
+
+annotate() {
+  # annotate LEVEL MESSAGE: LEVEL is notice or warning.
+  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+    echo "::$1 title=publish-image $version_ref::$2"
+  else
+    echo "publish-image: $1: $2" >&2
+  fi
+}
+
+summary() {
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    echo "- \`$version_ref\` / \`$sha_ref\`: $*" >>"$GITHUB_STEP_SUMMARY"
+  fi
+}
+
+# remote_digest REF: prints the manifest digest of REF. Returns 0 when found,
+# 3 when the registry answered "not found", 1 on any other error (its
+# message goes to stderr).
+remote_digest() {
+  local out err msg ref rc=0
+  err="$TMP/inspect.err"
+  out="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$1" 2>"$err")" || rc=$?
+  msg="$(cat "$err")"
+  rm -f "$err"
+  if [[ $rc -eq 0 ]]; then
+    if [[ ! "$out" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+      echo "publish-image: unexpected digest for $1: '$out'" >&2
+      return 1
+    fi
+    printf '%s' "$out"
+    return 0
+  fi
+  # On a 404 for the manifest buildx prints one line,
+  # "ERROR: <ref>: not found", with <ref> normalized (Docker Hub names
+  # get a docker.io/ prefix, official images also library/). Only that exact
+  # shape for this repo and tag counts as absent; anything else (401/403,
+  # timeouts, 5xx, TLS) is an error.
+  ref="${msg#ERROR: }"
+  ref="${ref%: not found}"
+  if [[ "$msg" == "ERROR: $ref: not found" && "$ref" != *[[:space:]]* &&
+    ("$ref" == "$1" || "$ref" == "docker.io/$1" || "$ref" == "docker.io/library/$1") ]]; then
+    return 3
+  fi
+  echo "publish-image: lookup of $1 failed (exit $rc):" >&2
+  printf '%s\n' "$msg" >&2
+  return 1
+}
+
+echo "publish-image: image=$image version=$version sha=$sha context=$context"
+echo "publish-image: tags: $sha_ref (pushed if absent), $version_ref (created if absent)"
+
+echo "== check $sha_ref"
+rc=0
+sha_digest="$(remote_digest "$sha_ref")" || rc=$?
+case $rc in
+  0)
+    echo "publish-image: $sha_ref already published at $sha_digest; reusing it (no rebuild)"
+    ;;
+  3)
+    echo "== build $sha_ref"
+    docker build \
+      --build-arg GIT_SHA="$sha" \
+      --build-arg BUILD_TIME="$build_time" \
+      ${extra_args[@]+"${extra_args[@]}"} \
+      --tag "$sha_ref" \
+      "$context"
+
+    echo "== push $sha_ref"
+    docker push "$sha_ref"
+    sha_digest="$(remote_digest "$sha_ref")" || die "cannot read back $sha_ref after push"
+    ;;
+  *)
+    die "cannot tell whether $sha_ref exists; refusing to build and push"
+    ;;
+esac
+echo "publish-image: $sha_ref -> $sha_digest"
+
+echo "== check $version_ref"
+rc=0
+version_digest="$(remote_digest "$version_ref")" || rc=$?
+case $rc in
+  0)
+    if [[ "$version_digest" == "$sha_digest" ]]; then
+      echo "publish-image: $version_ref already points at $sha_digest; nothing to do"
+      summary "version tag already at $sha_digest"
+    else
+      annotate warning "$version_ref already exists at $version_digest; not moving it to $sha_digest ($sha_ref). Bump VERSION to publish a new version tag."
+      summary "version tag kept at $version_digest; $sha_ref is $sha_digest"
+    fi
+    exit 0
+    ;;
+  3)
+    echo "publish-image: $version_ref not found; creating it from $sha_ref"
+    ;;
+  *)
+    die "cannot tell whether $version_ref exists; refusing to push it"
+    ;;
+esac
+
+# Registry-side copy of the pushed manifest. --prefer-index=false keeps a
+# single-platform manifest as is instead of wrapping it in a new index, so
+# the version tag gets the same digest as the sha tag.
+docker buildx imagetools create --prefer-index=false --tag "$version_ref" "$sha_ref@$sha_digest"
+
+rc=0
+version_digest="$(remote_digest "$version_ref")" || rc=$?
+[[ $rc -eq 0 ]] || die "cannot read back $version_ref after push"
+[[ "$version_digest" == "$sha_digest" ]] ||
+  die "$version_ref is $version_digest after push, expected $sha_digest"
+echo "publish-image: $version_ref -> $version_digest"
+annotate notice "published $version_ref at $version_digest"
+summary "version tag created at $version_digest"

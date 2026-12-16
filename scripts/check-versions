@@ -8,7 +8,8 @@
 # image, with a literal tag); .github/workflows/ci.yaml, which needs at least
 # one actions/setup-go, setup-node and setup-python step, each reading its
 # version file through *-version-file (no literal *-version inputs); and
-# the staticcheck/gosec pins shared by ci.yaml and scripts/ci-go. The app
+# the go install pins shared by ci.yaml and scripts/ci-go (staticcheck,
+# gosec) or scripts/ci-gen (sqlc, mockgen). The app
 # image tag in k8s/base/kustomization.yaml (images: newTag of the backend,
 # ml and frontend images) must equal the root VERSION file.
 # Set CHECK_VERSIONS_ROOT to check another checkout (default: this repo).
@@ -174,25 +175,26 @@ else
   [[ "$seen_python" == 1 ]] || fail "$ci: no actions/setup-python step found (want python-version-file: service-ml/.python-version)"
 fi
 
-# Tool pins: every "<tool>@<version>" in ci.yaml must equal the
-# <TOOL>_VERSION=... assignment in scripts/ci-go (quotes optional).
-# Commented-out lines in ci.yaml are ignored.
-cigo=scripts/ci-go
+# Tool pins: every "<package>@<version>" go install of a tool in ci.yaml
+# must equal the <TOOL>_VERSION=... assignment in the script that checks
+# the installed version locally (quotes optional). Commented-out lines in
+# ci.yaml are ignored.
+# check_tool PKG VAR SCRIPT
 check_tool() {
-  local tool="$1" var="$2" want="" line ver found=0
-  if [[ -f "$cigo" ]]; then
-    want="$(sed -n "s/^$var=[\"']\{0,1\}\([^\"'[:space:]]*\)[\"']\{0,1\}.*/\1/p" "$cigo" | head -n1)"
+  local pkg="$1" var="$2" script="$3" tool="${1##*/}" want="" line ver found=0
+  if [[ -f "$script" ]]; then
+    want="$(sed -n "s/^$var=[\"']\{0,1\}\([^\"'[:space:]]*\)[\"']\{0,1\}.*/\1/p" "$script" | head -n1)"
   fi
   if [[ -z "$want" ]]; then
-    fail "$cigo: no $var=... line"
+    fail "$script: no $var=... line"
     return
   fi
   while IFS=: read -r line ver; do
     found=1
     if [[ "$ver" != "$want" ]]; then
-      fail "$ci:$line: $tool@$ver, $cigo pins $var=$want"
+      fail "$ci:$line: $tool@$ver, $script pins $var=$want"
     fi
-  done < <(awk -v pat="cmd/$tool@" '
+  done < <(awk -v pat="$pkg@" '
     /^[[:space:]]*#/ { next }
     {
       line = $0
@@ -204,12 +206,14 @@ check_tool() {
       }
     }' "$ci")
   if [[ "$found" == 0 ]]; then
-    fail "$ci: no go install of $tool (expected @$want from $cigo)"
+    fail "$ci: no go install of $pkg (expected @$want from $script)"
   fi
 }
 if [[ -f "$ci" ]]; then
-  check_tool staticcheck STATICCHECK_VERSION
-  check_tool gosec GOSEC_VERSION
+  check_tool honnef.co/go/tools/cmd/staticcheck STATICCHECK_VERSION scripts/ci-go
+  check_tool github.com/securego/gosec/v2/cmd/gosec GOSEC_VERSION scripts/ci-go
+  check_tool github.com/sqlc-dev/sqlc/cmd/sqlc SQLC_VERSION scripts/ci-gen
+  check_tool go.uber.org/mock/mockgen MOCKGEN_VERSION scripts/ci-gen
 fi
 
 # Kubernetes image tag: the images: list of k8s/base/kustomization.yaml is

@@ -1,0 +1,14 @@
+# hadolint settings for backend-core/, frontend/ and service-ml/Dockerfile
+# (scripts/ci-scan hadolint). Every finding fails, info included. One-off
+# exceptions sit next to the instruction as "# hadolint ignore=..."
+# comments; the rules below are off for all three files.
+failure-threshold: info
+ignored:
+  # Pin versions in apk add. The alpine base is pinned by digest, and the
+  # Alpine repositories drop old package releases, so an exact pin breaks
+  # the build at the next point release instead of making it reproducible.
+  - DL3018
+  # Non-numeric USER. Compose (user: "1000:1000", "101:101") and the k8s
+  # securityContext (runAsUser/runAsGroup) set the numeric IDs explicitly,
+  # so runAsNonRoot never has to resolve the name.
+  - DL3066

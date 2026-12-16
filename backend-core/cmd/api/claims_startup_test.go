@@ -44,9 +44,10 @@ func TestClaimsDemoSeedNumbers(t *testing.T) {
 
 // TestClaimsProductionStartupRefusesWeakConfig pins the wiring of the
 // production guards in run(): with ENV=production, a JWT secret shorter than
-// 32 bytes, an empty CORS_ORIGIN, or CORS_ORIGIN=* stops startup before the
-// database is opened. TestValidateJWTSecret and TestValidateCORSOrigin cover
-// the validators; this test proves run() calls them.
+// 32 bytes, an empty CORS_ORIGIN, CORS_ORIGIN=*, or an empty S3_BUCKET stops
+// startup before the database is opened. TestValidateJWTSecret,
+// TestValidateCORSOrigin and TestValidateS3Bucket cover the validators; this
+// test proves run() calls them.
 func TestClaimsProductionStartupRefusesWeakConfig(t *testing.T) {
 	// run() loads ./.env, so it runs in an empty directory.
 	t.Chdir(t.TempDir())
@@ -54,11 +55,13 @@ func TestClaimsProductionStartupRefusesWeakConfig(t *testing.T) {
 
 	strong := strings.Repeat("s", 32)
 	cases := []struct {
-		name, secret, cors, wantErr string
+		name, secret, cors, bucket, wantErr string
 	}{
-		{"short JWT secret", strings.Repeat("s", 31), "https://app.example.com", "JWT_SECRET"},
-		{"empty CORS origin", strong, "", "CORS_ORIGIN must be set explicitly in production"},
-		{"wildcard CORS origin", strong, "*", "CORS_ORIGIN=* is not allowed in production"},
+		{"short JWT secret", strings.Repeat("s", 31), "https://app.example.com", "attachments", "JWT_SECRET"},
+		{"empty CORS origin", strong, "", "attachments", "CORS_ORIGIN must be set explicitly in production"},
+		{"wildcard CORS origin", strong, "*", "attachments", "CORS_ORIGIN=* is not allowed in production"},
+		{"empty S3 bucket", strong, "https://app.example.com", "", "S3_BUCKET must be set in production"},
+		{"blank S3 bucket", strong, "https://app.example.com", "   ", "S3_BUCKET must be set in production"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -71,6 +74,7 @@ func TestClaimsProductionStartupRefusesWeakConfig(t *testing.T) {
 			t.Setenv("ML_URL", "http://127.0.0.1:1")
 			t.Setenv("JWT_SECRET", tc.secret)
 			t.Setenv("CORS_ORIGIN", tc.cors)
+			t.Setenv("S3_BUCKET", tc.bucket)
 			t.Setenv("SEED_DEMO", "0")
 			t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "127.0.0.1:1")
 			err := run()
