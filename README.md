@@ -189,7 +189,7 @@ Each scan job (`backend-vulns`, `ml-audit`, `frontend-audit`, `secrets`, `config
 
 A registry lookup that fails for any reason other than "not found" (auth, network, rate limit) fails the run, so a transient error cannot move a version tag. The script cannot stop someone with push rights from overwriting a tag by hand; if your Docker Hub plan offers tag immutability, enabling it on the three repositories closes that gap.
 
-`<VERSION>` is the SemVer in the root [`VERSION`](VERSION) file (currently `0.11.1`). CD stops at the registry; it does not apply `k8s/` or roll the cluster. `k8s/base/kustomization.yaml` sets that same SemVer as the tag of all three images (`images:` `newTag: "0.11.1"`), and `scripts/check-versions` fails when it drifts from `VERSION`. Apply the manifests yourself after a push (see [Kubernetes](#kubernetes)). Required GitHub secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`.
+`<VERSION>` is the SemVer in the root [`VERSION`](VERSION) file (currently `1.0.0`). CD stops at the registry; it does not apply `k8s/` or roll the cluster. `k8s/base/kustomization.yaml` sets that same SemVer as the tag of all three images (`images:` `newTag: "1.0.0"`), and `scripts/check-versions` fails when it drifts from `VERSION`. Apply the manifests yourself after a push (see [Kubernetes](#kubernetes)). Required GitHub secrets: `DOCKER_USERNAME`, `DOCKER_PASSWORD`. [`CHANGELOG.md`](CHANGELOG.md) lists what each version contains.
 
 ### Kubernetes
 
@@ -385,8 +385,9 @@ kubectl -n remedylog rollout status deployment/backend-deployment --timeout=5m
 | `k8s/` | Kustomize base (`k8s/base/`: deployment, storage, networking, migration, and backup manifests), the kind overlay (`k8s/overlays/local/`), and the Secret template |
 | `scripts/` | Local check scripts that mirror CI (`check-versions`, `ci-go`, `ci-ml`, `ci-web`, `ci-gen`, `ci-all`, `ci-scan`) and `publish-image`, which CD uses to push images |
 | `docs/` | [`architecture.md`](docs/architecture.md) (components, deployment, flows, trade-offs) and [`design.md`](docs/design.md) (invariants) |
+| `CHANGELOG.md`, `VERSION` | Release history and the current SemVer, which is also the published image tag |
 
-## Scope and limitations
+## Scope and known limitations
 
 - ML is a small English-language text classifier (TF-IDF with English stop words + Multinomial Naive Bayes), not an LLM. It only suggests a category; the client can override it. The held-out accuracy floor is a test criterion, not a measured production accuracy claim.
 - Compose is the reproducible local demo. Its sample credentials and configuration are for local development. Production mode (`ENV=production`) requires a JWT secret of at least 32 bytes, an explicit CORS origin, and a non-empty `S3_BUCKET`, and ignores the demo seed. Compose does not run in production mode and needs no S3.
@@ -394,11 +395,16 @@ kubectl -n remedylog rollout status deployment/backend-deployment --timeout=5m
 - Prometheus, Grafana, and Mailpit are included in Compose only. Kubernetes deployment and registry publication are separate operations; CD does not deploy to a cluster.
 - Multiple backend replicas need shared attachment storage such as S3/SeaweedFS; the local upload directory (the Compose default) serves one API instance. The Kubernetes manifests require S3 and give the API no volume for attachments.
 - CI renders the Kubernetes manifests and validates them against the Kubernetes schemas (kubeconform) but does not apply them, so their settings (`ENV: production`, `SEED_DEMO: "0"`, NetworkPolicies, `/metrics` kept off the HTTPRoute) are checked only by reading them. The Go tests pin what the API does with those values.
+- Known gaps that matter most to an operator (full list in [`docs/architecture.md`](docs/architecture.md#12-known-gaps)):
+  - `/metrics` has no authentication; keep the API port private.
+  - Auth rate limits are counted per API process, so each replica adds its own budget and a restart empties it.
+  - The SQL backup does not include attachments; nothing backs up the SeaweedFS volume.
+  - On kind the Gateway gets no address; the only way in is `kubectl port-forward`.
 - Behaviour claims and the tests that hold them are listed in [`docs/architecture.md`](docs/architecture.md#13-claims-and-the-tests-that-hold-them).
 
 ## Development and checks
 
-Local checks use the versions CI reads: Go 1.27.5 (`toolchain` line in `backend-core/go.mod`), Node.js 26.15.0 (`frontend/.nvmrc`), and Python 3.14.11 (`service-ml/.python-version`). With the default `GOTOOLCHAIN=auto`, an older local `go` downloads Go 1.27.5 on first use; `scripts/ci-go` prints the Go it runs with. `scripts/ci-web` and `scripts/ci-ml` warn when the local Node major or Python minor version differs. Go integration and API end-to-end tests start PostgreSQL through Testcontainers and require a running Docker daemon.
+Local checks use the versions CI reads: Go 1.27.5 (`toolchain` line in `backend-core/go.mod`), Node.js 26.15.0 (`frontend/.nvmrc`), and Python 3.14.11 (`service-ml/.python-version`). With the default `GOTOOLCHAIN=auto`, an older local `go` downloads Go 1.27.5 on first use; `scripts/ci-go` prints the Go it runs with. `scripts/ci-web` and `scripts/ci-ml` warn when the local Node major or Python minor version differs. Go tests that use PostgreSQL (database integration tests and API tests that run the real router) start it through Testcontainers, one container per test package, and require a running Docker daemon.
 
 ### Clone
 
