@@ -9,7 +9,7 @@ import (
 	"go.opentelemetry.io/otel"
 )
 
-// TestClaimsDemoSeedNumbers pins the README "Local lab" numbers to the seed
+// TestClaimsDemoSeedNumbers pins the README "Demo accounts" numbers to the seed
 // data: seven *@ghost.local accounts, 44 [demo] tickets created within the
 // last 14 days, three pending handovers, four routing rules, two VIP
 // mappings. TestSeedDemo checks that seedDemo stores exactly these lists.

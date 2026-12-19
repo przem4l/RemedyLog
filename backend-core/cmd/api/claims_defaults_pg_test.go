@@ -10,7 +10,7 @@ import (
 	"github.com/przem4l/remedylog/internal/auth"
 )
 
-// TestClaimsMigrationDefaultsPG pins defaults the README states, as they are
+// TestClaimsMigrationDefaultsPG pins defaults docs/usage.md states, as they are
 // after every migration on a fresh database: no user account, role caps
 // junior 3 / mid 5 / senior 10 / admin 999, and business hours Mon-Fri
 // 09:00-17:00 in Europe/Warsaw.
@@ -66,7 +66,7 @@ func TestClaimsMigrationDefaultsPG(t *testing.T) {
 	}
 }
 
-// TestClaimsTokenLifetimesPG pins the lifetimes the README states: access
+// TestClaimsTokenLifetimesPG pins the lifetimes docs/usage.md states: access
 // JWT 1 h, refresh token 60 days, password reset link 1 h.
 func TestClaimsTokenLifetimesPG(t *testing.T) {
 	e := newPGEnv(t)
@@ -108,7 +108,7 @@ func TestClaimsTokenLifetimesPG(t *testing.T) {
 	near(t, "reset link", resetExp, time.Hour)
 }
 
-// TestClaimsFirstLoginRequiresPasswordChangePG pins README "The first login
+// TestClaimsFirstLoginRequiresPasswordChangePG pins docs/usage.md "The first login
 // requires Update password" for the bootstrap admin and for users an admin
 // creates: login answers 403 until the password is changed.
 func TestClaimsFirstLoginRequiresPasswordChangePG(t *testing.T) {

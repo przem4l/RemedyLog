@@ -1,4 +1,4 @@
-"""Claims from README and docs/architecture.md about the classifier."""
+"""Claims from README, docs/usage.md and docs/architecture.md about the classifier."""
 
 import csv
 import os

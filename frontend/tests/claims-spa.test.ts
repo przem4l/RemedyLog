@@ -10,7 +10,7 @@ import {
 } from "../src/auth/session";
 import { queuePollMs } from "../src/tickets/metrics";
 
-// README "Auth": the access token lives only in memory, the refresh token
+// docs/usage.md "Auth": the access token lives only in memory, the refresh token
 // in sessionStorage (a reload keeps it, closing the tab drops it). Nothing
 // else is written to Web Storage, and nothing to cookies.
 const store = {
@@ -84,7 +84,7 @@ describe("claims: where the SPA keeps tokens", () => {
 });
 
 describe("claims: queue polling", () => {
-  it("sets the queue poll interval to the README's 20 seconds", () => {
+  it("sets the queue poll interval to the 20 seconds in docs/usage.md", () => {
     expect(queuePollMs).toBe(20_000);
   });
 });
