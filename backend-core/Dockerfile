@@ -31,7 +31,13 @@ RUN sh ./scripts/buildprod.sh
 FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 
 # busybox wget (part of alpine) serves the healthcheck.
-RUN apk add --no-cache ca-certificates tzdata \
+# Temporary: CVE-2026-124747. The pinned alpine:3.25 digest (and the newest
+# 3.25.1 one) still ships busybox, busybox-binsh and ssl_client 1.38.0-r9;
+# the fix is r12 or later in the Alpine 3.25 index. Only these three
+# packages are upgraded. Remove the upgrade once a re-pinned base digest
+# ships the fix (check with apk list -I in the base image).
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client \
+	&& apk add --no-cache ca-certificates tzdata \
 	&& addgroup -g 1000 app \
 	&& adduser -D -u 1000 -G app app
 
