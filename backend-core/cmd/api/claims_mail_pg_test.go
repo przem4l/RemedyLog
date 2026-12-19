@@ -68,7 +68,7 @@ func claimsStep(t *testing.T, e *pgEnv, method, path string, caller database.Use
 	return out
 }
 
-// TestClaimsTicketMailPG pins README "Ticket mail": who gets a notice after
+// TestClaimsTicketMailPG pins docs/usage.md "Ticket mail": who gets a notice after
 // each ticket action, through the real router on Postgres. A senior's
 // handover accept mails the addressee and a senior's reassign mails the
 // target. The actor never gets mail for their own action, so a claim and a

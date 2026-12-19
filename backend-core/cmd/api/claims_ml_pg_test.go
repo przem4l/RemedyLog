@@ -10,7 +10,7 @@ import (
 	"github.com/przem4l/remedylog/internal/mlclient"
 )
 
-// TestClaimsMLOutagePG pins the ML isolation claims (README "Category
+// TestClaimsMLOutagePG pins the ML isolation claims (docs/usage.md "Category
 // suggest", docs/architecture.md §9): when the ML service fails or is
 // unreachable, the suggestion endpoint answers 503, and ticket create still
 // succeeds without calling ML at all.

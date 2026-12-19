@@ -60,7 +60,7 @@ func TestLoadDotenvPrecedence(t *testing.T) {
 	unsetForTest(t, "REMEDYLOG_DOTENV_TEST_SHARED")
 	unsetForTest(t, "REMEDYLOG_DOTENV_TEST_PARENT_ONLY")
 	t.Setenv("REMEDYLOG_DOTENV_TEST_PROCESS", "from-process")
-	// An empty process value counts as set, which is what README's
+	// An empty process value counts as set, which is what docs/development.md's
 	// "SMTP_HOST=" (empty) advice relies on.
 	t.Setenv("REMEDYLOG_DOTENV_TEST_EMPTY", "")
 	t.Chdir(sub)

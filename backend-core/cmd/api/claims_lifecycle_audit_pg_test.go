@@ -60,7 +60,7 @@ func claimsAuditActions(t *testing.T, e *pgEnv, ticket Ticket) []string {
 	return out
 }
 
-// TestClaimsLifecycleAndAuditPG walks one ticket through the README
+// TestClaimsLifecycleAndAuditPG walks one ticket through the docs/usage.md
 // lifecycle (Open -> Solved -> Client Approved -> Closed, then trash and
 // restore) on the real router and Postgres. In each state every lifecycle
 // step other than the next one is refused with 409 and leaves the status as

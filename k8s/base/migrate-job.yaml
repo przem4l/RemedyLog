@@ -4,8 +4,8 @@
 # deletes itself 10 minutes after it finishes, so a later apply recreates it
 # and goose up runs again (a no-op when the schema is current). The Job
 # fails after 10 minutes in all (activeDeadlineSeconds, the same 10m as the
-# README's wait), so wait-for-db does not loop forever on a database that
-# never comes up.
+# wait in docs/kubernetes.md), so wait-for-db does not loop forever on a
+# database that never comes up.
 apiVersion: batch/v1
 kind: Job
 metadata:

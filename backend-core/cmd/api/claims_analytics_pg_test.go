@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// TestClaimsAnalyticsInProgressPG pins README "Analytics treats assigned
+// TestClaimsAnalyticsInProgressPG pins docs/usage.md "Analytics treats assigned
 // Open as in progress": the overview counts an assigned Open ticket (also
 // a suspended one) as in progress, an unassigned Open ticket as open, the
 // three terminal statuses as resolved, and leaves trashed tickets out.

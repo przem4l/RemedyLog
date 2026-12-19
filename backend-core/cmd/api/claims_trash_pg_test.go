@@ -8,7 +8,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// TestClaimsTrashPurgePG pins README "30 days, then purge": the purge
+// TestClaimsTrashPurgePG pins docs/usage.md "30 days, then purge": the purge
 // removes a ticket trashed more than 30 days ago together with its comments
 // and audit rows, and keeps a ticket trashed 29 days ago and a live one.
 func TestClaimsTrashPurgePG(t *testing.T) {
