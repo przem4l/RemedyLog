@@ -1,7 +1,7 @@
 # Base images are pinned by multi-arch index digest. Bump the Go tag together
 # with the go.mod toolchain line: the golang image sets GOTOOLCHAIN=local, so
 # it builds only with the Go release it ships.
-FROM golang:1.27.5-alpine3.25@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS builder
+FROM golang:1.27.5-alpine3.25@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS builder
 WORKDIR /app
 
 # Set by BuildKit for the platform being built (empty with the legacy
@@ -28,7 +28,7 @@ ARG BUILD_TIME=unknown
 
 RUN sh ./scripts/buildprod.sh
 
-FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 # busybox wget (part of alpine) serves the healthcheck.
 # Temporary: CVE-2026-124747. The pinned alpine:3.25 digest (and the newest
